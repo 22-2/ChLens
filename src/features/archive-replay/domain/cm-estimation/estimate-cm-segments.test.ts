@@ -26,4 +26,20 @@ describe("CM区間の推定", () => {
     expect(segments).toHaveLength(1);
     expect(segments[0]).toMatchObject({ confidence: 0.2, reasons: ["cue-cm", "missing-recovery"] });
   });
+
+  it("根拠不足の後続区間を確信度の高い候補へ結合しない", () => {
+    const posts = [
+      extractCmPostFeatures(40, "CM"),
+      extractCmPostFeatures(90, "CM明け"),
+      extractCmPostFeatures(90, "CM"),
+    ];
+    const segments = estimateCmSegments(posts, 400);
+    expect(segments).toHaveLength(2);
+    expect(segments[0]).toMatchObject({ startSeconds: 25, endSeconds: 85, confidence: 0.65 });
+    expect(segments[1]).toMatchObject({
+      startSeconds: 75,
+      confidence: 0.2,
+      reasons: ["cue-cm", "missing-recovery"],
+    });
+  });
 });
