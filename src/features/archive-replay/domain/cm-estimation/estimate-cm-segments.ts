@@ -32,6 +32,7 @@ export function estimateCmSegments(
     let confidence = 0;
     let cursor = index;
     let recovery = Math.min(durationSeconds, start + params.maxSegmentSeconds);
+    let hasRecovery = false;
     for (
       ;
       cursor < bins.length && bins[cursor].startSeconds < start + params.maxSegmentSeconds;
@@ -44,6 +45,7 @@ export function estimateCmSegments(
           (drop && bin.activityRatio !== null && bin.activityRatio >= params.recoveryRatio))
       ) {
         recovery = bin.startSeconds - params.endLeadSeconds;
+        hasRecovery = true;
         break;
       }
       if (bin.cues.cm > 0) {
@@ -59,6 +61,12 @@ export function estimateCmSegments(
         confidence = Math.max(confidence, params.activityConfidence);
       }
     }
+    // 終了の手がかりがないまま最大長まで広げると本編を巻き込みやすい。
+    // 候補には残すが、利用者へ自動提案する根拠としては扱わない。
+    if (!hasRecovery) {
+      confidence = Math.min(confidence, params.activityConfidence);
+      reasons.add("missing-recovery");
+    }
     const end = Math.min(
       durationSeconds,
       start + params.maxSegmentSeconds,
@@ -68,6 +76,8 @@ export function estimateCmSegments(
       const previous = segments.at(-1);
       if (
         previous &&
+        hasRecovery &&
+        !previous.reasons.includes("missing-recovery") &&
         start <= previous.endSeconds &&
         end - previous.startSeconds <= params.maxSegmentSeconds
       ) {

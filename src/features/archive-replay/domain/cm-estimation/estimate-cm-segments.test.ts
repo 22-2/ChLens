@@ -20,4 +20,10 @@ describe("CM区間の推定", () => {
   it("投稿がない範囲をCMと決めつけない", () => {
     expect(estimateCmSegments([], 1800)).toEqual([]);
   });
+
+  it("復帰の手がかりがない候補は本編を含む恐れがあるため自動提案しない確信度にする", () => {
+    const segments = estimateCmSegments([extractCmPostFeatures(40, "CM")], 1800);
+    expect(segments).toHaveLength(1);
+    expect(segments[0]).toMatchObject({ confidence: 0.2, reasons: ["cue-cm", "missing-recovery"] });
+  });
 });
