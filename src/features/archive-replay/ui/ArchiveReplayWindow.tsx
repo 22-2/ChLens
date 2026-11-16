@@ -8,6 +8,12 @@ import {
   mapWithConcurrency,
   MAX_CONCURRENT_BATCH_REQUESTS,
 } from "src/core/util/map-with-concurrency";
+import { useCmSegments } from "src/features/archive-replay/browser/use-cm-segments";
+import { DEFAULT_CM_ESTIMATION_PARAMS } from "src/features/archive-replay/domain/cm-estimation/types";
+import {
+  getCmAdjustedElapsed,
+  resolveCmPlayback,
+} from "src/features/archive-replay/domain/cm-proposal";
 import {
   detectThreadGaps,
   type ThreadTimeRange,
@@ -49,6 +55,7 @@ import {
   subscribeArchiveReplayWindowClose,
 } from "../platform";
 import { formatCollectionInput, ReplayPreparationDialog } from "./ReplayPreparationDialog";
+import { CmSegmentPanel } from "./CmSegmentPanel";
 
 const logger = createLogger("archive-replay");
 
@@ -102,6 +109,9 @@ export function ArchiveReplayWindow({
   const [durationMinutes, setDurationMinutes] = useState(DEFAULT_DURATION_MINUTES);
   const [replayRateInput, setReplayRateInput] = useState(DEFAULT_REPLAY_RATE);
   const [loadedReplay, setLoadedReplay] = useState<LoadedArchiveReplayData | null>(null);
+  const { segments: cmSegments, update: updateCmSegment } = useCmSegments(loadedReplay?.timeline);
+  const [dismissedCm, setDismissedCm] = useState<ReadonlySet<string>>(new Set());
+  const [lastSkippedCm, setLastSkippedCm] = useState<string | null>(null);
   const [position, setPosition] = useState(0);
   const [seekStartPosition, setSeekStartPosition] = useState(0);
   const positionRef = useRef(0);
@@ -161,6 +171,8 @@ export function ArchiveReplayWindow({
     pendingSeekRequestRef.current = null;
     setPlaying(false);
     setLoadedReplay(null);
+    setDismissedCm(new Set());
+    setLastSkippedCm(null);
     setPosition(0);
     setSeekStartPosition(0);
     positionRef.current = 0;
@@ -348,6 +360,17 @@ export function ArchiveReplayWindow({
     (nextPosition: number) => {
       if (!loadedReplay) return;
       const clamped = Math.min(Math.max(0, nextPosition), loadedReplay.timeline.durationSeconds);
+      if (clamped < positionRef.current) {
+        setDismissedCm(
+          (current) =>
+            new Set(
+              [...current].filter((id) => {
+                const segment = cmSegments.find((item) => item.id === id);
+                return segment && clamped >= segment.startSeconds + syncOffset;
+              }),
+            ),
+        );
+      }
       positionRef.current = clamped;
       setPosition(clamped);
       // schedulerは時計の逆行を扱わないため、シークでは表示世代を作り直す。
@@ -355,8 +378,22 @@ export function ArchiveReplayWindow({
       setSeekStartPosition(clamped);
       setStageKey((current) => current + 1);
     },
-    [loadedReplay],
+    [cmSegments, loadedReplay, syncOffset],
   );
+
+  const cmPlayback = resolveCmPlayback(
+    position,
+    syncOffset,
+    cmSegments,
+    dismissedCm,
+    DEFAULT_CM_ESTIMATION_PARAMS.proposalMinConfidence,
+  );
+  const cmElapsed = getCmAdjustedElapsed(position, syncOffset, cmSegments);
+  useEffect(() => {
+    if (!cmPlayback.skip) return;
+    setLastSkippedCm(cmPlayback.skip.id);
+    seek(cmPlayback.skip.endSeconds + syncOffset);
+  }, [cmPlayback.skip, seek, syncOffset]);
 
   const seekToRequest = useCallback(
     (request: ArchiveReplaySeekRequest) => {
@@ -508,6 +545,16 @@ export function ArchiveReplayWindow({
     const currentPosition = position;
     const lowerBound = seekStartPosition - 0.000_001;
     const commentsToPublish = loadedReplay.timeline.comments.filter((comment) => {
+      // 自動スキップの描画と通知は同じフレームで走るため、承認区間のレスを先に除く。
+      if (
+        cmSegments.some(
+          (segment) =>
+            segment.status === "approved" &&
+            comment.replayOffsetSeconds >= segment.startSeconds &&
+            comment.replayOffsetSeconds < segment.endSeconds,
+        )
+      )
+        return false;
       const effectiveOffset = comment.replayOffsetSeconds + syncOffset;
       if (effectiveOffset < lowerBound || effectiveOffset > currentPosition + 0.000_001) {
         return false;
@@ -539,7 +586,15 @@ export function ArchiveReplayWindow({
       .catch((publishError: unknown) => {
         logger.error("コメントOverlayへの投入に失敗しました", publishError);
       });
-  }, [archiveReplayEventBus, loadedReplay, position, seekStartPosition, stageKey, syncOffset]);
+  }, [
+    archiveReplayEventBus,
+    cmSegments,
+    loadedReplay,
+    position,
+    seekStartPosition,
+    stageKey,
+    syncOffset,
+  ]);
 
   useEffect(() => {
     return () => {
@@ -875,6 +930,74 @@ export function ArchiveReplayWindow({
           コメントを1秒遅く
         </Button>
       </div>
+
+      {loadedReplay ? (
+        <>
+          <p className="archive-replay-window__position">
+            経過（CM除外後） {formatReplayDuration(cmElapsed.elapsedSeconds)} / 除外{" "}
+            {formatReplayDuration(cmElapsed.excludedSeconds)}
+          </p>
+          {lastSkippedCm ? (
+            <Button
+              className="archive-replay-window__secondary-button"
+              onClick={() => {
+                const segment = cmSegments.find((item) => item.id === lastSkippedCm);
+                if (!segment) return;
+                updateCmSegment(segment.id, { status: "candidate" });
+                setLastSkippedCm(null);
+                seek(segment.startSeconds + syncOffset);
+              }}
+            >
+              自動スキップを戻す
+            </Button>
+          ) : null}
+          <CmSegmentPanel
+            duration={loadedReplay.timeline.durationSeconds}
+            segments={cmSegments}
+            update={updateCmSegment}
+          />
+          {cmPlayback.proposal ? (
+            <div
+              className="archive-replay-window__cm-proposal"
+              role="status"
+              title={cmPlayback.proposal.reasons.join("、")}
+            >
+              <span>
+                CMかも（残り{" "}
+                {formatReplayDuration(cmPlayback.proposal.endSeconds + syncOffset - position)}）
+              </span>
+              <Button
+                onClick={() => {
+                  const segment = cmPlayback.proposal;
+                  if (!segment) return;
+                  updateCmSegment(segment.id, { status: "approved" });
+                  seek(segment.endSeconds + syncOffset);
+                }}
+              >
+                CMをスキップ
+              </Button>
+              <Button
+                className="archive-replay-window__secondary-button"
+                onClick={() =>
+                  cmPlayback.proposal &&
+                  updateCmSegment(cmPlayback.proposal.id, { status: "rejected" })
+                }
+              >
+                違う
+              </Button>
+              <Button
+                className="archive-replay-window__secondary-button"
+                onClick={() =>
+                  cmPlayback.proposal &&
+                  setDismissedCm((current) => new Set([...current, cmPlayback.proposal!.id]))
+                }
+              >
+                閉じる
+              </Button>
+            </div>
+          ) : null}
+        </>
+      ) : null}
 
       <p className="archive-replay-window__overlay-note" role="status">
         コメントはこの窓ではなく、コメントOverlayに表示されます。追従を有効にすると、
