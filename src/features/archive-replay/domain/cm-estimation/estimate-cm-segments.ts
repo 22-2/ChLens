@@ -1,0 +1,92 @@
+import { binCmPosts } from "./binning";
+import { scoreCmBins } from "./scoring";
+import {
+  type CmEstimationParams,
+  type CmPostFeatures,
+  type CmSegment,
+  DEFAULT_CM_ESTIMATION_PARAMS,
+} from "./types";
+
+/** 手がかりを芯にし、復帰の反応または勢いの回復までを候補にする。 */
+export function estimateCmSegments(
+  posts: readonly CmPostFeatures[],
+  durationSeconds: number,
+  params: CmEstimationParams = DEFAULT_CM_ESTIMATION_PARAMS,
+): CmSegment[] {
+  const bins = scoreCmBins(
+    binCmPosts(posts, durationSeconds, params.binSeconds),
+    params.baselineWindowSeconds,
+  );
+  const segments: CmSegment[] = [];
+  let index = 0;
+  while (index < bins.length) {
+    const core = bins[index];
+    const strong = core.cues.cm > 0 || core.cues.sponsor > 0;
+    const drop = core.activityRatio !== null && core.activityRatio <= params.activityDropRatio;
+    if (!strong && !drop) {
+      index++;
+      continue;
+    }
+    const start = Math.max(0, core.startSeconds - (strong ? params.startLeadSeconds : 0));
+    const reasons = new Set<string>();
+    let confidence = 0;
+    let cursor = index;
+    let recovery = Math.min(durationSeconds, start + params.maxSegmentSeconds);
+    for (
+      ;
+      cursor < bins.length && bins[cursor].startSeconds < start + params.maxSegmentSeconds;
+      cursor++
+    ) {
+      const bin = bins[cursor];
+      if (
+        cursor > index &&
+        (bin.cues.return > 0 ||
+          (drop && bin.activityRatio !== null && bin.activityRatio >= params.recoveryRatio))
+      ) {
+        recovery = bin.startSeconds - params.endLeadSeconds;
+        break;
+      }
+      if (bin.cues.cm > 0) {
+        reasons.add("cue-cm");
+        confidence = Math.max(confidence, params.cueConfidence);
+      }
+      if (bin.cues.sponsor > 0) {
+        reasons.add("cue-sponsor");
+        confidence = Math.max(confidence, params.sponsorConfidence);
+      }
+      if (bin.activityRatio !== null && bin.activityRatio <= params.activityDropRatio) {
+        reasons.add("activity-drop");
+        confidence = Math.max(confidence, params.activityConfidence);
+      }
+    }
+    const end = Math.min(
+      durationSeconds,
+      start + params.maxSegmentSeconds,
+      Math.max(start + params.minSegmentSeconds, recovery),
+    );
+    if (end > start) {
+      const previous = segments.at(-1);
+      if (
+        previous &&
+        start <= previous.endSeconds &&
+        end - previous.startSeconds <= params.maxSegmentSeconds
+      ) {
+        previous.endSeconds = Math.max(previous.endSeconds, end);
+        previous.confidence = Math.max(previous.confidence, confidence);
+        previous.reasons = [...new Set([...previous.reasons, ...reasons])];
+      } else {
+        segments.push({
+          id: `cm-${start}-${end}`,
+          startSeconds: start,
+          endSeconds: end,
+          confidence,
+          reasons: [...reasons],
+          status: "candidate",
+        });
+      }
+    }
+    // 同じ芯を何度も候補化しない一方、復帰点自身は次の判定に残す。
+    index = Math.max(index + 1, cursor);
+  }
+  return segments;
+}
