@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Button } from "src/view/browser/ui/Button";
 
+import type { ArchiveReplayTimelineComment } from "../domain/archive-replay";
 import {
   checkCmTotals,
   createStreamLengthConstraint,
@@ -12,13 +13,27 @@ import { formatReplayDuration } from "./archive-replay-window-helpers";
 interface Props {
   duration: number;
   segments: readonly CmSegment[];
+  position: number;
+  comments: readonly ArchiveReplayTimelineComment[];
+  add: (start: number, end: number) => void;
+  remove: (id: string) => void;
+  approveAll: () => void;
   update: (
     id: string,
     changes: Partial<Pick<CmSegment, "status" | "startSeconds" | "endSeconds">>,
   ) => void;
 }
 
-export function CmSegmentPanel({ duration, segments, update }: Props) {
+export function CmSegmentPanel({
+  duration,
+  segments,
+  position,
+  comments,
+  update,
+  add,
+  remove,
+  approveAll,
+}: Props) {
   const [streamInput, setStreamInput] = useState("");
   const stream = parseStreamDuration(streamInput);
   const constraint = stream === null ? null : createStreamLengthConstraint(duration, stream);
@@ -45,6 +60,20 @@ export function CmSegmentPanel({ duration, segments, update }: Props) {
             : ""}
         </p>
       ) : null}
+      <Button
+        className="archive-replay-window__secondary-button"
+        onClick={() =>
+          add(
+            Math.max(0, Math.min(duration - Math.min(1, duration), Math.floor(position))),
+            Math.min(duration, Math.max(0, Math.floor(position)) + 15),
+          )
+        }
+      >
+        現在位置から区間を追加
+      </Button>{" "}
+      <Button className="archive-replay-window__secondary-button" onClick={approveAll}>
+        候補をすべて承認
+      </Button>
       {segments.length === 0 ? (
         <p>候補はありません。</p>
       ) : (
@@ -61,6 +90,51 @@ export function CmSegmentPanel({ duration, segments, update }: Props) {
                     : "候補"}
                 ）
               </span>{" "}
+              {(["startSeconds", "endSeconds"] as const).map((field) => (
+                <span key={field}>
+                  <label>
+                    {field === "startSeconds" ? "開始秒" : "終了秒"}
+                    <input
+                      type="number"
+                      min={0}
+                      max={duration}
+                      step={1}
+                      key={`${field}-${segment[field]}`}
+                      defaultValue={Math.round(segment[field])}
+                      onBlur={(event) => {
+                        const value = Number(event.currentTarget.value);
+                        const start = field === "startSeconds" ? value : segment.startSeconds;
+                        const end = field === "endSeconds" ? value : segment.endSeconds;
+                        if (
+                          event.currentTarget.value !== "" &&
+                          Number.isFinite(value) &&
+                          start >= 0 &&
+                          start < end &&
+                          end <= duration
+                        )
+                          update(segment.id, { [field]: value });
+                        else event.currentTarget.value = String(Math.round(segment[field]));
+                      }}
+                    />
+                  </label>
+                  <Button
+                    className="archive-replay-window__secondary-button"
+                    onClick={() => {
+                      const value = Math.round(position);
+                      if (
+                        value >= 0 &&
+                        value <= duration &&
+                        (field === "startSeconds"
+                          ? value < segment.endSeconds
+                          : value > segment.startSeconds)
+                      )
+                        update(segment.id, { [field]: value });
+                    }}
+                  >
+                    現在位置にする
+                  </Button>
+                </span>
+              ))}
               <Button
                 className="archive-replay-window__secondary-button"
                 onClick={() => update(segment.id, { status: "approved" })}
@@ -73,6 +147,49 @@ export function CmSegmentPanel({ duration, segments, update }: Props) {
               >
                 違う
               </Button>
+              <Button
+                className="archive-replay-window__secondary-button"
+                onClick={() => remove(segment.id)}
+              >
+                削除
+              </Button>
+              <details>
+                <summary>周辺を見る</summary>
+                <p>
+                  投稿は実際の境界より遅れて届く場合があります。レスを押すと近い境界に設定します。
+                </p>
+                <ul>
+                  {comments
+                    .filter(
+                      (comment) =>
+                        Math.abs(comment.replayOffsetSeconds - segment.startSeconds) <= 30 ||
+                        Math.abs(comment.replayOffsetSeconds - segment.endSeconds) <= 30,
+                    )
+                    .map((comment) => {
+                      const value = Math.round(comment.replayOffsetSeconds);
+                      const field =
+                        Math.abs(value - segment.startSeconds) <=
+                        Math.abs(value - segment.endSeconds)
+                          ? "startSeconds"
+                          : "endSeconds";
+                      const valid =
+                        field === "startSeconds"
+                          ? value < segment.endSeconds
+                          : value > segment.startSeconds;
+                      return (
+                        <li key={`${comment.sourceThreadUrl}-${comment.responseNumber}`}>
+                          <button
+                            type="button"
+                            disabled={!valid}
+                            onClick={() => update(segment.id, { [field]: value })}
+                          >
+                            {formatReplayDuration(value)} {comment.text}
+                          </button>
+                        </li>
+                      );
+                    })}
+                </ul>
+              </details>
             </li>
           ))}
         </ul>

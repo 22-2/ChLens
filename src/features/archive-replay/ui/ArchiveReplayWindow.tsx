@@ -109,7 +109,13 @@ export function ArchiveReplayWindow({
   const [durationMinutes, setDurationMinutes] = useState(DEFAULT_DURATION_MINUTES);
   const [replayRateInput, setReplayRateInput] = useState(DEFAULT_REPLAY_RATE);
   const [loadedReplay, setLoadedReplay] = useState<LoadedArchiveReplayData | null>(null);
-  const { segments: cmSegments, update: updateCmSegment } = useCmSegments(loadedReplay?.timeline);
+  const {
+    segments: cmSegments,
+    update: updateCmSegment,
+    add: addCmSegment,
+    remove: removeCmSegment,
+    approveAll: approveAllCm,
+  } = useCmSegments(loadedReplay?.timeline);
   const [dismissedCm, setDismissedCm] = useState<ReadonlySet<string>>(new Set());
   const [lastSkippedCm, setLastSkippedCm] = useState<string | null>(null);
   const [position, setPosition] = useState(0);
@@ -954,6 +960,11 @@ export function ArchiveReplayWindow({
           <CmSegmentPanel
             duration={loadedReplay.timeline.durationSeconds}
             segments={cmSegments}
+            position={position - syncOffset}
+            comments={loadedReplay.timeline.comments}
+            add={addCmSegment}
+            remove={removeCmSegment}
+            approveAll={approveAllCm}
             update={updateCmSegment}
           />
           {cmPlayback.proposal ? (
