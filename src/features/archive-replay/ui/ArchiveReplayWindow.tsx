@@ -19,6 +19,10 @@ import {
   type ThreadTimeRange,
 } from "src/features/archive-replay/domain/thread-collection/gap-detection";
 import {
+  type CmSyncAnchor,
+  constraintsFromSyncAnchors,
+} from "src/features/archive-replay/domain/sync-anchors";
+import {
   type ArchiveReplayThreadSelection,
   createReplaySessionId,
   formatReplayClock,
@@ -122,6 +126,10 @@ export function ArchiveReplayWindow({
   const [seekStartPosition, setSeekStartPosition] = useState(0);
   const positionRef = useRef(0);
   const [syncOffset, setSyncOffset] = useState(0);
+  const [syncAnchors, setSyncAnchors] = useState<CmSyncAnchor[]>([]);
+  const [syncRevision, setSyncRevision] = useState(0);
+  const playedSecondsRef = useRef(0);
+  const playbackRunRef = useRef(0);
   const [playing, setPlaying] = useState(false);
   const [followMode, setFollowMode] = useState<"off" | "live" | "position">("live");
   const playingRef = useRef(false);
@@ -144,7 +152,26 @@ export function ArchiveReplayWindow({
 
   useEffect(() => {
     playingRef.current = playing;
+    playbackRunRef.current += 1;
   }, [playing]);
+
+  const recordSyncAnchor = useCallback(() => {
+    setSyncAnchors((current) => [
+      ...current,
+      {
+        positionSeconds: positionRef.current - syncOffset,
+        playedSeconds: playedSecondsRef.current,
+        playbackRun: playbackRunRef.current,
+      },
+    ]);
+  }, [syncOffset]);
+
+  useEffect(() => {
+    if (!loadedReplay || syncRevision === 0) return;
+    // 連続して押した補正をまとめ、操作後に同期が落ち着いた点だけを残す。
+    const timer = setTimeout(recordSyncAnchor, 5_000);
+    return () => clearTimeout(timer);
+  }, [loadedReplay, recordSyncAnchor, syncRevision]);
 
   const replayRate = useMemo(() => {
     const parsed = Number(replayRateInput);
@@ -183,6 +210,10 @@ export function ArchiveReplayWindow({
     setSeekStartPosition(0);
     positionRef.current = 0;
     setSyncOffset(0);
+    setSyncAnchors([]);
+    setSyncRevision(0);
+    playedSecondsRef.current = 0;
+    playbackRunRef.current += 1;
     lastMainThreadUrlRef.current = null;
     mainThreadSyncGenerationRef.current = 0;
     setStageKey((current) => current + 1);
@@ -350,6 +381,7 @@ export function ArchiveReplayWindow({
         loadedReplay.timeline.durationSeconds,
         startedPosition + ((now - startedAt) / 1_000) * replayRate,
       );
+      playedSecondsRef.current += Math.max(0, nextPosition - positionRef.current);
       positionRef.current = nextPosition;
       setPosition(nextPosition);
       if (nextPosition >= loadedReplay.timeline.durationSeconds) {
@@ -395,6 +427,13 @@ export function ArchiveReplayWindow({
     DEFAULT_CM_ESTIMATION_PARAMS.proposalMinConfidence,
   );
   const cmElapsed = getCmAdjustedElapsed(position, syncOffset, cmSegments);
+  const syncConstraints = useMemo(() => constraintsFromSyncAnchors(syncAnchors), [syncAnchors]);
+  useEffect(() => {
+    if (syncConstraints.invalidPairs.length)
+      logger.error("同期点からCM合計を計算できませんでした", {
+        invalidPairs: syncConstraints.invalidPairs,
+      });
+  }, [syncConstraints]);
   useEffect(() => {
     if (!cmPlayback.skip) return;
     setLastSkippedCm(cmPlayback.skip.id);
@@ -918,6 +957,7 @@ export function ArchiveReplayWindow({
           variant="subtle"
           onClick={() => {
             setSyncOffset((current) => current - 1);
+            setSyncRevision((current) => current + 1);
             seek(position);
           }}
           disabled={!loadedReplay}
@@ -929,6 +969,7 @@ export function ArchiveReplayWindow({
           variant="subtle"
           onClick={() => {
             setSyncOffset((current) => current + 1);
+            setSyncRevision((current) => current + 1);
             seek(position);
           }}
           disabled={!loadedReplay}
@@ -967,6 +1008,28 @@ export function ArchiveReplayWindow({
             approveAll={approveAllCm}
             update={updateCmSegment}
           />
+          <Button
+            className="archive-replay-window__secondary-button"
+            onClick={() => {
+              setSyncRevision(0);
+              recordSyncAnchor();
+            }}
+          >
+            ここで合っている
+          </Button>
+          <p className="archive-replay-window__note">
+            同期点 {syncAnchors.length}件 / 有効なCM合計 {syncConstraints.constraints.length}件
+          </p>
+          {syncConstraints.constraints.map((constraint, index) => (
+            <p
+              className="archive-replay-window__note"
+              key={`${constraint.fromSeconds}-${constraint.toSeconds}-${index}`}
+            >
+              {formatReplayDuration(constraint.fromSeconds)}〜
+              {formatReplayDuration(constraint.toSeconds)} のCM合計{" "}
+              {formatReplayDuration(constraint.totalCmSeconds)}
+            </p>
+          ))}
           {cmPlayback.proposal ? (
             <div
               className="archive-replay-window__cm-proposal"

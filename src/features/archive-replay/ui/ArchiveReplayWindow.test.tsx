@@ -132,6 +132,7 @@ describe("過去実況再生ウィンドウ", () => {
 
     expect(await screen.findByText("スレ1: 架空の実況")).toBeInTheDocument();
     expect(getThreadMock).toHaveBeenCalledWith("https://example.com/thread-a/");
+    fireEvent.click(screen.getByRole("button", { name: "ここで合っている" }));
     // 読み込み結果の描画後もOverlayへの配信は非同期で続くため、配信そのものの完了を待つ。
     await waitFor(() => {
       expect(
@@ -169,7 +170,9 @@ describe("過去実況再生ウィンドウ", () => {
     fireEvent.click(screen.getByRole("button", { name: "5秒進める" }));
     expect(screen.getByRole("slider", { name: "過去実況の再生位置" })).toHaveValue("5");
     fireEvent.click(screen.getByRole("button", { name: "5秒進める" }));
-    expect(mainThreadSyncPublisher).toHaveBeenCalledTimes(2);
+    fireEvent.click(screen.getByRole("button", { name: "ここで合っている" }));
+    expect(screen.getByText(/同期点 2件 \/ 有効なCM合計 1件/)).toBeInTheDocument();
+    expect(mainThreadSyncPublisher).toHaveBeenCalledTimes(3);
     expect(mainThreadSyncPublisher).toHaveBeenLastCalledWith(
       expect.objectContaining({
         responseNumber: 2,
