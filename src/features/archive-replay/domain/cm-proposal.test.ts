@@ -18,6 +18,10 @@ describe("CM再生判定", () => {
     expect(resolveCmPlayback(28, 2, [candidate], new Set(), 0.5).proposal).toBeUndefined();
     expect(resolveCmPlayback(27, 2, [candidate], new Set(), 0.5).proposal).toBeUndefined();
     expect(
+      resolveCmPlayback(12, 2, [{ ...candidate, reasons: ["missing-recovery"] }], new Set(), 0)
+        .proposal,
+    ).toBeUndefined();
+    expect(
       resolveCmPlayback(12, 2, [{ ...candidate, status: "approved" }], new Set(), 0.5).skip?.id,
     ).toBe("a");
     expect(

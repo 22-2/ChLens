@@ -16,6 +16,8 @@ export function resolveCmPlayback(
     (segment) =>
       segment.status === "candidate" &&
       segment.confidence >= minConfidence &&
+      // 閾値を変更しても、終了位置の根拠がない区間は一括・自動提案しない。
+      !segment.reasons.includes("missing-recovery") &&
       !dismissed.has(segment.id) &&
       // 残り5秒ちょうどでも操作する時間が足りないため提案しない。
       segment.endSeconds - base > 5,

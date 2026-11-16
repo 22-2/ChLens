@@ -45,6 +45,7 @@ export function useCmSegments(timeline: ArchiveReplayTimeline | undefined) {
       setSegments((current) =>
         current.map((segment) =>
           segment.status === "candidate" &&
+          !segment.reasons.includes("missing-recovery") &&
           segment.confidence >= DEFAULT_CM_ESTIMATION_PARAMS.proposalMinConfidence
             ? { ...segment, status: "approved" }
             : segment,
