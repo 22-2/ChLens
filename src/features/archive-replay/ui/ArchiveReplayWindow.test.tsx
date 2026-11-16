@@ -105,6 +105,32 @@ describe("過去実況再生ウィンドウ", () => {
     expect(screen.getByLabelText("終了日時（日本時間）")).toHaveValue("2026-09-16T23:40");
   });
 
+  it("再生中の開始点と終了点を手動のCM区間として記録する", async () => {
+    render(
+      <ArchiveReplayWindow
+        archiveReplayEventBus={new MemoryArchiveReplayOverlayEventBus()}
+        mainThreadSyncPublisher={mainThreadSyncPublisher}
+        overlayPlatform={
+          {
+            show: vi.fn(async () => {}),
+            hide: vi.fn(async () => {}),
+          } as unknown as CommentOverlayWindowPlatform
+        }
+        seekRequestSubscriber={async () => () => {}}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText("実況スレッドURL"), {
+      target: { value: "https://example.com/thread-a/" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "複数スレを読み込む" }));
+    await screen.findByText("スレ1: 架空の実況");
+    fireEvent.click(screen.getByRole("button", { name: "ここからCMを記録" }));
+    expect(screen.getByRole("button", { name: "ここまでCMを記録" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "10秒進める" }));
+    fireEvent.click(screen.getByRole("button", { name: "ここまでCMを記録" }));
+    expect(screen.getByText("CM候補（1件）")).toBeInTheDocument();
+  });
+
   it("開始日時を省略して読み込み、レスの時刻へシークできる", async () => {
     const archiveReplayEventBus = new MemoryArchiveReplayOverlayEventBus();
     const hide = vi.fn(async () => {});

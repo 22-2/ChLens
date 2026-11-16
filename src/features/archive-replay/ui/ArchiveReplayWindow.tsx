@@ -59,6 +59,7 @@ import {
   subscribeArchiveReplayWindowClose,
 } from "../platform";
 import { formatCollectionInput, ReplayPreparationDialog } from "./ReplayPreparationDialog";
+import { CmRecordingControls } from "./CmRecordingControls";
 import { CmSegmentPanel } from "./CmSegmentPanel";
 
 const logger = createLogger("archive-replay");
@@ -1030,6 +1031,13 @@ export function ArchiveReplayWindow({
               {formatReplayDuration(constraint.totalCmSeconds)}
             </p>
           ))}
+          <CmRecordingControls
+            timeline={loadedReplay.timeline}
+            position={position - syncOffset}
+            segments={cmSegments}
+            constraints={syncConstraints.constraints}
+            add={addCmSegment}
+          />
           {cmPlayback.proposal ? (
             <div
               className="archive-replay-window__cm-proposal"
