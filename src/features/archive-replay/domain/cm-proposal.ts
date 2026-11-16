@@ -17,7 +17,8 @@ export function resolveCmPlayback(
       segment.status === "candidate" &&
       segment.confidence >= minConfidence &&
       !dismissed.has(segment.id) &&
-      segment.endSeconds - base >= 5,
+      // 残り5秒ちょうどでも操作する時間が足りないため提案しない。
+      segment.endSeconds - base > 5,
   );
   return { proposal: approved ? undefined : proposal, skip: approved };
 }
