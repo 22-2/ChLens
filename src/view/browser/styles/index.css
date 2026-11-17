@@ -49,3 +49,6 @@
 
 /* 個別の配置スタイルの後に、アイコンボタンの共通状態を適用する。 */
 @import "./ui/IconButton.css";
+
+/* Androidのタッチ操作向けの調整は最後に適用する。 */
+@import "./layout/AndroidTouch.css";

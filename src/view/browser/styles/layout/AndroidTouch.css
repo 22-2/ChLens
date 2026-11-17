@@ -1,0 +1,86 @@
+/* Android端末ではタッチで押しやすい大きさに揃える。 */
+.browser-shell[data-android="true"] {
+  --android-touch-target: 44px;
+  --android-touch-icon: 20px;
+}
+
+/* タイトルバーとナビゲーションのボタンを同じ大きさにする。 */
+.browser-shell[data-android="true"] .title-bar {
+  flex-basis: calc(var(--android-touch-target) + var(--sys-space-2));
+  min-height: calc(var(--android-touch-target) + var(--sys-space-2));
+}
+
+.browser-shell[data-android="true"] .title-bar__navigation,
+.browser-shell[data-android="true"] .title-bar__refresh,
+.browser-shell[data-android="true"] .title-bar__layout-toggle,
+.browser-shell[data-android="true"] .title-bar__actions > .title-bar__navigation,
+.browser-shell[data-android="true"] .nav-bar--titlebar .nav-bar__btn,
+.browser-shell[data-android="true"] .nav-bar--titlebar .nav-bar__filter-toggle {
+  width: var(--android-touch-target);
+  height: var(--android-touch-target);
+}
+
+.browser-shell[data-android="true"] .title-bar__navigation svg,
+.browser-shell[data-android="true"] .title-bar__refresh svg,
+.browser-shell[data-android="true"] .title-bar__layout-toggle svg,
+.browser-shell[data-android="true"] .nav-bar--titlebar .nav-bar__btn svg,
+.browser-shell[data-android="true"] .nav-bar--titlebar .nav-bar__filter-toggle svg {
+  width: var(--android-touch-icon);
+  height: var(--android-touch-icon);
+}
+
+/* ステータスバーのボタンは高さと最小幅を揃える。 */
+.browser-shell[data-android="true"] .status-bar {
+  min-height: var(--android-touch-target);
+}
+
+.browser-shell[data-android="true"] .status-bar__btn {
+  min-width: var(--android-touch-target);
+  min-height: var(--android-touch-target);
+  justify-content: center;
+  padding: 0 var(--sys-space-5);
+  font-size: var(--sys-font-size-sm);
+}
+
+.browser-shell[data-android="true"] .status-bar__btn svg,
+.browser-shell[data-android="true"] .status-bar__ikioi svg {
+  width: var(--android-touch-icon);
+  height: var(--android-touch-icon);
+}
+
+/* ボトムシート上部の操作と、ボトムパネルやフローティング操作のアイコンボタン。 */
+.browser-shell[data-android="true"] .context-menu__header-action,
+.browser-shell[data-android="true"] .mobile-menu .context-menu__header-action {
+  width: var(--android-touch-target);
+  height: var(--android-touch-target);
+  flex-basis: var(--android-touch-target);
+}
+
+.browser-shell[data-android="true"] .context-menu__header-action svg {
+  width: var(--android-touch-icon);
+  height: var(--android-touch-icon);
+}
+
+.browser-shell[data-android="true"] .bottom-panel__header {
+  height: calc(var(--android-touch-target) + var(--sys-space-1));
+}
+
+.browser-shell[data-android="true"] .bottom-panel__tab {
+  height: var(--android-touch-target);
+}
+
+.browser-shell[data-android="true"] .bottom-panel__icon-btn {
+  width: var(--android-touch-target);
+  height: var(--android-touch-target);
+}
+
+.browser-shell[data-android="true"] .thread-page__floating-toolbar button {
+  width: var(--android-touch-target);
+  height: var(--android-touch-target);
+}
+
+.browser-shell[data-android="true"]
+  .thread-page__floating-toolbar
+  .thread-page__floating-toolbar-handle {
+  height: var(--sys-space-9);
+}

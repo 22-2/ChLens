@@ -65,6 +65,7 @@ export const BrowserApp: React.FC = () => {
                   data-theme={theme}
                   data-tab-orientation={shellTabBarOrientation}
                   data-zen-mode={isZenMode ? "true" : "false"}
+                  data-android={isTauriAndroidBuild() ? "true" : "false"}
                 >
                   <WindowNavigationBridge manageBrowserHistory={!isTauriAndroidBuild()} />
                   {/* 変更理由: 本文を覆う範囲を減らし、通知を上部バー直下の右端へ寄せる。
