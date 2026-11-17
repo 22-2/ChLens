@@ -1,5 +1,5 @@
 import { History } from "lucide-react";
-import React, { useCallback, useEffect } from "react";
+import React, { useCallback, useEffect, useRef } from "react";
 import { createLogger } from "src/app/logger";
 import { isTauriAndroidBuild, isTauriRuntime } from "src/app/platform/runtime";
 import { useArchiveReplayPositionStore } from "src/features/archive-replay/browser/position-store";
@@ -44,6 +44,7 @@ import {
   useTabStore,
   useWindowPanes,
 } from "src/view/browser/state/tabs/use-tab-store";
+import { canGoBack } from "src/view/browser/types";
 import browser from "webextension-polyfill";
 
 const logger = createLogger("view/browser");
@@ -93,6 +94,42 @@ const PaneColumnInner: React.FC<{ isActive: boolean }> = ({ isActive }) => {
   const isFocusedPane = isActive && paneId === focusedPaneId;
   const replayWindowVisible = useArchiveReplayPositionStore((state) => state.windowVisible);
   const initialBottomPanel = useBottomPanelLayout(paneId);
+  const androidBackRef = useRef({ dispatch, viewTab });
+  androidBackRef.current = { dispatch, viewTab };
+
+  useEffect(() => {
+    if (!isTauriAndroidBuild()) return;
+    let disposed = false;
+    let unregister: (() => Promise<void>) | undefined;
+    void import("@tauri-apps/api/app")
+      .then(async ({ onBackButtonPress, exit }) => {
+        const listener = await onBackButtonPress(() => {
+          // ダイアログとポップアップには先にEscapeを渡して、画面遷移を重ねない。
+          if (document.querySelector('[role="dialog"], [data-popup="true"]')) {
+            document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+            return;
+          }
+          const current = androidBackRef.current;
+          if (canGoBack(current.viewTab)) {
+            current.dispatch(tabActions.goBack());
+          } else {
+            void exit(0).catch((error: unknown) =>
+              logger.error("アプリの終了に失敗しました:", error),
+            );
+          }
+        });
+        unregister = () => listener.unregister();
+        if (disposed) await unregister();
+      })
+      .catch((error: unknown) => logger.error("Androidの戻る操作を登録できませんでした:", error));
+    return () => {
+      disposed = true;
+      if (unregister)
+        void unregister().catch((error: unknown) =>
+          logger.error("Androidの戻る操作を解除できませんでした:", error),
+        );
+    };
+  }, []);
   const tabBarOrientation = useTabBarOrientation();
   const {
     state: nextThreadSearchState,

@@ -1,4 +1,5 @@
 import React, { useEffect } from "react";
+import { isTauriAndroidBuild } from "src/app/platform/runtime";
 import { useArchiveReplayMainThreadSync } from "src/features/archive-replay/browser/use-main-thread-sync";
 import { AutoScrollPaneStatesProvider } from "src/features/auto-refresh/browser/use-auto-scroll-state";
 import { BookmarkRootSelectorDialog } from "src/features/bookmark/ui/BookmarkRootSelectorDialog";
@@ -65,7 +66,7 @@ export const BrowserApp: React.FC = () => {
                   data-tab-orientation={shellTabBarOrientation}
                   data-zen-mode={isZenMode ? "true" : "false"}
                 >
-                  <WindowNavigationBridge />
+                  <WindowNavigationBridge manageBrowserHistory={!isTauriAndroidBuild()} />
                   {/* 変更理由: 本文を覆う範囲を減らし、通知を上部バー直下の右端へ寄せる。
                     URL入力はタイトルバー内でピルと入れ替わるだけで行が増えないため、
                     入力中でも通知の位置は変えない。 */}
