@@ -105,7 +105,11 @@ const PaneColumnInner: React.FC<{ isActive: boolean }> = ({ isActive }) => {
       .then(async ({ onBackButtonPress, exit }) => {
         const listener = await onBackButtonPress(() => {
           // ダイアログとポップアップには先にEscapeを渡して、画面遷移を重ねない。
-          if (document.querySelector('[role="dialog"], [data-popup="true"]')) {
+          if (
+            [...document.querySelectorAll('[role="dialog"], [data-popup="true"]')].some(
+              (element) => element.getClientRects().length > 0,
+            )
+          ) {
             document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
             return;
           }

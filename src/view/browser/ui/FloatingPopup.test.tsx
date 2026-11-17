@@ -109,3 +109,30 @@ describe("FloatingPopup", () => {
     expect(onClose).toHaveBeenCalledOnce();
   });
 });
+
+it("Androidの戻る操作で最前面のポップアップだけを閉じる", () => {
+  vi.stubGlobal("__CHLENS_TAURI_ANDROID_BUILD__", true);
+  const rects = vi
+    .spyOn(HTMLElement.prototype, "getClientRects")
+    .mockReturnValue([{ width: 10, height: 10 }] as unknown as DOMRectList);
+  const closeFirst = vi.fn();
+  const closeSecond = vi.fn();
+  try {
+    render(
+      <>
+        <FloatingPopup className="first" x={0} y={0} zIndex={10} onClose={closeFirst}>
+          最初
+        </FloatingPopup>
+        <FloatingPopup className="second" x={0} y={0} zIndex={20} onClose={closeSecond}>
+          前面
+        </FloatingPopup>
+      </>,
+    );
+    fireEvent.keyDown(document, { key: "Escape", bubbles: true });
+    expect(closeFirst).not.toHaveBeenCalled();
+    expect(closeSecond).toHaveBeenCalledOnce();
+  } finally {
+    rects.mockRestore();
+    vi.unstubAllGlobals();
+  }
+});
