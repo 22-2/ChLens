@@ -67,3 +67,53 @@
   background: transparent;
   color: inherit;
 }
+
+/* 暗い配色でもタブバーの下端と各タブの境界が見えるようにする。 */
+.mobile-tab-bar {
+  border-bottom: var(--sys-border-width-thin) solid var(--sys-color-border);
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.mobile-tab-bar__item {
+  position: relative;
+  flex: 1 0 calc(var(--sys-space-16) * 1.75);
+  min-width: calc(var(--sys-space-16) * 1.75);
+  border-left: var(--sys-border-width-thin) solid var(--sys-color-border);
+  transition: flex-grow var(--sys-duration-fast);
+}
+
+.mobile-tab-bar__item:first-child {
+  border-left: 0;
+}
+
+/* アクティブタブは幅を広げ、上端のアクセント線と本文と同じ背景で見分けやすくする。 */
+.mobile-tab-bar__item[data-active="true"] {
+  flex: 2.5 0 calc(var(--sys-space-16) * 3);
+  min-width: calc(var(--sys-space-16) * 3);
+  max-width: calc(var(--sys-space-16) * 6);
+  border-left-color: transparent;
+  background: var(--sys-color-surface);
+  color: var(--sys-color-text);
+  font-weight: 600;
+}
+
+.mobile-tab-bar__item[data-active="true"]::before {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: var(--sys-space-1);
+  border-radius: var(--sys-radius-sm) var(--sys-radius-sm) 0 0;
+  background: var(--sys-color-accent);
+  content: "";
+}
+
+.mobile-tab-bar__item:not([data-active="true"]) {
+  color: var(--sys-color-text-muted);
+}
+
+.mobile-tab-bar__item[data-active="true"] + .mobile-tab-bar__item {
+  border-left-color: transparent;
+}

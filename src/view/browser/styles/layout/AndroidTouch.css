@@ -84,3 +84,14 @@
   .thread-page__floating-toolbar-handle {
   height: var(--sys-space-9);
 }
+
+/* 長押しでメニューを開く操作と、テキスト選択が重ならないようにする。 */
+.browser-shell[data-android="true"] .thread-list__row,
+.browser-shell[data-android="true"] .simple-data-table__row,
+.browser-shell[data-android="true"] .title-bar,
+.browser-shell[data-android="true"] .status-bar,
+.browser-shell[data-android="true"] .bottom-panel__header {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
