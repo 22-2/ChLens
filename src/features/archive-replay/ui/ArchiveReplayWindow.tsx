@@ -59,6 +59,7 @@ import {
 } from "../platform";
 import { CmPlaybackControls } from "./CmPlaybackControls";
 import { formatCollectionInput, ReplayPreparationDialog } from "./ReplayPreparationDialog";
+import { ReplaySeekTrack } from "./ReplaySeekTrack";
 
 const logger = createLogger("archive-replay");
 
@@ -109,6 +110,7 @@ export function ArchiveReplayWindow({
   const [loadedReplay, setLoadedReplay] = useState<LoadedArchiveReplayData | null>(null);
   const {
     segments: cmSegments,
+    activityCounts,
     update: updateCmSegment,
     add: addCmSegment,
     remove: removeCmSegment,
@@ -932,15 +934,12 @@ export function ArchiveReplayWindow({
       </div>
 
       <div className="archive-replay-window__seek-row">
-        <input
-          aria-label="過去実況の再生位置"
-          type="range"
-          min={0}
-          max={loadedReplay?.timeline.durationSeconds ?? 1}
-          step={0.1}
-          value={position}
-          disabled={!loadedReplay}
-          onChange={(event) => seek(Number(event.currentTarget.value))}
+        <ReplaySeekTrack
+          durationSeconds={loadedReplay?.timeline.durationSeconds}
+          position={position}
+          activityCounts={activityCounts}
+          segments={cmSegments}
+          onSeek={seek}
         />
         <Button
           className="archive-replay-window__sync-button"

@@ -282,6 +282,10 @@
   --sys-context-menu-min-width: var(--ref-context-menu-min-width);
   /* 変更理由: 書き込み欄の高さを本文に残しつつ、投稿画像を見分けられるサイズに揃える。 */
   --sys-size-write-preview-thumbnail: var(--ref-space-16);
+  /* 過去実況のシークバー下の勢いとCM区間の帯。 */
+  --sys-size-replay-activity-track: var(--ref-space-6);
+  /* 標準の range のつまみの幅の半分。つまみの中心が動く範囲に表示をそろえるときに使う。 */
+  --sys-size-range-thumb-inset: var(--ref-space-4);
   --sys-thread-inline-image-max-width: var(--ref-thread-inline-image-max-width);
   --sys-thread-inline-image-max-height: var(--ref-thread-inline-image-max-height);
   /* 狭いサイドパネルでも3列ほど並び、画像の内容を見分けられる大きさにする。 */
