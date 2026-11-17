@@ -1,7 +1,7 @@
 import { History } from "lucide-react";
 import React, { useCallback, useEffect } from "react";
 import { createLogger } from "src/app/logger";
-import { isTauriRuntime } from "src/app/platform/runtime";
+import { isTauriAndroidBuild, isTauriRuntime } from "src/app/platform/runtime";
 import { useArchiveReplayPositionStore } from "src/features/archive-replay/browser/position-store";
 import { openArchiveReplayWindow as openArchiveReplayNativeWindow } from "src/features/archive-replay/platform";
 import { AutoScrollStateProvider } from "src/features/auto-refresh/browser/use-auto-scroll-state";
@@ -169,7 +169,7 @@ const PaneColumnInner: React.FC<{ isActive: boolean }> = ({ isActive }) => {
           </StatusBarItem>
         </>
       ) : null}
-      <CommentOverlayStatusItem isActive={isFocusedPane} />
+      {!isTauriAndroidBuild() && <CommentOverlayStatusItem isActive={isFocusedPane} />}
       <PageCountStatusItem />
       <WritePanelToggleItem />
       <StatusBar />

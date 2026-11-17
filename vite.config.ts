@@ -492,6 +492,7 @@ function createFeatureBoundaryOverrides() {
 
 export default defineConfig(async ({ mode, command }) => {
   const platform = process.env.PLATFORM || "chrome";
+  const isTauriAndroidBuild = platform === "tauri" && process.env.TAURI_ENV_PLATFORM === "android";
   // GitHub Pagesのプロジェクトサイトはリポジトリ名のサブパスから配信される。
   const webBase = process.env.WEB_BASE_PATH || "/";
   const webProxyUrl = process.env.WEB_PROXY_URL || "";
@@ -516,7 +517,8 @@ export default defineConfig(async ({ mode, command }) => {
     }
   }
   const entry = process.env.ENTRY || "browser";
-  const outputDir = `./debug/${platform}`;
+  // Android向けの画面がデスクトップ版の監視ビルドに混ざらないよう、出力先を分ける。
+  const outputDir = `./debug/${isTauriAndroidBuild ? "tauri-android" : platform}`;
   const analyzeBundle = process.env.ANALYZE === "true";
   // const buildCopyDestination = resolveBuildCopyDestination(mode);
   const isWatchMode = process.argv.includes("--watch");
@@ -679,6 +681,7 @@ export default defineConfig(async ({ mode, command }) => {
       "process.env.NODE_ENV": JSON.stringify(mode),
       // 本番のChrome/FirefoxビルドではTauri専用の動的importを除去し、開発・テストでは実行時判定を保つ。
       __CHLENS_TAURI_BUILD__: JSON.stringify(command !== "build" || platform === "tauri"),
+      __CHLENS_TAURI_ANDROID_BUILD__: JSON.stringify(isTauriAndroidBuild),
       __CHLENS_WEB_BUILD__: JSON.stringify(platform === "web"),
       __CHLENS_DEMO_BUILD__: JSON.stringify(platform === "web" && process.env.WEB_DEMO === "true"),
       __CHLENS_WEB_BASE__: JSON.stringify(platform === "web" ? webBase : "/"),
