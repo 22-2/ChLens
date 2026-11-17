@@ -4,5 +4,12 @@
   "description": "Androidの本画面に必要な権限",
   "platforms": ["android"],
   "windows": ["main"],
-  "permissions": ["core:default", "sql:default", "sql:allow-execute", "core:app:allow-exit"]
+  "permissions": [
+    "core:default",
+    "sql:default",
+    "sql:allow-execute",
+    "core:app:allow-exit",
+    "opener:allow-open-url",
+    "opener:allow-default-urls"
+  ]
 }

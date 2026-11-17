@@ -1,6 +1,6 @@
 import { createRoot } from "react-dom/client";
 import { createLogger } from "src/app/logger";
-import { isTauriRuntime } from "src/app/platform/runtime";
+import { isTauriAndroidBuild, isTauriRuntime } from "src/app/platform/runtime";
 import { toastStore } from "src/service-container/toast-store";
 import { ExternalLinkDialog } from "src/view/browser/ui/ExternalLinkDialog";
 import { readConfigValue, subscribeConfigKeys } from "src/view/browser/utils/config-setting";
@@ -30,15 +30,19 @@ export function requestExternalLink(url: string, options: ExternalLinkOpenOption
   const performOpen = (destination: string) => {
     try {
       // 変更理由: OFFの描画だけで拡張APIを初期化しない。Tauriは承認クリックのuser activationを保つ。
-      const result = options.open
-        ? options.open(destination)
-        : isTauriRuntime()
-          ? sourceWindow.open(destination, "_blank", "noopener,noreferrer")
-          : import("src/app/platform/index").then(({ platform }) =>
-              options.newWindow
-                ? platform.window.openWindow({ url: destination })
-                : platform.window.openUrlInTab(destination, options.active ?? true),
-            );
+      const result = isTauriAndroidBuild()
+        ? import("src/app/platform/index").then(({ platform }) =>
+            platform.window.openUrlInTab(destination),
+          )
+        : options.open
+          ? options.open(destination)
+          : isTauriRuntime()
+            ? sourceWindow.open(destination, "_blank", "noopener,noreferrer")
+            : import("src/app/platform/index").then(({ platform }) =>
+                options.newWindow
+                  ? platform.window.openWindow({ url: destination })
+                  : platform.window.openUrlInTab(destination, options.active ?? true),
+              );
       void Promise.resolve(result).catch(reportError);
     } catch (error) {
       reportError(error);

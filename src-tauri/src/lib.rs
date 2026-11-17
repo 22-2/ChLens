@@ -143,6 +143,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
 
   let builder = tauri::Builder::default()
     .plugin(tauri_plugin_sql::Builder::default().build())
+    .plugin(tauri_plugin_opener::init())
     .invoke_handler(tauri::generate_handler![
       data_dir::data_dir_override,
       download::save_download_file,
@@ -225,6 +226,21 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         write_cookies::WriteCookies::open_app_data(&cookie_dir),
       ));
       app.manage(http_transport::HttpTransportState::new()?);
+
+      // Androidでは外部リンクでアプリ本体が置き換わらないよう、本画面の遷移先を制限する。
+      #[cfg(target_os = "android")]
+      {
+        let main_config = app
+          .config()
+          .app
+          .windows
+          .iter()
+          .find(|config| config.label == "main")
+          .ok_or_else(|| tauri::Error::WindowNotFound)?;
+        tauri::webview::WebviewWindowBuilder::from_config(app.handle(), main_config)?
+          .on_navigation(|url| url.scheme() == "http" && url.host_str() == Some("tauri.localhost"))
+          .build()?;
+      }
 
       #[cfg(desktop)]
       {

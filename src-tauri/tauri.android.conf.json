@@ -11,7 +11,8 @@
         "label": "main",
         "title": "ChLens",
         "url": "view/index.html",
-        "useHttpsScheme": false
+        "useHttpsScheme": false,
+        "create": false
       }
     ]
   }
