@@ -9,7 +9,7 @@ import { getCurrentPage, type Tab } from "src/view/browser/types";
 
 export function MobileTabBar() {
   const model = useTabBarModel();
-  const selectedRef = useRef<HTMLButtonElement>(null);
+  const selectedRef = useRef<HTMLDivElement>(null);
   const [menu, setMenu] = useState<{ tab: Tab; x: number; y: number } | null>(null);
 
   useEffect(() => {
@@ -23,9 +23,13 @@ export function MobileTabBar() {
         {model.items.map(({ tab, isActive }) => {
           const page = getCurrentPage(tab);
           return (
-            <div className="mobile-tab-bar__item" data-active={isActive} key={tab.id}>
+            <div
+              ref={isActive ? selectedRef : undefined}
+              className="mobile-tab-bar__item"
+              data-active={isActive}
+              key={tab.id}
+            >
               <button
-                ref={isActive ? selectedRef : undefined}
                 className="mobile-tab-bar__select"
                 type="button"
                 role="tab"
