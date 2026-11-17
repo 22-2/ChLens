@@ -11,6 +11,14 @@ describe("CM推定の基礎", () => {
     expect(extractCmPostFeatures(10, "ＣＭ >>12").hasAnchor).toBe(true);
   });
 
+  it("CMの不在や一般的な提供の話を放送中のCMと誤認しない", () => {
+    expect(extractCmPostFeatures(10, "今回CMないの？").cues).toEqual([]);
+    expect(extractCmPostFeatures(10, "CMが来ない").cues).toEqual([]);
+    expect(extractCmPostFeatures(10, "CMなし").cues).toEqual([]);
+    expect(extractCmPostFeatures(10, "技術を提供しろ").cues).toEqual([]);
+    expect(extractCmPostFeatures(10, "提供絵が良い").cues).toEqual(["sponsor"]);
+  });
+
   it("配信時間を解釈し、不正な秒数や放送時間を超える値を拒む", () => {
     expect(["58:47", "1:06:55", "5847"].map(parseStreamDuration)).toEqual([3527, 4015, 3527]);
     expect(parseStreamDuration("1:60:00")).toBeNull();
