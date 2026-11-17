@@ -131,6 +131,47 @@ describe("過去実況再生ウィンドウ", () => {
     expect(screen.getByText("CM候補（1件）")).toBeInTheDocument();
   });
 
+  it("1秒操作は再生位置を移動し、シークバーを動かしてもOverlayをリセットしない", async () => {
+    const bus = new MemoryArchiveReplayOverlayEventBus();
+    render(
+      <ArchiveReplayWindow
+        archiveReplayEventBus={bus}
+        mainThreadSyncPublisher={mainThreadSyncPublisher}
+        overlayPlatform={
+          {
+            show: vi.fn(async () => {}),
+            hide: vi.fn(async () => {}),
+          } as unknown as CommentOverlayWindowPlatform
+        }
+        seekRequestSubscriber={async () => () => {}}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText("実況スレッドURL"), {
+      target: { value: "https://example.com/thread-a/" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "スレ一覧を読み込む" }));
+    await screen.findByText("スレ1: 架空の実況");
+    await waitFor(() => expect(bus.events.some((event) => event.type === "comment")).toBe(true));
+    const resets = bus.events.filter((event) => event.type === "reset").length;
+    const slider = screen.getByRole("slider", { name: "過去実況の再生位置" });
+    fireEvent.click(screen.getByRole("button", { name: "-1秒" }));
+    expect(slider).toHaveValue("0");
+    fireEvent.click(screen.getByRole("button", { name: "+1秒" }));
+    expect(slider).toHaveValue("1");
+    fireEvent.click(screen.getByRole("button", { name: "-1秒" }));
+    expect(slider).toHaveValue("0");
+    fireEvent.change(slider, { target: { value: "10" } });
+    await waitFor(() =>
+      expect(
+        bus.events.filter(
+          (event) => event.type === "comment" && event.comment.responseNumber === 2,
+        ),
+      ).toHaveLength(1),
+    );
+    expect(bus.events.filter((event) => event.type === "reset")).toHaveLength(resets);
+    expect(bus.events.some((event) => event.type === "seek")).toBe(true);
+  });
+
   it("開始日時を省略して読み込み、レスの時刻へシークできる", async () => {
     const archiveReplayEventBus = new MemoryArchiveReplayOverlayEventBus();
     const hide = vi.fn(async () => {});
