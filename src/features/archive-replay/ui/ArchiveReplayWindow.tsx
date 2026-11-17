@@ -26,6 +26,7 @@ import {
   createReplaySessionId,
   formatReplayClock,
   formatReplayDuration,
+  type LoadedThreadData,
   projectThreadComments,
   resolveArchiveReplayThreadSelection,
 } from "src/features/archive-replay/ui/archive-replay-window-helpers";
@@ -38,7 +39,6 @@ import { useTheme } from "src/view/browser/hooks/use-theme";
 import { Button } from "src/view/browser/ui/Button";
 
 import {
-  type ArchiveReplaySource,
   type ArchiveReplayTimeline,
   createArchiveReplayTimeline,
   getArchiveReplaySeekPosition,
@@ -57,8 +57,8 @@ import {
   subscribeArchiveReplaySeekRequests,
   subscribeArchiveReplayWindowClose,
 } from "../platform";
-import { formatCollectionInput, ReplayPreparationDialog } from "./ReplayPreparationDialog";
 import { CmPlaybackControls } from "./CmPlaybackControls";
+import { formatCollectionInput, ReplayPreparationDialog } from "./ReplayPreparationDialog";
 
 const logger = createLogger("archive-replay");
 
@@ -75,11 +75,6 @@ interface LoadedArchiveReplayData {
   titles: readonly string[];
   errors: readonly string[];
   gaps: readonly ThreadTimeRange[];
-}
-
-interface LoadedThreadData {
-  source: ArchiveReplaySource;
-  title: string;
 }
 
 const DEFAULT_DURATION_MINUTES = "30";

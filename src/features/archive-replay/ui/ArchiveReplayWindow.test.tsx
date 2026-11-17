@@ -105,6 +105,46 @@ describe("過去実況再生ウィンドウ", () => {
     expect(screen.getByLabelText("終了日時（日本時間）")).toHaveValue("2026-09-16T23:40");
   });
 
+  it("CM候補は操作するまで飛ばさず、承認後の再進入では自動で飛ばして戻せる", async () => {
+    getThreadMock.mockResolvedValue({
+      title: "架空の実況",
+      res: [
+        { num: 1, name: "名無し", mail: "", date: "2026/09/16(水) 23:30:00", message: "開始" },
+        { num: 2, name: "名無し", mail: "", date: "2026/09/16(水) 23:30:40", message: "CM" },
+        { num: 3, name: "名無し", mail: "", date: "2026/09/16(水) 23:31:30", message: "CM明け" },
+      ],
+    });
+    render(
+      <ArchiveReplayWindow
+        archiveReplayEventBus={new MemoryArchiveReplayOverlayEventBus()}
+        mainThreadSyncPublisher={mainThreadSyncPublisher}
+        overlayPlatform={
+          {
+            show: vi.fn(async () => {}),
+            hide: vi.fn(async () => {}),
+          } as unknown as CommentOverlayWindowPlatform
+        }
+        seekRequestSubscriber={async () => () => {}}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText("実況スレッドURL"), {
+      target: { value: "https://example.com/thread-a/" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "スレ一覧を読み込む" }));
+    await screen.findByText("スレ1: 架空の実況");
+    const slider = screen.getByRole("slider", { name: "過去実況の再生位置" });
+    fireEvent.change(slider, { target: { value: "30" } });
+    expect(await screen.findByRole("button", { name: "CMをスキップ" })).toBeInTheDocument();
+    expect(slider).toHaveValue("30");
+    fireEvent.click(screen.getByRole("button", { name: "CMをスキップ" }));
+    expect(slider).toHaveValue("85");
+    fireEvent.change(slider, { target: { value: "30" } });
+    await waitFor(() => expect(slider).toHaveValue("85"));
+    fireEvent.click(screen.getByRole("button", { name: "自動スキップを戻す" }));
+    expect(slider).toHaveValue("25");
+    expect(await screen.findByRole("button", { name: "CMをスキップ" })).toBeInTheDocument();
+  });
+
   it("再生中の開始点と終了点を手動のCM区間として記録する", async () => {
     render(
       <ArchiveReplayWindow
@@ -122,11 +162,11 @@ describe("過去実況再生ウィンドウ", () => {
     fireEvent.change(screen.getByLabelText("実況スレッドURL"), {
       target: { value: "https://example.com/thread-a/" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "複数スレを読み込む" }));
+    fireEvent.click(screen.getByRole("button", { name: "スレ一覧を読み込む" }));
     await screen.findByText("スレ1: 架空の実況");
     fireEvent.click(screen.getByRole("button", { name: "ここからCMを記録" }));
     expect(screen.getByRole("button", { name: "ここまでCMを記録" })).toBeDisabled();
-    fireEvent.click(screen.getByRole("button", { name: "10秒進める" }));
+    fireEvent.click(screen.getByRole("button", { name: "5秒進める" }));
     fireEvent.click(screen.getByRole("button", { name: "ここまでCMを記録" }));
     expect(screen.getByText(/CM候補（全1件：提案\d件・参考\d件）/)).toBeInTheDocument();
   });
@@ -237,9 +277,9 @@ describe("過去実況再生ウィンドウ", () => {
     fireEvent.click(screen.getByRole("button", { name: "5秒進める" }));
     expect(screen.getByRole("slider", { name: "過去実況の再生位置" })).toHaveValue("5");
     fireEvent.click(screen.getByRole("button", { name: "5秒進める" }));
+    expect(mainThreadSyncPublisher).toHaveBeenCalledTimes(2);
     fireEvent.click(screen.getByRole("button", { name: "ここで合っている" }));
     expect(screen.getByText(/同期点 2件 \/ 有効なCM合計 1件/)).toBeInTheDocument();
-    expect(mainThreadSyncPublisher).toHaveBeenCalledTimes(3);
     expect(mainThreadSyncPublisher).toHaveBeenLastCalledWith(
       expect.objectContaining({
         responseNumber: 2,

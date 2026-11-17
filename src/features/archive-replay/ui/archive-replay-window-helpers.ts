@@ -73,3 +73,9 @@ export function resolveArchiveReplayThreadSelection(
     title: threadTitles[selected.sourceThreadUrl] ?? selected.sourceThreadUrl,
   };
 }
+import type { ArchiveReplaySource } from "../domain/archive-replay";
+
+export interface LoadedThreadData {
+  source: ArchiveReplaySource;
+  title: string;
+}
