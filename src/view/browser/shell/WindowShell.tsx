@@ -12,6 +12,7 @@ import { NextThreadSearchDialog } from "src/features/next-thread/ui/NextThreadSe
 import { NgStatusProvider } from "src/features/ng/browser/use-ng-status";
 import { NgStatusItem } from "src/features/ng/ui/NgStatusItem";
 import { useTabBarOrientation } from "src/features/tabs/browser/use-tab-bar-orientation";
+import { MobileTabBar } from "src/features/tabs/ui/MobileTabBar";
 import { SharedTabBar } from "src/features/tabs/ui/SharedTabBar";
 import { IkioiStatusItem } from "src/features/thread/ui/IkioiStatusItem";
 import { PopularFilterStatusItem } from "src/features/thread/ui/PopularFilterStatusItem";
@@ -259,6 +260,17 @@ export const WindowShell: React.FC<{ showSidePanel?: boolean }> = ({ showSidePan
       </div>
     </>
   );
+
+  if (isTauriAndroidBuild()) {
+    return (
+      <div className="browser-shell__vertical-main mobile-shell">
+        <PaneProvider paneId={activePaneId}>
+          <MobileTabBar />
+          <PaneColumnInner isActive />
+        </PaneProvider>
+      </div>
+    );
+  }
 
   return (
     <div className="browser-shell__vertical-frame">

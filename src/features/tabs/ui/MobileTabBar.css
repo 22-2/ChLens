@@ -1,0 +1,69 @@
+.mobile-shell {
+  padding-top: env(safe-area-inset-top);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+.mobile-tab-bar {
+  display: flex;
+  flex: none;
+  min-width: 0;
+  background: var(--sys-color-tab-strip);
+  color: var(--sys-color-text);
+}
+
+.mobile-tab-bar__list {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+
+.mobile-tab-bar__item {
+  display: flex;
+  flex: 1 0 calc(var(--sys-space-16) * 2);
+  min-width: calc(var(--sys-space-16) * 2);
+  max-width: calc(var(--sys-space-16) * 4);
+  align-items: center;
+  border-radius: var(--sys-radius-sm) var(--sys-radius-sm) 0 0;
+}
+
+.mobile-tab-bar__item[data-active="true"] {
+  background: var(--sys-color-surface);
+}
+
+.mobile-tab-bar__select {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--sys-space-2);
+  min-width: 0;
+  height: var(--sys-space-16);
+  padding: 0 var(--sys-space-3);
+  border: 0;
+  background: transparent;
+  color: inherit;
+}
+
+.mobile-tab-bar__select svg {
+  flex: none;
+}
+
+.mobile-tab-bar__title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mobile-tab-bar__close,
+.mobile-tab-bar__add {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--sys-space-16);
+  height: var(--sys-space-16);
+  border: 0;
+  background: transparent;
+  color: inherit;
+}

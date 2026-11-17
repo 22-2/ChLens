@@ -118,7 +118,11 @@ function browserHtmlPlugin(outputDir: string, entry: string, platform: string): 
       // クロスオリジンでは origin だけ送る既定寄りの方針にして他の外部埋め込みとも両立させる。
       // CSSやテーマスクリプトの取得待ちにも、ブラウザの初期背景をOSの配色へ合わせる。
       const cssPath = platform === "web" ? "../browser.css" : "/browser.css";
-      const html = `<!DOCTYPE html><html class="view view_browser" data-app-version="${version}"><head><meta charset="utf-8"><meta name="color-scheme" content="light dark"><meta name="referrer" content="strict-origin-when-cross-origin"><title>read.crx-2</title><script src="../theme-init.js"></script><script type="module" src="../browser.js?v=${version}"></script><link rel="stylesheet" href="${cssPath}?v=${version}"></head><body><div id="root"></div></body></html>`;
+      const viewport =
+        process.env.TAURI_ENV_PLATFORM === "android"
+          ? '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">'
+          : "";
+      const html = `<!DOCTYPE html><html class="view view_browser" data-app-version="${version}"><head><meta charset="utf-8">${viewport}<meta name="color-scheme" content="light dark"><meta name="referrer" content="strict-origin-when-cross-origin"><title>read.crx-2</title><script src="../theme-init.js"></script><script type="module" src="../browser.js?v=${version}"></script><link rel="stylesheet" href="${cssPath}?v=${version}"></head><body><div id="root"></div></body></html>`;
 
       const outputFile = path.join(outputDir, "view", "index.html");
       await fs.ensureDir(path.dirname(outputFile));
