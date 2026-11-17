@@ -59,6 +59,20 @@ describe("OverlayStage", () => {
     expect(normalizeCommentOverlayText("一行\n二行\r\n三行")).toBe("一行 二行 三行");
   });
 
+  it("シークで入力を入れ替えても表示中のDOMを保ち、同じレスを重ねない", () => {
+    const { rerender } = render(
+      <OverlayStage comments={[comment]} collisionMode="adaptive" playing />,
+    );
+    act(() => scheduledFrame?.(0));
+    const flowing = screen.getByText(comment.text);
+    rerender(<OverlayStage comments={[]} collisionMode="adaptive" playing />);
+    expect(screen.getByText(comment.text)).toBe(flowing);
+    rerender(<OverlayStage comments={[comment]} collisionMode="adaptive" playing />);
+    act(() => scheduledFrame?.(100));
+    expect(screen.getAllByText(comment.text)).toHaveLength(1);
+    expect(screen.getByText(comment.text)).toBe(flowing);
+  });
+
   it("一行化後の全体幅でコメント速度を見積もる", () => {
     expect(estimateCommentWidth({ ...comment, text: "123\n456" }, 10)).toBeCloseTo(76.5);
   });

@@ -58,13 +58,17 @@ export function OverlayImageLane({
   const [failedKey, setFailedKey] = useState<string | null>(null);
   const seenImages = useRef(new Set<string>());
   const seenOrder = useRef<string[]>([]);
+  const activeImage = queue[0];
+  const activeKey = activeImage?.key;
 
   useEffect(() => {
     const additions: OverlayImage[] = [];
+    const inputKeys = new Set<string>();
     for (const comment of comments) {
       const identity = commentIdentity(comment);
       if (comment.asciiArtImageUrl) {
         const key = `${identity}:ascii-art`;
+        inputKeys.add(key);
         if (!seenImages.current.has(key)) {
           seenImages.current.add(key);
           seenOrder.current.push(key);
@@ -77,6 +81,7 @@ export function OverlayImageLane({
       }
       for (const [index, url] of (comment.imageUrls ?? []).slice(0, 3).entries()) {
         const key = `${identity}:${index}:${url}`;
+        inputKeys.add(key);
         if (seenImages.current.has(key)) continue;
         seenImages.current.add(key);
         seenOrder.current.push(key);
@@ -84,18 +89,33 @@ export function OverlayImageLane({
       }
     }
 
+    // シーク前の待機画像だけを捨て、表示中の画像とその重複判定は維持する。
+    seenOrder.current = seenOrder.current.filter((key) => {
+      if (inputKeys.has(key) || key === activeKey) return true;
+      seenImages.current.delete(key);
+      return false;
+    });
+
     while (seenOrder.current.length > MAX_IMAGE_QUEUE_SIZE * 4) {
       const expired = seenOrder.current.shift();
       if (expired) seenImages.current.delete(expired);
     }
-    if (additions.length === 0) return;
     // 親から増えたコメント画像を、表示中の画像を保ったまま待ち行列へ取り込む。
     // oxlint-disable-next-line react/set-state-in-effect -- 外部の実況入力を待ち行列へ同期する。
-    setQueue((current) => [...current, ...additions].slice(-MAX_IMAGE_QUEUE_SIZE));
-  }, [comments]);
-
-  const activeImage = queue[0];
-  const activeKey = activeImage?.key;
+    setQueue((current) => {
+      const retained = current.filter((image, index) => index === 0 || inputKeys.has(image.key));
+      const combined = [...retained, ...additions];
+      // 大量の新着画像でも表示中の先頭は追い出さず、待機側だけを上限に収める。
+      const next =
+        retained.length > 0 && combined.length > MAX_IMAGE_QUEUE_SIZE
+          ? [retained[0], ...combined.slice(-(MAX_IMAGE_QUEUE_SIZE - 1))]
+          : combined.slice(-MAX_IMAGE_QUEUE_SIZE);
+      return next.length === current.length &&
+        next.every((image, index) => image === current[index])
+        ? current
+        : next;
+    });
+  }, [activeKey, comments]);
   const isLoadedImage = activeKey != null && naturalDimensions?.key === activeKey;
   const isFailedAsciiArt = failedKey === activeKey && activeImage?.asciiArtText != null;
   // 変更理由: 取得前から流すと、読み込み中の枠や途中までの画像が画面を横切ってしまう。
