@@ -1,5 +1,6 @@
 import { binCmPosts } from "./binning";
 import { scoreCmBins } from "./scoring";
+import { detectCmSurges } from "./surge";
 import {
   type CmEstimationParams,
   type CmPostFeatures,
@@ -7,7 +8,7 @@ import {
   DEFAULT_CM_ESTIMATION_PARAMS,
 } from "./types";
 
-/** 手がかりを芯にし、復帰の反応または勢いの回復までを候補にする。 */
+/** 手がかりを芯にし、復帰の反応・レスの急増・勢いの回復のいずれかまでを候補にする。 */
 export function estimateCmSegments(
   posts: readonly CmPostFeatures[],
   durationSeconds: number,
@@ -17,6 +18,7 @@ export function estimateCmSegments(
     binCmPosts(posts, durationSeconds, params.binSeconds),
     params.baselineWindowSeconds,
   );
+  const surges = detectCmSurges(posts, durationSeconds, params);
   const segments: CmSegment[] = [];
   let index = 0;
   while (index < bins.length) {
@@ -33,12 +35,29 @@ export function estimateCmSegments(
     let cursor = index;
     let recovery = Math.min(durationSeconds, start + params.maxSegmentSeconds);
     let hasRecovery = false;
+    // CMに入った直後もCMへの反応でレスが急増することがあるため、芯の直後の急増は復帰とみなさない。
+    const surgeFrom = core.startSeconds + params.surgeGuardSeconds;
     for (
       ;
       cursor < bins.length && bins[cursor].startSeconds < start + params.maxSegmentSeconds;
       cursor++
     ) {
       const bin = bins[cursor];
+      const surge =
+        cursor > index
+          ? surges.find(
+              (candidate) =>
+                candidate.onsetSeconds >= Math.max(bin.startSeconds, surgeFrom) &&
+                candidate.onsetSeconds < bin.startSeconds + params.binSeconds,
+            )
+          : undefined;
+      if (surge) {
+        // 急増の立ち上がりは秒単位でわかるので、集計区間の先頭より正確な境界にできる。
+        recovery = surge.onsetSeconds - params.endLeadSeconds;
+        hasRecovery = true;
+        reasons.add("recovery-surge");
+        break;
+      }
       if (
         cursor > index &&
         (bin.cues.return > 0 ||

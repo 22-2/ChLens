@@ -37,6 +37,14 @@ export interface CmEstimationParams {
   cueConfidence: number;
   sponsorConfidence: number;
   activityConfidence: number;
+  /** 本編復帰の根拠にするレスの急増を数える窓の長さ。 */
+  surgeWindowSeconds: number;
+  /** 急増かどうかを比べる、直前の勢いを測る長さ。 */
+  surgeBaselineSeconds: number;
+  surgeMinScore: number;
+  surgeMinCount: number;
+  /** 芯からこの秒数の間の急増は、CM入りへの反応として復帰の根拠にしない。 */
+  surgeGuardSeconds: number;
 }
 
 export const DEFAULT_CM_ESTIMATION_PARAMS: CmEstimationParams = {
@@ -52,4 +60,9 @@ export const DEFAULT_CM_ESTIMATION_PARAMS: CmEstimationParams = {
   cueConfidence: 0.65,
   sponsorConfidence: 0.55,
   activityConfidence: 0.2,
+  surgeWindowSeconds: 5,
+  surgeBaselineSeconds: 60,
+  surgeMinScore: 4,
+  surgeMinCount: 5,
+  surgeGuardSeconds: 10,
 };
