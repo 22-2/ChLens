@@ -73,6 +73,18 @@ describe("OverlayStage", () => {
     expect(screen.getByText(comment.text)).toBe(flowing);
   });
 
+  it("描画前にシークを繰り返しても同じレスを重ねない", () => {
+    const { rerender } = render(
+      <OverlayStage comments={[comment]} collisionMode="adaptive" playing />,
+    );
+    rerender(<OverlayStage comments={[]} collisionMode="adaptive" playing />);
+    rerender(<OverlayStage comments={[comment]} collisionMode="adaptive" playing />);
+    rerender(<OverlayStage comments={[]} collisionMode="adaptive" playing />);
+    rerender(<OverlayStage comments={[comment]} collisionMode="adaptive" playing />);
+    act(() => scheduledFrame?.(0));
+    expect(screen.getAllByText(comment.text)).toHaveLength(1);
+  });
+
   it("一行化後の全体幅でコメント速度を見積もる", () => {
     expect(estimateCommentWidth({ ...comment, text: "123\n456" }, 10)).toBeCloseTo(76.5);
   });

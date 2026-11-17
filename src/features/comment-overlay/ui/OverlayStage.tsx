@@ -358,8 +358,10 @@ export function OverlayStage({
     // 変更理由: 親が直近の履歴だけを保持している間、入力から外れたレス番号も
     // 重複判定に残すと長時間実況で無制限に増えるため、現在の入力と表示中の範囲に揃える。
     const currentCommentIdentities = new Set(comments.map((comment) => commentIdentity(comment)));
+    // adaptiveでは描画フレームより前に投入されるため、古い描画結果ではなく
+    // scheduler本体から取得しないと、素早いシークで同じレスが重なる。
     const activeIdentities = new Set(
-      snapshotRef.current.active.map((entry) => commentIdentity(entry.comment)),
+      scheduler.activeComments().map((entry) => commentIdentity(entry.comment)),
     );
     // 本流確定で親の入力から除かれた候補がschedulerのpendingへ残ると、
     // queue整理後にも遅れて表示されるため、待機中だけを同じ境界で取り除く。
