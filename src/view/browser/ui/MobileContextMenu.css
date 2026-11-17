@@ -61,3 +61,21 @@
 .mobile-menu__separator {
   border-top: var(--sys-border-width-thin) solid var(--sys-color-border);
 }
+
+.mobile-menu__row {
+  display: flex;
+  align-items: stretch;
+}
+
+.mobile-menu__item {
+  flex: 1;
+  min-width: 0;
+}
+
+.mobile-menu__more {
+  flex: none;
+  width: var(--sys-space-16);
+  border: 0;
+  background: transparent;
+  color: inherit;
+}
