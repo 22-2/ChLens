@@ -4,6 +4,7 @@ import type { ArchiveReplayTimeline } from "../domain/archive-replay";
 import { estimateCmSegments } from "../domain/cm-estimation/estimate-cm-segments";
 import { extractCmPostFeatures } from "../domain/cm-estimation/post-features";
 import { type CmSegment, DEFAULT_CM_ESTIMATION_PARAMS } from "../domain/cm-estimation/types";
+import { isCmProposalCandidate } from "../domain/cm-proposal";
 
 /** 読み込んだログごとに推定し、その後の承認・却下を保持する。 */
 export function useCmSegments(timeline: ArchiveReplayTimeline | undefined) {
@@ -44,9 +45,7 @@ export function useCmSegments(timeline: ArchiveReplayTimeline | undefined) {
     () =>
       setSegments((current) =>
         current.map((segment) =>
-          segment.status === "candidate" &&
-          !segment.reasons.includes("missing-recovery") &&
-          segment.confidence >= DEFAULT_CM_ESTIMATION_PARAMS.proposalMinConfidence
+          isCmProposalCandidate(segment, DEFAULT_CM_ESTIMATION_PARAMS.proposalMinConfidence)
             ? { ...segment, status: "approved" }
             : segment,
         ),

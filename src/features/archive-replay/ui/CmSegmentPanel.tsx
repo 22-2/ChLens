@@ -7,7 +7,8 @@ import {
   createStreamLengthConstraint,
   parseStreamDuration,
 } from "../domain/cm-estimation/total-check";
-import type { CmSegment } from "../domain/cm-estimation/types";
+import { type CmSegment, DEFAULT_CM_ESTIMATION_PARAMS } from "../domain/cm-estimation/types";
+import { isCmProposalCandidate } from "../domain/cm-proposal";
 import { formatReplayDuration } from "./archive-replay-window-helpers";
 
 interface Props {
@@ -35,13 +36,28 @@ export function CmSegmentPanel({
   approveAll,
 }: Props) {
   const [streamInput, setStreamInput] = useState("");
+  const [showReference, setShowReference] = useState(false);
+  const proposalCount = segments.filter((segment) =>
+    isCmProposalCandidate(segment, DEFAULT_CM_ESTIMATION_PARAMS.proposalMinConfidence),
+  ).length;
+  // 承認・却下した区間は、確信度が低くても操作結果を見失わないよう常に表示する。
+  const isReference = (segment: CmSegment) =>
+    segment.status === "candidate" &&
+    !isCmProposalCandidate(segment, DEFAULT_CM_ESTIMATION_PARAMS.proposalMinConfidence);
+  const referenceCount = segments.filter(isReference).length;
   const stream = parseStreamDuration(streamInput);
   const constraint = stream === null ? null : createStreamLengthConstraint(duration, stream);
   const check = constraint ? checkCmTotals(segments, [constraint])[0] : null;
   return (
     <details className="archive-replay-window__cm-panel">
-      <summary>CM候補（{segments.length}件）</summary>
+      <summary>
+        CM候補（全{segments.length}件：提案{proposalCount}件・参考{referenceCount}件）
+      </summary>
       <p>候補は推定です。区間を確認してから承認してください。</p>
+      <p>
+        提案候補 {proposalCount}件 / 参考候補 {referenceCount}件
+        {referenceCount > 0 ? "（参考候補は根拠が弱く、一括承認の対象外です）" : ""}
+      </p>
       <label className="archive-replay-window__field">
         配信版の長さ（分:秒）
         <input
@@ -54,7 +70,7 @@ export function CmSegmentPanel({
       {check ? (
         <p>
           配信版 {formatReplayDuration(stream!)}・CM合計との差 {Math.round(check.differenceSeconds)}
-          秒
+          秒{referenceCount > 0 ? "（参考候補を含む）" : ""}
           {Math.abs(check.differenceSeconds) > check.constraint.toleranceSeconds
             ? "（許容幅を超過）"
             : ""}
@@ -72,14 +88,23 @@ export function CmSegmentPanel({
         現在位置から区間を追加
       </Button>{" "}
       <Button className="archive-replay-window__secondary-button" onClick={approveAll}>
-        候補をすべて承認
+        提案候補をまとめて承認
       </Button>
+      {referenceCount > 0 ? (
+        <Button
+          className="archive-replay-window__secondary-button"
+          aria-expanded={showReference}
+          onClick={() => setShowReference((current) => !current)}
+        >
+          参考候補を{showReference ? "隠す" : "表示"}（{referenceCount}件）
+        </Button>
+      ) : null}
       {segments.length === 0 ? (
         <p>候補はありません。</p>
       ) : (
         <ul>
           {segments.map((segment) => (
-            <li key={segment.id}>
+            <li key={segment.id} hidden={isReference(segment) && !showReference}>
               <span>
                 {formatReplayDuration(segment.startSeconds)}〜
                 {formatReplayDuration(segment.endSeconds)}（

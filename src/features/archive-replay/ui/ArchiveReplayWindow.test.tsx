@@ -128,7 +128,7 @@ describe("過去実況再生ウィンドウ", () => {
     expect(screen.getByRole("button", { name: "ここまでCMを記録" })).toBeDisabled();
     fireEvent.click(screen.getByRole("button", { name: "10秒進める" }));
     fireEvent.click(screen.getByRole("button", { name: "ここまでCMを記録" }));
-    expect(screen.getByText("CM候補（1件）")).toBeInTheDocument();
+    expect(screen.getByText(/CM候補（全1件：提案\d件・参考\d件）/)).toBeInTheDocument();
   });
 
   it("1秒操作は再生位置を移動し、シークバーを動かしてもOverlayをリセットしない", async () => {
