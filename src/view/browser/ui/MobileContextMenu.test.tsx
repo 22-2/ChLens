@@ -30,3 +30,18 @@ it("項目の追加操作を開き、戻ってから元の項目を選べる", (
   expect(select).toHaveBeenCalledOnce();
   expect(onClose).toHaveBeenCalledOnce();
 });
+
+it("検索条件は切り替えてもメニューを閉じず、続けて選べる", () => {
+  const onClose = vi.fn();
+  const onSelect = vi.fn();
+  render(
+    <MobileContextMenu
+      onClose={onClose}
+      items={[{ id: "regex", label: "正規表現", keepOpen: true, onSelect }]}
+    />,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "正規表現" }));
+  expect(onSelect).toHaveBeenCalledOnce();
+  expect(onClose).not.toHaveBeenCalled();
+  expect(screen.getByRole("button", { name: "正規表現" })).toBeInTheDocument();
+});
