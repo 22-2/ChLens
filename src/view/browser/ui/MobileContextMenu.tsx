@@ -65,7 +65,7 @@ export function MobileContextMenu({ items, onClose, header }: Props) {
                         return;
                       }
                       item.onSelect?.();
-                      onClose();
+                      if (!item.keepOpen) onClose();
                     }}
                   >
                     {item.icon != null && <span className="mobile-menu__icon">{item.icon}</span>}

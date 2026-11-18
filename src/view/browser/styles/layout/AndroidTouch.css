@@ -145,7 +145,8 @@
 
 .browser-shell[data-android="true"] .thread-page__toolbar .search-options-menu__button,
 .browser-shell[data-android="true"] .search-bar .search-options-menu__button,
-.browser-shell[data-android="true"] .search-bar__close {
+.browser-shell[data-android="true"] .search-bar__close,
+.browser-shell[data-android="true"] .thread-page__toolbar-close {
   min-width: var(--android-touch-target);
   height: var(--android-touch-target);
   font-size: var(--sys-font-size-md);
@@ -157,7 +158,8 @@
 .browser-shell[data-android="true"]
   .search-bar
   .search-options-menu__button:not(.search-options-menu__button--labeled),
-.browser-shell[data-android="true"] .search-bar__close {
+.browser-shell[data-android="true"] .search-bar__close,
+.browser-shell[data-android="true"] .thread-page__toolbar-close {
   width: var(--android-touch-target);
 }
 
