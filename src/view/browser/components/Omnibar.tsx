@@ -92,6 +92,30 @@ export const Omnibar: React.FC<OmnibarProps> = ({
   trailingAction,
 }) => {
   const listRef = useRef<HTMLDivElement>(null);
+  const popupRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const popup = popupRef.current;
+    const view = popup?.ownerDocument.defaultView;
+    if (!isOpen || !popup || !view) return;
+    const viewport = view.visualViewport;
+    // Androidのキーボードはレイアウト画面の高さを変えず、可視範囲だけを縮める。
+    const updateAvailableHeight = () => {
+      const bottom = viewport ? viewport.offsetTop + viewport.height : view.innerHeight;
+      popup.style.setProperty(
+        "--omnibar-available-height",
+        `${Math.max(0, bottom - popup.getBoundingClientRect().top)}px`,
+      );
+    };
+    updateAvailableHeight();
+    viewport?.addEventListener("resize", updateAvailableHeight);
+    viewport?.addEventListener("scroll", updateAvailableHeight);
+    view.addEventListener("resize", updateAvailableHeight);
+    return () => {
+      viewport?.removeEventListener("resize", updateAvailableHeight);
+      viewport?.removeEventListener("scroll", updateAvailableHeight);
+      view.removeEventListener("resize", updateAvailableHeight);
+    };
+  }, [isOpen]);
   const keyboardScrollRef = useRef(false);
   const previousModeRef = useRef(mode);
   useLayoutEffect(() => {
@@ -150,7 +174,7 @@ export const Omnibar: React.FC<OmnibarProps> = ({
       {trailingAction ? <div className="nav-bar__url-action">{trailingAction}</div> : null}
 
       {isOpen ? (
-        <div className="nav-bar__omnibar">
+        <div ref={popupRef} className="nav-bar__omnibar">
           {/* 件数表示と候補のスクロール領域を分け、項目がフッターにはみ出さないようにする。 */}
           <div
             ref={listRef}

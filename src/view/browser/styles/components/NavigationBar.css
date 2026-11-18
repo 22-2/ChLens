@@ -188,7 +188,10 @@
   z-index: var(--sys-z-omnibar);
   display: flex;
   flex-direction: column;
-  max-height: min(calc(var(--sys-space-16) * 10), calc(100dvh - var(--sys-space-16) * 2));
+  max-height: min(
+    calc(var(--sys-space-16) * 10),
+    calc(var(--omnibar-available-height, 100dvh) - var(--sys-space-2))
+  );
   overflow: hidden;
   border: 1px solid var(--sys-color-border);
   border-radius: var(--sys-radius-xl);

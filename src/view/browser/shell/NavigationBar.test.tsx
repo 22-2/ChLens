@@ -163,6 +163,22 @@ describe("NavigationBar", () => {
     android.mockRestore();
   });
 
+  it("キーボードで可視領域が縮むと候補欄の高さを追従させる", () => {
+    const viewport = Object.assign(new EventTarget(), { height: 500, offsetTop: 0 });
+    vi.stubGlobal("visualViewport", viewport);
+    try {
+      render(<NavigationBar />);
+      openUrlBar();
+      const popup = screen.getByRole("listbox", { name: "候補" }).parentElement!;
+      expect(popup.style.getPropertyValue("--omnibar-available-height")).toBe("500px");
+      viewport.height = 300;
+      viewport.dispatchEvent(new Event("resize"));
+      expect(popup.style.getPropertyValue("--omnibar-available-height")).toBe("300px");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("URLバー候補は『タイトル URL』の並びで表示し、お気に入りを優先する", async () => {
     bookmarkGetAllMock.mockReturnValue([
       {
