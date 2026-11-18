@@ -120,7 +120,7 @@ describe("ThreadScrollFloatingActions", () => {
     return { onEnableAutoRefresh, panel, result, scrollTo };
   }
 
-  it("Androidではフィルタを縦ツールバーの先頭から切り替える", () => {
+  it("Androidではハンドルの直下からフィルタを切り替える", () => {
     vi.spyOn(runtime, "isTauriAndroidBuild").mockReturnValue(true);
     const toggle = vi.fn();
     const dispose = registerFilterToggle(window, "test-tab", toggle);
@@ -128,7 +128,10 @@ describe("ThreadScrollFloatingActions", () => {
 
     const toolbar = screen.getByRole("toolbar", { name: "スレッド操作" });
     const filter = screen.getByRole("button", { name: "フィルターを開閉" });
-    expect(toolbar.firstElementChild).toBe(filter);
+    expect(toolbar.firstElementChild).toBe(
+      screen.getByRole("button", { name: "ツールバーを移動" }),
+    );
+    expect(toolbar.children[1]).toBe(filter);
     fireEvent.click(filter);
     expect(toggle).toHaveBeenCalledOnce();
     dispose();

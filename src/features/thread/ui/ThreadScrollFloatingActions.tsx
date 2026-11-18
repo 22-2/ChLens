@@ -314,18 +314,6 @@ export const ThreadScrollFloatingActions: React.FC<ThreadScrollFloatingActionsPr
       aria-orientation="vertical"
       style={{ left: `${right}px`, top: `${top}px` }}
     >
-      {/* Androidでは縦ツールバーにフィルタをまとめ、本文から操作しやすくする。 */}
-      {isTauriAndroidBuild() && !isFilterPinned && (
-        <button
-          type="button"
-          aria-label="フィルターを開閉"
-          title="フィルターを開閉"
-          aria-pressed={isFilterOpen}
-          onClick={() => toggleFilter(viewWindow, tabId)}
-        >
-          <Filter size={20} aria-hidden="true" />
-        </button>
-      )}
       <button
         type="button"
         className="thread-page__floating-toolbar-handle"
@@ -362,6 +350,18 @@ export const ThreadScrollFloatingActions: React.FC<ThreadScrollFloatingActionsPr
       >
         <Grip size={12} aria-hidden="true" />
       </button>
+      {/* Androidでは縦ツールバーにフィルタをまとめ、本文から操作しやすくする。 */}
+      {isTauriAndroidBuild() && !isFilterPinned && (
+        <button
+          type="button"
+          aria-label="フィルターを開閉"
+          title="フィルターを開閉"
+          aria-pressed={isFilterOpen}
+          onClick={() => toggleFilter(viewWindow, tabId)}
+        >
+          <Filter size={20} aria-hidden="true" />
+        </button>
+      )}
       <button type="button" aria-label="上へジャンプ" title="上へジャンプ" onClick={scrollToTop}>
         <ArrowUp size={14} aria-hidden="true" />
       </button>
