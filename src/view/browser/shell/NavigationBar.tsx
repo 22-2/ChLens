@@ -72,7 +72,7 @@ import {
 } from "./use-omnibar-suggestion-menu-items";
 
 const chlensIcon = new URL("../../../../src-tauri/icons/32x32.png", import.meta.url).href;
-const OMNIBAR_MAX_SUGGESTIONS = 100;
+const OMNIBAR_MAX_SUGGESTIONS = 50;
 const logger = createLogger("view/browser");
 
 const NOOP_OPEN_NEXT_THREAD_SEARCH_DIALOG = async (): Promise<void> => undefined;

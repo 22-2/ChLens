@@ -302,9 +302,9 @@ describe("NavigationBar", () => {
     );
   });
 
-  it("モードの候補は100件まで表示し、絞り込み後の全件数を示す", async () => {
+  it("モードの候補は50件まで表示し、絞り込み後の全件数を示す", async () => {
     bookmarkGetAllMock.mockReturnValue(
-      Array.from({ length: 120 }, (_, index) => ({
+      Array.from({ length: 70 }, (_, index) => ({
         url: `https://example.com/test/read.cgi/board/${index + 1}/`,
         title: `保存済み ${String(index + 1).padStart(2, "0")}`,
       })),
@@ -313,11 +313,11 @@ describe("NavigationBar", () => {
     openUrlBar();
     fireEvent.click(await screen.findByRole("option", { name: /お気に入り.*モード/ }));
     expect(
-      await screen.findByRole("status", { name: "表示 100 件 / 一致 120 件" }),
-    ).toHaveTextContent("100 / 120");
-    expect(screen.getAllByRole("option")).toHaveLength(100);
+      await screen.findByRole("status", { name: "表示 50 件 / 一致 70 件" }),
+    ).toHaveTextContent("50 / 70");
+    expect(screen.getAllByRole("option")).toHaveLength(50);
     const list = screen.getByRole("listbox", { name: "候補" });
-    const count = screen.getByRole("status", { name: "表示 100 件 / 一致 120 件" });
+    const count = screen.getByRole("status", { name: "表示 50 件 / 一致 70 件" });
     expect(list.parentElement).toBe(count.parentElement);
     expect(list).not.toContainElement(count);
     fireEvent.change(screen.getByPlaceholderText("お気に入りを検索..."), {
@@ -339,7 +339,7 @@ describe("NavigationBar", () => {
     render(<NavigationBar />);
     openUrlBar();
     fireEvent.click(await screen.findByRole("option", { name: /閲覧履歴.*モード/ }));
-    expect(await screen.findByRole("status", { name: "表示 100 件 / 一致 360 件" })).toBeVisible();
+    expect(await screen.findByRole("status", { name: "表示 50 件 / 一致 360 件" })).toBeVisible();
     fireEvent.change(screen.getByPlaceholderText("閲覧履歴を検索..."), {
       target: { value: "閲覧 360" },
     });
