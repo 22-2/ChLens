@@ -1,7 +1,7 @@
 /* Android端末ではタッチで押しやすい大きさに揃える。 */
 .browser-shell[data-android="true"] {
-  --android-touch-target: 44px;
-  --android-touch-icon: 20px;
+  --android-touch-target: var(--sys-space-15);
+  --android-touch-icon: var(--sys-space-9);
 }
 
 /* タイトルバーとナビゲーションのボタンを同じ大きさにする。 */
@@ -14,8 +14,8 @@
 .browser-shell[data-android="true"] .title-bar__refresh,
 .browser-shell[data-android="true"] .title-bar__layout-toggle,
 .browser-shell[data-android="true"] .title-bar__actions > .title-bar__navigation,
-.browser-shell[data-android="true"] .nav-bar--titlebar .nav-bar__btn,
-.browser-shell[data-android="true"] .nav-bar--titlebar .nav-bar__filter-toggle {
+.browser-shell[data-android="true"] .nav-bar__btn,
+.browser-shell[data-android="true"] .nav-bar__filter-toggle {
   width: var(--android-touch-target);
   height: var(--android-touch-target);
 }
@@ -23,8 +23,8 @@
 .browser-shell[data-android="true"] .title-bar__navigation svg,
 .browser-shell[data-android="true"] .title-bar__refresh svg,
 .browser-shell[data-android="true"] .title-bar__layout-toggle svg,
-.browser-shell[data-android="true"] .nav-bar--titlebar .nav-bar__btn svg,
-.browser-shell[data-android="true"] .nav-bar--titlebar .nav-bar__filter-toggle svg {
+.browser-shell[data-android="true"] .nav-bar__btn svg,
+.browser-shell[data-android="true"] .nav-bar__filter-toggle svg {
   width: var(--android-touch-icon);
   height: var(--android-touch-icon);
 }
@@ -86,8 +86,8 @@
 }
 
 /* 長押しでメニューを開く操作と、テキスト選択が重ならないようにする。 */
-.browser-shell[data-android="true"] .thread-list__row,
-.browser-shell[data-android="true"] .simple-data-table__row,
+.browser-shell[data-android="true"] .thread-list__title,
+.browser-shell[data-android="true"] .simple-data-table__title,
 .browser-shell[data-android="true"] .title-bar,
 .browser-shell[data-android="true"] .status-bar,
 .browser-shell[data-android="true"] .bottom-panel__header {
