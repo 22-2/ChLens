@@ -109,14 +109,14 @@
 .browser-shell[data-android="true"] .nav-bar--mobile .nav-bar__url {
   flex: 1 1 auto;
   width: auto;
-  height: var(--android-touch-target);
+  height: var(--sys-space-16);
   margin: 0;
   border-radius: var(--sys-radius-sm);
 }
 
 .browser-shell[data-android="true"] .nav-bar--mobile .nav-bar__url-input {
   border-radius: var(--sys-radius-sm);
-  font-size: var(--sys-font-size-md);
+  font-size: var(--sys-font-size-lg);
 }
 
 .browser-shell[data-android="true"] .nav-bar__app-icon {
@@ -159,4 +159,21 @@
   .search-options-menu__button:not(.search-options-menu__button--labeled),
 .browser-shell[data-android="true"] .search-bar__close {
   width: var(--android-touch-target);
+}
+
+/* 入力欄と候補は文字を大きくしつつ、一覧の行間は詰めて見渡せるようにする。 */
+.browser-shell[data-android="true"] .nav-bar--mobile .nav-bar__url-action-btn {
+  width: var(--android-touch-target);
+  height: var(--android-touch-target);
+}
+
+.browser-shell[data-android="true"] .nav-bar--mobile .nav-bar__omnibar-item {
+  min-height: var(--sys-space-13);
+  font-size: var(--sys-font-size-body);
+}
+
+.browser-shell[data-android="true"] .nav-bar--mobile .nav-bar__omnibar-url,
+.browser-shell[data-android="true"] .nav-bar--mobile .nav-bar__omnibar-section,
+.browser-shell[data-android="true"] .nav-bar--mobile .nav-bar__omnibar-count {
+  font-size: var(--sys-font-size-md);
 }
