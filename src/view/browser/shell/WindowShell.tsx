@@ -35,6 +35,7 @@ import { NavigationBar } from "src/view/browser/shell/NavigationBar";
 import { PageCountStatusItem } from "src/view/browser/shell/PageCountStatusItem";
 import { SidePanel } from "src/view/browser/shell/SidePanel";
 import { TitleBar } from "src/view/browser/shell/TitleBar";
+import { useMobileHistoryGesture } from "src/view/browser/shell/use-mobile-history-gesture";
 import { tabActions } from "src/view/browser/state/tabs/tab-store-actions";
 import { TAB_ACTION_TYPES } from "src/view/browser/state/tabs/tab-store-types";
 import {
@@ -95,6 +96,7 @@ const PaneColumn: React.FC<{ paneId: string; isActive: boolean }> = ({ paneId, i
 const PaneColumnInner: React.FC<{ isActive: boolean }> = ({ isActive }) => {
   const dispatch = useTabDispatch();
   const { viewPage, viewTab, paneId } = useTabStore();
+  const mobileHistoryGesture = useMobileHistoryGesture(isTauriAndroidBuild(), viewTab, dispatch);
   const focusedPaneId = useActivePaneId();
   const isFocusedPane = isActive && paneId === focusedPaneId;
   const replayWindowVisible = useArchiveReplayPositionStore((state) => state.windowVisible);
@@ -235,6 +237,7 @@ const PaneColumnInner: React.FC<{ isActive: boolean }> = ({ isActive }) => {
       data-workspace-pane-id={paneId}
       data-active={isActive ? "true" : "false"}
       data-tab-orientation={tabBarOrientation}
+      {...mobileHistoryGesture}
       // ペイン内のどこかを操作したらそのペインをフォーカスする。
       // capture フェーズで拾い、子要素の操作前にアクティブペインを確定させる。
       onPointerDownCapture={() => {
