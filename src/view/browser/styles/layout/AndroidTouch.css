@@ -134,3 +134,29 @@
   border-radius: var(--sys-radius-md);
   background: var(--sys-color-surface-muted);
 }
+
+/* フィルタの入力欄と選択操作は、タッチしやすい高さと文字に揃える。 */
+.browser-shell[data-android="true"] .thread-page__toolbar-search-input,
+.browser-shell[data-android="true"] .search-bar__input,
+.browser-shell[data-android="true"] .search-bar__scope-select {
+  height: var(--android-touch-target);
+  font-size: var(--sys-font-size-md);
+}
+
+.browser-shell[data-android="true"] .thread-page__toolbar .search-options-menu__button,
+.browser-shell[data-android="true"] .search-bar .search-options-menu__button,
+.browser-shell[data-android="true"] .search-bar__close {
+  min-width: var(--android-touch-target);
+  height: var(--android-touch-target);
+  font-size: var(--sys-font-size-md);
+}
+
+.browser-shell[data-android="true"]
+  .thread-page__toolbar
+  .search-options-menu__button:not(.search-options-menu__button--labeled),
+.browser-shell[data-android="true"]
+  .search-bar
+  .search-options-menu__button:not(.search-options-menu__button--labeled),
+.browser-shell[data-android="true"] .search-bar__close {
+  width: var(--android-touch-target);
+}
