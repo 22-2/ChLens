@@ -684,7 +684,7 @@ export const NavigationBar: React.FC<NavigationBarProps> = ({
     <div
       className={`nav-bar${useTitleBarSlot ? " nav-bar--titlebar" : ""}${isAndroid ? " nav-bar--mobile" : ""}`}
     >
-      {canToggleFilter && (!isAndroid || viewPage.type !== "thread") ? (
+      {canToggleFilter && viewPage.type !== "thread" ? (
         // 変更理由: フィルタの開閉をメニューの奥ではなく常に見える位置から行えるよう、
         // URLバーの開閉ボタンの左へ置き、メニュー項目と同じ切り替え処理を使う。
         <button

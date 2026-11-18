@@ -7,7 +7,6 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { isTauriAndroidBuild } from "src/app/platform/runtime";
 import {
   manualPauseKey,
   useManualPauseStore,
@@ -350,8 +349,8 @@ export const ThreadScrollFloatingActions: React.FC<ThreadScrollFloatingActionsPr
       >
         <Grip size={12} aria-hidden="true" />
       </button>
-      {/* Androidでは縦ツールバーにフィルタをまとめ、本文から操作しやすくする。 */}
-      {isTauriAndroidBuild() && !isFilterPinned && (
+      {/* フィルタを縦ツールバーにまとめ、本文から操作しやすくする。 */}
+      {!isFilterPinned && (
         <button
           type="button"
           aria-label="フィルターを開閉"
@@ -359,7 +358,7 @@ export const ThreadScrollFloatingActions: React.FC<ThreadScrollFloatingActionsPr
           aria-pressed={isFilterOpen}
           onClick={() => toggleFilter(viewWindow, tabId)}
         >
-          <Filter size={20} aria-hidden="true" />
+          <Filter size={16} aria-hidden="true" />
         </button>
       )}
       <button type="button" aria-label="上へジャンプ" title="上へジャンプ" onClick={scrollToTop}>

@@ -2,7 +2,6 @@ import "@testing-library/jest-dom/vitest";
 
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import React from "react";
-import * as runtime from "src/app/platform/runtime";
 import { useManualPauseStore } from "src/features/auto-refresh/browser/manual-pause-store";
 import { ThreadScrollFloatingActions } from "src/features/thread/ui/ThreadScrollFloatingActions";
 import { container } from "src/service-container/index";
@@ -120,8 +119,7 @@ describe("ThreadScrollFloatingActions", () => {
     return { onEnableAutoRefresh, panel, result, scrollTo };
   }
 
-  it("Androidではハンドルの直下からフィルタを切り替える", () => {
-    vi.spyOn(runtime, "isTauriAndroidBuild").mockReturnValue(true);
+  it("ハンドルの直下からフィルタを切り替える", () => {
     const toggle = vi.fn();
     const dispose = registerFilterToggle(window, "test-tab", toggle);
     renderActions();
