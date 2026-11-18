@@ -179,3 +179,22 @@
 .browser-shell[data-android="true"] .nav-bar--mobile .nav-bar__omnibar-count {
   font-size: var(--sys-font-size-md);
 }
+
+/* 画面下の操作欄と書き込みパネルをキーボードの上に収める。 */
+.browser-shell[data-android="true"] {
+  height: var(--mobile-viewport-height, 100dvh);
+}
+
+.browser-shell[data-android="true"] .pane-column__chrome {
+  order: 1;
+}
+
+.browser-shell[data-android="true"] .nav-bar--mobile .nav-bar__omnibar {
+  top: auto;
+  bottom: calc(100% + var(--sys-space-2));
+}
+
+/* Androidでは移動用ツールバーを表示しない。 */
+.browser-shell[data-android="true"] .thread-page__floating-toolbar {
+  display: none;
+}

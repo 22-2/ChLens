@@ -25,6 +25,7 @@ import {
   StatusBarMode,
   StatusBarProvider,
 } from "src/view/browser/components/StatusBar";
+import { toggleFilter } from "src/view/browser/extension/page-actions";
 import { BottomPanelProvider } from "src/view/browser/hooks/use-bottom-panel";
 import { PageCountStatusProvider } from "src/view/browser/hooks/use-page-count-status";
 import { useViewSurface } from "src/view/browser/hooks/use-view-surface";
@@ -45,6 +46,10 @@ import {
   useWindowPanes,
 } from "src/view/browser/state/tabs/use-tab-store";
 import { canGoBack } from "src/view/browser/types";
+import {
+  useFilterToolbarOpen,
+  useFilterToolbarPinned,
+} from "src/view/browser/utils/filter-toolbar-open-state";
 import browser from "webextension-polyfill";
 
 const logger = createLogger("view/browser");
@@ -94,8 +99,10 @@ const PaneColumnInner: React.FC<{ isActive: boolean }> = ({ isActive }) => {
   const isFocusedPane = isActive && paneId === focusedPaneId;
   const replayWindowVisible = useArchiveReplayPositionStore((state) => state.windowVisible);
   const initialBottomPanel = useBottomPanelLayout(paneId);
-  const androidBackRef = useRef({ dispatch, viewTab });
-  androidBackRef.current = { dispatch, viewTab };
+  const isFilterOpen = useFilterToolbarOpen(viewTab.id);
+  const isFilterPinned = useFilterToolbarPinned(viewTab.id);
+  const androidBackRef = useRef({ dispatch, viewTab, isFilterOpen, isFilterPinned });
+  androidBackRef.current = { dispatch, viewTab, isFilterOpen, isFilterPinned };
 
   useEffect(() => {
     if (!isTauriAndroidBuild()) return;
@@ -114,6 +121,10 @@ const PaneColumnInner: React.FC<{ isActive: boolean }> = ({ isActive }) => {
             return;
           }
           const current = androidBackRef.current;
+          if (current.isFilterOpen && !current.isFilterPinned) {
+            toggleFilter(window, current.viewTab.id);
+            return;
+          }
           if (canGoBack(current.viewTab)) {
             current.dispatch(tabActions.goBack());
           } else {
@@ -214,7 +225,7 @@ const PaneColumnInner: React.FC<{ isActive: boolean }> = ({ isActive }) => {
       {!isTauriAndroidBuild() && <CommentOverlayStatusItem isActive={isFocusedPane} />}
       <PageCountStatusItem />
       <WritePanelToggleItem />
-      <StatusBar />
+      {!isTauriAndroidBuild() && <StatusBar />}
     </>
   );
 
