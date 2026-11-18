@@ -68,9 +68,11 @@ export function MobileContextMenu({ items, onClose, header }: Props) {
                       onClose();
                     }}
                   >
-                    {item.icon}
-                    {item.labelIcon}
-                    <span>{item.label}</span>
+                    {item.icon != null && <span className="mobile-menu__icon">{item.icon}</span>}
+                    {item.labelIcon != null && (
+                      <span className="mobile-menu__icon">{item.labelIcon}</span>
+                    )}
+                    <span className="mobile-menu__label">{item.label}</span>
                     {item.checked && <Check size={18} aria-label="選択中" />}
                     {!!item.submenu?.length && <ChevronRight size={18} aria-hidden="true" />}
                   </button>
