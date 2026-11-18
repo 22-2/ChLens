@@ -2,6 +2,7 @@ import { ArrowLeft, ArrowRight, Filter, Menu, Pause, RotateCw, Settings, Star } 
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { createLogger } from "src/app/logger";
+import { isTauriAndroidBuild } from "src/app/platform/runtime";
 import {
   getArchiveReplayThreadCapabilities,
   useArchiveReplayPositionStore,
@@ -70,6 +71,7 @@ import {
   useOmnibarSuggestionMenuItems,
 } from "./use-omnibar-suggestion-menu-items";
 
+const chlensIcon = new URL("../../../../src-tauri/icons/32x32.png", import.meta.url).href;
 const OMNIBAR_MAX_SUGGESTIONS = 50;
 const logger = createLogger("view/browser");
 
@@ -88,6 +90,7 @@ export const NavigationBar: React.FC<NavigationBarProps> = ({
   openRelatedThreadSearchDialog = NOOP_OPEN_RELATED_THREAD_SEARCH_DIALOG,
   openArchiveReplayWindow = NOOP_OPEN_ARCHIVE_REPLAY_WINDOW,
 }) => {
+  const isAndroid = isTauriAndroidBuild();
   const { state, stateRef, viewTab, viewPage, dispatch, paneId } = useTabStore();
   const manualRefreshScopeKey = getManualRefreshScopeKey(viewTab.id, viewPage);
   const refreshCoolingDown = useManualRefreshCooldown(manualRefreshScopeKey);
@@ -655,7 +658,10 @@ export const NavigationBar: React.FC<NavigationBarProps> = ({
       shouldShowNoMatch={shouldShowNoMatch}
       onInputChange={handleInputChange}
       onKeyDown={handleKeyDown}
-      onFocus={handleFocus}
+      onFocus={(event) => {
+        if (isAndroid) setIsUrlEditing(true);
+        handleFocus(event);
+      }}
       onBlur={handleOmnibarBlur}
       onSuggestionHover={setActiveSuggestionIndex}
       onSuggestionSelect={handleSelectSuggestion}
@@ -691,13 +697,15 @@ export const NavigationBar: React.FC<NavigationBarProps> = ({
     />
   );
   const chrome = (
-    <div className={`nav-bar${useTitleBarSlot ? " nav-bar--titlebar" : ""}`}>
-      {canToggleFilter ? (
+    <div
+      className={`nav-bar${useTitleBarSlot ? " nav-bar--titlebar" : ""}${isAndroid ? " nav-bar--mobile" : ""}`}
+    >
+      {canToggleFilter && (!isAndroid || viewPage.type !== "thread") ? (
         // 変更理由: フィルタの開閉をメニューの奥ではなく常に見える位置から行えるよう、
         // URLバーの開閉ボタンの左へ置き、メニュー項目と同じ切り替え処理を使う。
         <button
           type="button"
-          className={`nav-bar__filter-toggle icon-button${
+          className={`nav-bar__filter-toggle icon-button${isAndroid ? " nav-bar__filter-toggle--mobile" : ""}${
             isFilterToolbarOpen ? " nav-bar__filter-toggle--active" : ""
           }`}
           aria-pressed={isFilterToolbarOpen}
@@ -708,7 +716,11 @@ export const NavigationBar: React.FC<NavigationBarProps> = ({
           <Filter size={13} />
         </button>
       ) : null}
-      {isUrlEditing && isActivePane && !commandCenterSlot && !isZenMode ? omnibar : null}
+      {/* Androidではタブの下にURL欄を常設し、タップですぐ入力できるようにする。 */}
+      {isActivePane &&
+      ((isAndroid && !isZenMode) || (isUrlEditing && !commandCenterSlot && !isZenMode))
+        ? omnibar
+        : null}
 
       <button
         ref={menuButtonRef}
@@ -721,7 +733,11 @@ export const NavigationBar: React.FC<NavigationBarProps> = ({
           handleMenuClick(e);
         }}
       >
-        <Menu size={13} />
+        {isAndroid ? (
+          <img className="nav-bar__app-icon" src={chlensIcon} alt="" />
+        ) : (
+          <Menu size={13} />
+        )}
       </button>
 
       {menuPosition && (
@@ -779,7 +795,7 @@ export const NavigationBar: React.FC<NavigationBarProps> = ({
       {isUrlEditing && isActivePane && isZenMode && portalContainer
         ? createPortal(<div className="zen-mode__palette">{omnibar}</div>, portalContainer)
         : null}
-      {isUrlEditing && isActivePane && !isZenMode && commandCenterSlot
+      {!isAndroid && isUrlEditing && isActivePane && !isZenMode && commandCenterSlot
         ? createPortal(omnibar, commandCenterSlot)
         : null}
       {suggestionMenuState ? (

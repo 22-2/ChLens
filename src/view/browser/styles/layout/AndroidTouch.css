@@ -95,3 +95,42 @@
   user-select: none;
   -webkit-touch-callout: none;
 }
+
+/* オムニバーとアプリメニューをタブの直下に並べる。 */
+.browser-shell[data-android="true"] .nav-bar--mobile {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  min-width: 0;
+  padding: var(--sys-space-2);
+  gap: var(--sys-space-2);
+}
+
+.browser-shell[data-android="true"] .nav-bar--mobile .nav-bar__url {
+  flex: 1 1 auto;
+  width: auto;
+  height: var(--android-touch-target);
+  margin: 0;
+  border-radius: var(--sys-radius-sm);
+}
+
+.browser-shell[data-android="true"] .nav-bar--mobile .nav-bar__url-input {
+  border-radius: var(--sys-radius-sm);
+  font-size: var(--sys-font-size-md);
+}
+
+.browser-shell[data-android="true"] .nav-bar__app-icon {
+  width: var(--sys-space-10);
+  height: var(--sys-space-10);
+}
+
+/* スレッド以外の一覧でも、フィルタの位置を側面に揃える。 */
+.browser-shell[data-android="true"] .nav-bar__filter-toggle--mobile {
+  position: fixed;
+  right: var(--sys-space-2);
+  top: 50%;
+  z-index: var(--sys-z-mini-window);
+  border: var(--sys-border-width-thin) solid var(--sys-color-border);
+  border-radius: var(--sys-radius-md);
+  background: var(--sys-color-surface-muted);
+}

@@ -2,6 +2,7 @@ import "@testing-library/jest-dom/vitest";
 import "fake-indexeddb/auto";
 
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import * as runtime from "src/app/platform/runtime";
 import * as snapshots from "src/features/thread-list/ui/thread-list-snapshots";
 import { container } from "src/service-container";
 import type { BookmarkUpdatedHandler } from "src/test-support/navigation-bar-mocks";
@@ -147,6 +148,19 @@ describe("NavigationBar", () => {
     bookmarkState.urls = new Set<string>();
     viewTab.history = [...defaultHistory];
     viewTab.currentIndex = 1;
+  });
+
+  it("AndroidではURL欄を常設し、アプリアイコンからメニューを開く", () => {
+    const android = vi.spyOn(runtime, "isTauriAndroidBuild").mockReturnValue(true);
+    render(<NavigationBar />);
+
+    const input = screen.getByPlaceholderText("URLを入力");
+    const menu = screen.getByTitle("メニュー");
+    expect(input).toBeInTheDocument();
+    expect(menu.querySelector("img")).toBeInTheDocument();
+    fireEvent.click(menu);
+    expect(screen.getByRole("button", { name: "設定を開く" })).toBeInTheDocument();
+    android.mockRestore();
   });
 
   it("URLバー候補は『タイトル URL』の並びで表示し、お気に入りを優先する", async () => {
