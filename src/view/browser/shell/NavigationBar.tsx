@@ -748,32 +748,31 @@ export const NavigationBar: React.FC<NavigationBarProps> = ({
             <Command size={17} aria-hidden="true" />
           </button>
           {mobileWriteAction}
-          <button
-            type="button"
-            className="nav-bar__btn icon-button"
-            title="更新"
-            aria-label="更新"
-            disabled={
-              !isPageRefreshable(viewPage) ||
-              threadCapabilities?.canRefresh === false ||
-              refreshCoolingDown
-            }
-            onClick={handleRefresh}
-            onContextMenu={handleRefreshContextMenu}
-          >
-            <RotateCw size={17} aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            className={`nav-bar__btn icon-button${isFilterToolbarOpen ? " nav-bar__filter-toggle--active" : ""}`}
-            title="フィルターを開閉"
-            aria-label="フィルターを開閉"
-            aria-pressed={isFilterToolbarOpen}
-            disabled={!canToggleFilter}
-            onClick={toggleFilterFromMenu}
-          >
-            <Filter size={17} aria-hidden="true" />
-          </button>
+          {isPageRefreshable(viewPage) && threadCapabilities?.canRefresh !== false ? (
+            <button
+              type="button"
+              className="nav-bar__btn icon-button"
+              title="更新"
+              aria-label="更新"
+              disabled={refreshCoolingDown}
+              onClick={handleRefresh}
+              onContextMenu={handleRefreshContextMenu}
+            >
+              <RotateCw size={17} aria-hidden="true" />
+            </button>
+          ) : null}
+          {canToggleFilter ? (
+            <button
+              type="button"
+              className={`nav-bar__btn icon-button${isFilterToolbarOpen ? " nav-bar__filter-toggle--active" : ""}`}
+              title="フィルターを開閉"
+              aria-label="フィルターを開閉"
+              aria-pressed={isFilterToolbarOpen}
+              onClick={toggleFilterFromMenu}
+            >
+              <Filter size={17} aria-hidden="true" />
+            </button>
+          ) : null}
         </>
       ) : null}
       <button

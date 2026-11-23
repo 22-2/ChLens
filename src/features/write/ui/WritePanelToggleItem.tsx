@@ -33,7 +33,8 @@ export const WritePanelToggleItem: React.FC<{ mobile?: boolean }> = ({ mobile = 
     viewPage.type !== "thread" ||
     threadCapabilities?.canWrite !== true
   );
-  if (!canWrite && !mobile) {
+  // 利用できない画面ではボタン自体を出さず、操作できる項目だけを並べる。
+  if (!canWrite) {
     return null;
   }
 
@@ -41,7 +42,6 @@ export const WritePanelToggleItem: React.FC<{ mobile?: boolean }> = ({ mobile = 
     <button
       type="button"
       className={mobile ? "nav-bar__btn icon-button" : "status-bar__btn"}
-      disabled={!canWrite}
       aria-pressed={isOpen && activePanelTabId === BOTTOM_PANEL_WRITE_TAB_ID}
       onClick={() => {
         if (viewPage.type !== "thread" || !canWrite) return;

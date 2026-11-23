@@ -202,6 +202,19 @@ describe("NavigationBar", () => {
     }
   });
 
+  it("Androidでは現在の画面で利用できない更新とフィルタを表示しない", () => {
+    const android = vi.spyOn(runtime, "isTauriAndroidBuild").mockReturnValue(true);
+    viewTab.history = [{ type: "settings", title: "設定" }];
+    viewTab.currentIndex = 0;
+    render(<NavigationBar />);
+
+    expect(screen.getByRole("button", { name: "コマンドパレット" })).toBeInTheDocument();
+    expect(screen.getByTitle("メニュー")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "更新" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "フィルターを開閉" })).not.toBeInTheDocument();
+    android.mockRestore();
+  });
+
   it("可視領域が縮むと候補欄の高さを追従させる", () => {
     const viewport = Object.assign(new EventTarget(), { height: 500, offsetTop: 0 });
     vi.stubGlobal("visualViewport", viewport);
