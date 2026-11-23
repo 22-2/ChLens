@@ -155,6 +155,12 @@ describe("NavigationBar", () => {
     render(<NavigationBar mobileWriteAction={<button aria-label="書き込みパネルを開閉" />} />);
 
     expect(screen.queryByPlaceholderText("URLを入力")).not.toBeInTheDocument();
+    expect(
+      Array.from(
+        document.querySelectorAll(".nav-bar--mobile > button"),
+        (button) => button.getAttribute("aria-label") ?? button.getAttribute("title"),
+      ),
+    ).toEqual(["コマンドパレット", "書き込みパネルを開閉", "更新", "フィルターを開閉", "メニュー"]);
     expect(screen.getByRole("button", { name: "書き込みパネルを開閉" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "更新" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "フィルターを開閉" })).toBeInTheDocument();
@@ -169,7 +175,9 @@ describe("NavigationBar", () => {
 
     const menu = screen.getByTitle("メニュー");
     expect(menu.querySelector("svg")).toBeInTheDocument();
+    expect(menu).toHaveAttribute("aria-expanded", "false");
     fireEvent.click(menu);
+    expect(menu).toHaveAttribute("aria-expanded", "true");
     expect(screen.getByRole("button", { name: "設定を開く" })).toBeInTheDocument();
     android.mockRestore();
   });

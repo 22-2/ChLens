@@ -711,9 +711,7 @@ export const NavigationBar: React.FC<NavigationBarProps> = ({
         // URLバーの開閉ボタンの左へ置き、メニュー項目と同じ切り替え処理を使う。
         <button
           type="button"
-          className={`nav-bar__filter-toggle icon-button${isAndroid ? " nav-bar__filter-toggle--mobile" : ""}${
-            isFilterToolbarOpen ? " nav-bar__filter-toggle--active" : ""
-          }`}
+          className={`nav-bar__filter-toggle icon-button${isFilterToolbarOpen ? " nav-bar__filter-toggle--active" : ""}`}
           aria-pressed={isFilterToolbarOpen}
           onClick={toggleFilterFromMenu}
           title="フィルターを開閉"
@@ -729,6 +727,26 @@ export const NavigationBar: React.FC<NavigationBarProps> = ({
 
       {isAndroid ? (
         <>
+          <button
+            ref={paletteButtonRef}
+            type="button"
+            className="nav-bar__btn nav-bar__palette-toggle icon-button"
+            title="コマンドパレット"
+            aria-label="コマンドパレット"
+            aria-pressed={paletteState.opened}
+            onPointerDown={(event) => event.preventDefault()}
+            onClick={() => {
+              if (paletteState.opened) {
+                urlInputRef.current?.blur();
+                commandPalette.close();
+                setIsUrlEditing(false);
+              } else {
+                commandPalette.open("command", viewSurface.window);
+              }
+            }}
+          >
+            <Command size={17} aria-hidden="true" />
+          </button>
           {mobileWriteAction}
           <button
             type="button"
@@ -756,26 +774,6 @@ export const NavigationBar: React.FC<NavigationBarProps> = ({
           >
             <Filter size={17} aria-hidden="true" />
           </button>
-          <button
-            ref={paletteButtonRef}
-            type="button"
-            className="nav-bar__btn icon-button"
-            title="コマンドパレット"
-            aria-label="コマンドパレット"
-            aria-pressed={paletteState.opened}
-            onPointerDown={(event) => event.preventDefault()}
-            onClick={() => {
-              if (paletteState.opened) {
-                urlInputRef.current?.blur();
-                commandPalette.close();
-                setIsUrlEditing(false);
-              } else {
-                commandPalette.open("command", viewSurface.window);
-              }
-            }}
-          >
-            <Command size={17} aria-hidden="true" />
-          </button>
         </>
       ) : null}
       <button
@@ -783,6 +781,7 @@ export const NavigationBar: React.FC<NavigationBarProps> = ({
         type="button"
         className="nav-bar__btn icon-button"
         title="メニュー"
+        aria-expanded={isAndroid ? menuPosition !== null : undefined}
         onClick={handleMenuClick}
         onContextMenu={(e) => {
           e.preventDefault();

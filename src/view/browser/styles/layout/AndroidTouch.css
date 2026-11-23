@@ -96,7 +96,7 @@
   -webkit-touch-callout: none;
 }
 
-/* 下部には操作だけを右寄せし、入力欄はフィルタと同じ画面上部に重ねる。 */
+/* パレットを左端、残りの操作を右端に置き、入力欄は画面上部に重ねる。 */
 .browser-shell[data-android="true"] .nav-bar--mobile {
   position: relative;
   display: flex;
@@ -106,6 +106,36 @@
   min-width: 0;
   padding: var(--sys-space-2);
   gap: var(--sys-space-2);
+}
+
+.browser-shell[data-android="true"] .nav-bar--mobile .nav-bar__palette-toggle {
+  margin-right: auto;
+}
+
+/* タッチではホバーが残ることがあるため、押している間だけ共通の反応を出す。 */
+@media (hover: none) {
+  .browser-shell[data-android="true"]
+    .nav-bar--mobile
+    > .icon-button:hover:not(:disabled):not(:active):not([aria-pressed="true"]):not(
+      [aria-expanded="true"]
+    ) {
+    background: transparent;
+    color: var(--sys-color-icon-button-fg);
+  }
+
+  .browser-shell[data-android="true"]
+    .nav-bar--mobile
+    > .icon-button:is([aria-pressed="true"], [aria-expanded="true"]):hover:not(:disabled):not(
+      :active
+    ) {
+    background: var(--sys-color-icon-button-active-bg);
+    color: var(--sys-color-icon-button-active-fg);
+  }
+
+  .browser-shell[data-android="true"] .nav-bar--mobile > .icon-button:active:not(:disabled) {
+    background: var(--sys-color-icon-button-hover-bg);
+    color: var(--sys-color-icon-button-hover-fg);
+  }
 }
 
 .browser-shell[data-android="true"] .nav-bar--mobile .nav-bar__url {
