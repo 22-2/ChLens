@@ -115,6 +115,8 @@ function createReadStateItem(url: string, read: number, received: number) {
 describe("HistoryListPage", () => {
   const historyGet = vi.fn<HistoryService["get"]>();
   const readStateGetAll = vi.fn<ReadStateService["getAll"]>();
+  const listLogs = vi.fn();
+  const scanLogResponsesPage = vi.fn();
 
   afterEach(() => {
     cleanup();
@@ -127,6 +129,8 @@ describe("HistoryListPage", () => {
     mockUseTabStore.mockReset();
     historyGet.mockReset();
     readStateGetAll.mockReset();
+    listLogs.mockReset().mockResolvedValue([]);
+    scanLogResponsesPage.mockReset().mockResolvedValue({ logs: [], nextOffset: 0, hasMore: false });
     virtualizedTableState.onEndReached = undefined;
     messageListeners = new Map();
 
@@ -146,6 +150,10 @@ describe("HistoryListPage", () => {
     // 画面は閲覧履歴と既読情報をサービスコンテナから読むため、テストで使う関数だけを差し替える。
     container.history = { get: historyGet } as unknown as typeof container.history;
     container.readState = { getAll: readStateGetAll } as unknown as typeof container.readState;
+    container.threadLog = {
+      listLogs,
+      scanLogResponsesPage,
+    } as unknown as typeof container.threadLog;
 
     container.message = {
       send: vi.fn(),
@@ -183,6 +191,82 @@ describe("HistoryListPage", () => {
     expect(screen.getByText("5")).toBeInTheDocument();
     expect(historyGet).toHaveBeenCalledWith(undefined, 500);
     expect(readStateGetAll).toHaveBeenCalledTimes(1);
+  });
+
+  it("履歴と保存ログを統合し、同じスレは一行にする", async () => {
+    const shared = "https://example.com/test/read.cgi/board/1/";
+    historyGet.mockResolvedValue([createHistoryItem(shared, "履歴のタイトル", "板", 100)]);
+    listLogs.mockResolvedValue([
+      { url: "shared", threadUrl: shared, title: "保存済み", boardTitle: "板" },
+      {
+        url: "only",
+        threadUrl: "https://example.com/test/read.cgi/board/2/",
+        title: "ログのみ",
+        boardTitle: "板",
+      },
+    ]);
+    render(<HistoryListPage tabId="tab-1" isActive refreshKey={0} />);
+    expect(await screen.findByText("履歴のタイトル")).toBeInTheDocument();
+    expect(await screen.findByText("ログのみ")).toBeInTheDocument();
+    expect(screen.queryByText("保存済み")).not.toBeInTheDocument();
+  });
+
+  it("異なるレスの本文条件を同じスレで検索し、本文未保存の履歴は除外する", async () => {
+    const shared = "https://example.com/test/read.cgi/board/1/";
+    historyGet.mockResolvedValue([
+      createHistoryItem(shared, "ゲーム", "板", 100),
+      createHistoryItem("https://example.com/test/read.cgi/board/2/", "未保存ゲーム", "板", 90),
+    ]);
+    listLogs.mockResolvedValue([
+      { url: "shared", threadUrl: shared, title: "ゲーム", boardTitle: "板" },
+    ]);
+    scanLogResponsesPage.mockResolvedValue({
+      logs: [
+        {
+          threadUrl: shared,
+          responses: [
+            { number: 1, text: "猫" },
+            { number: 2, text: "犬" },
+          ],
+        },
+      ],
+      nextOffset: 1,
+      hasMore: false,
+    });
+    render(<HistoryListPage tabId="tab-1" isActive refreshKey={0} />);
+    await screen.findByText("ゲーム");
+    act(() => {
+      void toggleFilter(window, "tab-1");
+    });
+    fireEvent.change(screen.getByPlaceholderText("タイトル・板を検索（本文は content:）"), {
+      target: { value: "ゲーム content:猫 content:犬" },
+    });
+    expect(await screen.findByText("レス1")).toBeInTheDocument();
+    expect(screen.getByText("ゲーム")).toBeInTheDocument();
+    expect(screen.queryByText("未保存ゲーム")).not.toBeInTheDocument();
+  });
+
+  it("本文が保存されていないログを否定検索で一致させない", async () => {
+    const url = "https://example.com/test/read.cgi/board/1/";
+    historyGet.mockResolvedValue([createHistoryItem(url, "本文なし", "板", 100)]);
+    listLogs.mockResolvedValue([
+      { url: "shared", threadUrl: url, title: "本文なし", boardTitle: "板" },
+    ]);
+    scanLogResponsesPage.mockResolvedValue({
+      logs: [{ threadUrl: url, responses: null }],
+      nextOffset: 1,
+      hasMore: false,
+    });
+    render(<HistoryListPage tabId="tab-1" isActive refreshKey={0} />);
+    await screen.findByText("本文なし");
+    act(() => {
+      void toggleFilter(window, "tab-1");
+    });
+    fireEvent.change(screen.getByPlaceholderText("タイトル・板を検索（本文は content:）"), {
+      target: { value: "!content:猫" },
+    });
+    await waitFor(() => expect(scanLogResponsesPage).toHaveBeenCalled());
+    await waitFor(() => expect(screen.queryByText("本文なし")).not.toBeInTheDocument());
   });
 
   it("スクロール終端で次ページを読み込み、URL重複を除外する", async () => {
@@ -241,25 +325,29 @@ describe("HistoryListPage", () => {
     render(<HistoryListPage tabId="tab-1" isActive={true} refreshKey={0} />);
 
     await screen.findByTestId("virtualized-table");
-    expect(screen.queryByPlaceholderText("検索...")).not.toBeInTheDocument();
+    expect(
+      screen.queryByPlaceholderText("タイトル・板を検索（本文は content:）"),
+    ).not.toBeInTheDocument();
 
     act(() => {
       toggleFilter(window, "tab-1");
     });
 
-    const input = screen.getByPlaceholderText("検索...");
+    const input = screen.getByPlaceholderText("タイトル・板を検索（本文は content:）");
     expect(input).toBeInTheDocument();
 
     fireEvent.change(input, { target: { value: "スレ1" } });
     fireEvent.click(screen.getByRole("button", { name: "✕" }));
 
-    expect(screen.queryByPlaceholderText("検索...")).not.toBeInTheDocument();
+    expect(
+      screen.queryByPlaceholderText("タイトル・板を検索（本文は content:）"),
+    ).not.toBeInTheDocument();
 
     act(() => {
       toggleFilter(window, "tab-1");
     });
 
-    expect(screen.getByPlaceholderText("検索...")).toHaveValue("");
+    expect(screen.getByPlaceholderText("タイトル・板を検索（本文は content:）")).toHaveValue("");
   });
 
   it("history_updated 通知で一覧を再読込する", async () => {

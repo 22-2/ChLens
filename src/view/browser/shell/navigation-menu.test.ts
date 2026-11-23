@@ -45,7 +45,6 @@ describe("buildNavigationMenuEntries", () => {
       "open-bookmark-list",
       "open-history-list",
       "open-write-history-list",
-      "open-log-list",
       "about-separator",
       "open-about",
     ]);

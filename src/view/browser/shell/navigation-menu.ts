@@ -1,13 +1,4 @@
-import {
-  Archive,
-  Bookmark,
-  Command,
-  Filter,
-  History,
-  Info,
-  type LucideIcon,
-  PenLine,
-} from "lucide-react";
+import { Bookmark, Command, Filter, History, Info, type LucideIcon, PenLine } from "lucide-react";
 import { type useBottomPanel } from "src/view/browser/hooks/use-bottom-panel";
 import type { useTabStore } from "src/view/browser/state/tabs/use-tab-store";
 import { createQuickAccessPage, type QuickAccessPage } from "src/view/browser/utils/tab-pages";
@@ -98,7 +89,6 @@ export function buildNavigationMenuEntries({
       PenLine,
       createQuickAccessPage("writeHistoryList"),
     ),
-    quickAccessEntry("open-log-list", "ログ検索", Archive, createQuickAccessPage("logList")),
     // アプリの情報は履歴や検索とは別の用途なので、区切りを挟んでメニューの最下段に置く。
     { id: "about-separator", separator: true },
     quickAccessEntry("open-about", "ChLensについて", Info, createQuickAccessPage("about")),

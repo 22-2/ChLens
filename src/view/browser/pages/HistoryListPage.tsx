@@ -1,9 +1,11 @@
-import { normalizeReadStateUrl } from "packages/chlib/src/index";
+import { getThreadRecordKey, normalizeReadStateUrl } from "packages/chlib/src/index";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { platform } from "src/app";
 import { createLogger } from "src/app/logger";
+import type { LogRecord, LogSearchPreview } from "src/core/storage/Cache";
 import { container } from "src/service-container/index";
 import { SearchBar } from "src/view/browser/components/SearchBar";
+import { SearchHighlight } from "src/view/browser/components/SearchHighlight";
 import { ColumnDef } from "src/view/browser/components/SimpleDataTable";
 import { VirtualizedDataTable } from "src/view/browser/components/VirtualizedDataTable";
 import { useQuickAccessFilterToolbar } from "src/view/browser/hooks/use-quick-access-filter-toolbar";
@@ -12,7 +14,14 @@ import { useTabDispatch, useTabViewState } from "src/view/browser/state/tabs/use
 import { ContextMenu } from "src/view/browser/ui/ContextMenu";
 import { Spinner } from "src/view/browser/ui/Spinner";
 import { formatCompactDateTime, normalizeLegacyTimestamp } from "src/view/browser/utils/date-time";
+import {
+  historyContentTerms,
+  historyPositiveContentTerms,
+  matchesHistorySearch,
+  parseHistorySearchQuery,
+} from "src/view/browser/utils/history-search-query";
 import { parseInternalBrowserPage } from "src/view/browser/utils/link-routing";
+import { findSearchMatchRanges } from "src/view/browser/utils/search-highlight";
 import { matchesSearchQuery } from "src/view/browser/utils/search-normalize";
 
 const logger = createLogger("view/browser");
@@ -39,6 +48,14 @@ interface HistoryEntry {
   boardTitle: string;
   unreadCount: number;
   viewedDate: number;
+  hasHistory?: boolean;
+  hasLog?: boolean;
+  preview?: LogSearchPreview | null;
+  previewQuery?: string;
+}
+
+function threadKey(url: string): string {
+  return getThreadRecordKey(url) ?? url;
 }
 
 interface LegacyHistoryLike {
@@ -216,9 +233,25 @@ const COLUMNS: ColumnDef<HistoryEntry>[] = [
     headerClassName: "simple-data-table__th--history-date",
     cellClassName: "simple-data-table__history-date",
     sortable: true,
-    cell: (row) => (row.viewedDate ? formatCompactDateTime(row.viewedDate) : "-"),
+    cell: (row) => (row.viewedDate ? formatCompactDateTime(row.viewedDate) : "閲覧日時不明"),
   },
 ];
+
+const PREVIEW_COLUMN: ColumnDef<HistoryEntry> = {
+  key: "preview",
+  header: "レスプレビュー",
+  headerClassName: "simple-data-table__th--log-preview",
+  cellClassName: "simple-data-table__log-preview",
+  cell: (row) =>
+    row.preview ? (
+      <div className="log-search-preview">
+        <span className="log-search-preview__number">レス{row.preview.responseNumber}</span>
+        <span className="log-search-preview__text">
+          <SearchHighlight text={row.preview.text} query={row.previewQuery ?? ""} />
+        </span>
+      </div>
+    ) : null,
+};
 
 const COLUMN_VISIBILITY_STORAGE_KEY = "chlens_browser_history_list_columns_visibility";
 const COLUMN_VISIBILITY_LOCKED_KEYS = ["title"] as const;
@@ -227,21 +260,32 @@ interface HistoryListPageProps {
   tabId: string;
   isActive: boolean;
   refreshKey: number;
+  legacyLogList?: boolean;
 }
 
 export const HistoryListPage: React.FC<HistoryListPageProps> = ({
   tabId,
   isActive,
   refreshKey,
+  legacyLogList = false,
 }) => {
   // タブ切り替えなど他タブ操作のたびにフル状態を再購読して再レンダリングされないよう、
   // dispatch のみ取得する安定したフックを使う。isActive は親から props で受け取る。
   const dispatch = useTabDispatch();
   const { state: persistedViewState, update: updateViewState } = useTabViewState(tabId, {
-    type: "historyList",
+    type: legacyLogList ? "logList" : "historyList",
     title: "閲覧履歴",
   });
   const [entries, setEntries] = useState<HistoryEntry[]>([]);
+  const [logs, setLogs] = useState<LogRecord[]>([]);
+  const [logsLoading, setLogsLoading] = useState(true);
+  const [logRevision, setLogRevision] = useState(0);
+  const [logError, setLogError] = useState<string | null>(null);
+  const [bodyResults, setBodyResults] = useState<Map<
+    string,
+    { terms: Set<string>; preview: LogSearchPreview | null; previewQuery: string }
+  > | null>(null);
+  const [bodyLoading, setBodyLoading] = useState(false);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [hasMore, setHasMore] = useState(true);
@@ -251,7 +295,12 @@ export const HistoryListPage: React.FC<HistoryListPageProps> = ({
     x: number;
     y: number;
   } | null>(null);
-  const [searchQuery, setSearchQuery] = useState(() => persistedViewState.searchQuery ?? "");
+  const [searchQuery, setSearchQuery] = useState(() => {
+    const query = persistedViewState.searchQuery ?? "";
+    return legacyLogList && persistedViewState.searchMode === "body" && query
+      ? `content:"${query.replaceAll('"', "")}"`
+      : query;
+  });
   const [sortState, setSortState] = useState<SortState>(() => {
     const column = persistedViewState.sortColumn;
     return {
@@ -268,8 +317,9 @@ export const HistoryListPage: React.FC<HistoryListPageProps> = ({
       searchQuery,
       sortColumn: sortState.column,
       sortDirection: sortState.direction,
+      ...(legacyLogList ? { searchMode: "title" as const } : {}),
     });
-  }, [searchQuery, sortState, updateViewState]);
+  }, [legacyLogList, searchQuery, sortState, updateViewState]);
 
   const { isFilterOpen, closeFilterToolbar } = useQuickAccessFilterToolbar({
     tabId,
@@ -332,10 +382,10 @@ export const HistoryListPage: React.FC<HistoryListPageProps> = ({
         setHasMore(page.hasMore);
 
         for (const row of page.entries) {
-          if (seenUrlsRef.current.has(row.url)) {
+          if (seenUrlsRef.current.has(threadKey(row.url))) {
             continue;
           }
-          seenUrlsRef.current.add(row.url);
+          seenUrlsRef.current.add(threadKey(row.url));
           uniqueRows.push(row);
         }
 
@@ -423,6 +473,109 @@ export const HistoryListPage: React.FC<HistoryListPageProps> = ({
   }, [loadEntries]);
 
   useEffect(() => {
+    const handleLogUpdated = () => setLogRevision((revision) => revision + 1);
+    container.message.on("log_updated", handleLogUpdated);
+    return () => container.message.off("log_updated", handleLogUpdated);
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    setLogsLoading(true);
+    setLogError(null);
+    void (async () => {
+      try {
+        const all: LogRecord[] = [];
+        for (let offset = 0; ; offset += PAGE_SIZE) {
+          const page = await container.threadLog.listLogs(offset, PAGE_SIZE);
+          if (cancelled) return;
+          all.push(...page);
+          if (page.length < PAGE_SIZE) break;
+        }
+        setLogs(all);
+      } catch (error) {
+        logger.error("保存ログ一覧の読み込みに失敗しました", error);
+        if (!cancelled)
+          setLogError("保存ログの読み込みに失敗しました。更新して再試行してください。");
+      } finally {
+        if (!cancelled) setLogsLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [logRevision, refreshKey]);
+
+  const queryNode = useMemo(() => parseHistorySearchQuery(searchQuery), [searchQuery]);
+  const contentTerms = useMemo(() => historyContentTerms(queryNode), [queryNode]);
+  const positiveContentTerms = useMemo(
+    () => new Set(historyPositiveContentTerms(queryNode)),
+    [queryNode],
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+    setBodyResults(null);
+    if (contentTerms.length === 0) {
+      setBodyLoading(false);
+      return;
+    }
+    setBodyLoading(true);
+    const timer = window.setTimeout(() => {
+      void (async () => {
+        try {
+          const results = new Map<
+            string,
+            { terms: Set<string>; preview: LogSearchPreview | null; previewQuery: string }
+          >();
+          let offset = 0;
+          while (true) {
+            const page = await container.threadLog.scanLogResponsesPage(offset, 50);
+            if (cancelled) return;
+            for (const log of page.logs) {
+              if (log.responses === null) continue;
+              const key = threadKey(log.threadUrl);
+              const result = results.get(key) ?? {
+                terms: new Set<string>(),
+                preview: null,
+                previewQuery: "",
+              };
+              for (const response of log.responses) {
+                for (const term of contentTerms) {
+                  if (!matchesSearchQuery(response.text, term)) continue;
+                  result.terms.add(term);
+                  if (!result.preview && positiveContentTerms.has(term)) {
+                    const match = findSearchMatchRanges(response.text, term)[0];
+                    const start = Math.max(0, (match?.start ?? 0) - 64);
+                    const end = Math.min(response.text.length, (match?.end ?? 0) + 112);
+                    result.preview = {
+                      responseNumber: response.number,
+                      text: `${start > 0 ? "…" : ""}${response.text.slice(start, end)}${end < response.text.length ? "…" : ""}`,
+                    };
+                    result.previewQuery = term;
+                  }
+                }
+              }
+              results.set(key, result);
+            }
+            offset = page.nextOffset;
+            if (!page.hasMore) break;
+          }
+          setBodyResults(results);
+        } catch (error) {
+          logger.error("保存ログの本文検索に失敗しました", error);
+          if (!cancelled) setLogError("本文検索に失敗しました。更新して再試行してください。");
+        } finally {
+          if (!cancelled) setBodyLoading(false);
+        }
+      })();
+    }, 200);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [contentTerms, positiveContentTerms, logRevision, refreshKey]);
+
+  useEffect(() => {
     const handleReadStateUpdated = ({
       read_state: readState,
     }: {
@@ -482,7 +635,8 @@ export const HistoryListPage: React.FC<HistoryListPageProps> = ({
     };
   }, []);
 
-  const shouldLoadCompleteDataset = searchQuery.trim().length > 0 || sortState.column !== null;
+  const shouldLoadCompleteDataset =
+    searchQuery.trim().length > 0 || sortState.column !== null || logs.length > 0;
 
   useEffect(() => {
     // 変更理由: 検索やソートは未読込ページが残っていると結果が欠けるため、
@@ -513,11 +667,34 @@ export const HistoryListPage: React.FC<HistoryListPageProps> = ({
   }, []);
 
   const filtered = useMemo(() => {
-    const rows = searchQuery.trim()
-      ? entries.filter((entry) =>
-          [entry.title, entry.boardTitle].some((text) => matchesSearchQuery(text, searchQuery)),
-        )
-      : entries;
+    // 履歴の全ページを読んでからログだけの行を加え、後続ページとの重複を防ぐ。
+    const byKey = new Map(
+      entries.map((entry) => [threadKey(entry.url), { ...entry, hasHistory: true }]),
+    );
+    for (const log of logs) {
+      const key = threadKey(log.threadUrl);
+      const existing = byKey.get(key);
+      if (existing) {
+        byKey.set(key, { ...existing, hasLog: true });
+      } else if (!hasMore && !loading) {
+        byKey.set(key, {
+          url: log.threadUrl,
+          title: log.title || log.threadUrl,
+          boardTitle: log.boardTitle,
+          unreadCount:
+            unreadCountIndexRef.current.get(normalizeReadStateLookupUrl(log.threadUrl)) ?? 0,
+          viewedDate: 0,
+          hasHistory: false,
+          hasLog: true,
+        });
+      }
+    }
+    const rows = [...byKey.values()].flatMap((entry) => {
+      const body = bodyResults?.get(threadKey(entry.url));
+      if (!matchesHistorySearch(queryNode, entry.title, entry.boardTitle, body?.terms ?? null))
+        return [];
+      return [{ ...entry, preview: body?.preview, previewQuery: body?.previewQuery }];
+    });
 
     if (!sortState.column) {
       return rows;
@@ -544,7 +721,7 @@ export const HistoryListPage: React.FC<HistoryListPageProps> = ({
     });
 
     return sorted;
-  }, [entries, searchQuery, sortState]);
+  }, [bodyResults, entries, hasMore, loading, logs, queryNode, sortState]);
 
   const openEntry = useCallback(
     (entry: HistoryEntry) => {
@@ -586,12 +763,28 @@ export const HistoryListPage: React.FC<HistoryListPageProps> = ({
 
   const removeHistoryEntry = useCallback(async (entry: HistoryEntry) => {
     try {
-      await container.history.remove(entry.url);
+      // 統合時に同じスレとみなしたURLの別表記も、削除後に再登場しないよう消す。
+      if (getThreadRecordKey(entry.url)) await container.history.removeThread(entry.url);
+      else await container.history.remove(entry.url);
       container.toast.success("閲覧履歴から削除しました");
     } catch (error) {
       logger.error("閲覧履歴の削除に失敗しました", error);
       container.toast.error(
         error instanceof Error ? error.message : "閲覧履歴の削除に失敗しました",
+      );
+    }
+  }, []);
+
+  const removeLogEntry = useCallback(async (entry: HistoryEntry) => {
+    try {
+      await container.threadLog.deleteLog(entry.url);
+      container.message.send("log_updated", { url: entry.url });
+      setLogRevision((revision) => revision + 1);
+      container.toast.success("保存ログを削除しました");
+    } catch (error) {
+      logger.error("保存ログの削除に失敗しました", error);
+      container.toast.error(
+        error instanceof Error ? error.message : "保存ログの削除に失敗しました",
       );
     }
   }, []);
@@ -632,14 +825,19 @@ export const HistoryListPage: React.FC<HistoryListPageProps> = ({
           onQueryChange={setSearchQuery}
           onClose={closeFilterToolbar}
           hitCount={filtered.length}
+          loading={
+            bodyLoading || logsLoading || (shouldLoadCompleteDataset && (loadingMore || hasMore))
+          }
+          placeholder={"タイトル・板を検索（本文は content:）"}
         />
       ) : null}
       {error ? <div className="thread-list-page__notice">{error}</div> : null}
+      {logError ? <div className="thread-list-page__notice">{logError}</div> : null}
       <div className="history-list-page__table">
         <VirtualizedDataTable
-          columns={COLUMNS}
+          columns={contentTerms.length ? [...COLUMNS, PREVIEW_COLUMN] : COLUMNS}
           rows={filtered}
-          highlightQuery={searchQuery}
+          highlightQuery=""
           getRowKey={(row) => row.url}
           getRowTooltip={(row) => row.title}
           onRowClick={openEntry}
@@ -661,12 +859,26 @@ export const HistoryListPage: React.FC<HistoryListPageProps> = ({
           x={contextMenuState.x}
           y={contextMenuState.y}
           items={[
-            {
-              id: "remove-history-entry",
-              label: "閲覧履歴から削除",
-              danger: true,
-              onSelect: () => void removeHistoryEntry(contextMenuState.entry),
-            },
+            ...(contextMenuState.entry.hasHistory !== false
+              ? [
+                  {
+                    id: "remove-history-entry",
+                    label: "閲覧履歴から削除",
+                    danger: true,
+                    onSelect: () => void removeHistoryEntry(contextMenuState.entry),
+                  },
+                ]
+              : []),
+            ...(contextMenuState.entry.hasLog
+              ? [
+                  {
+                    id: "remove-log-entry",
+                    label: "保存ログを削除",
+                    danger: true,
+                    onSelect: () => void removeLogEntry(contextMenuState.entry),
+                  },
+                ]
+              : []),
           ]}
           onClose={() => setContextMenuState(null)}
         />

@@ -369,7 +369,7 @@ const CORE_COMMAND_DEFINITIONS: readonly BrowserCommandDefinition[] = [
     id: "navigation.open-history",
     label: "閲覧履歴を開く",
     englishLabel: "Open Browsing History",
-    keywords: ["history", "最近見た"],
+    keywords: ["history", "最近見た", "過去ログ", "archive", "log"],
     group: "navigation",
     icon: History,
     run: (context) => openQuickAccessPage(context, createQuickAccessPage("historyList")),
@@ -390,7 +390,8 @@ const CORE_COMMAND_DEFINITIONS: readonly BrowserCommandDefinition[] = [
     keywords: ["過去ログ", "archive", "log"],
     group: "navigation",
     icon: Archive,
-    run: (context) => openQuickAccessPage(context, createQuickAccessPage("logList")),
+    // 旧コマンドのショートカットを残しつつ、入口を統合した履歴へ揃える。
+    run: (context) => openQuickAccessPage(context, createQuickAccessPage("historyList")),
   },
   {
     id: "navigation.open-siki-log",
