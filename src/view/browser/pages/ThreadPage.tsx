@@ -61,6 +61,7 @@ import { ThreadScrollFloatingActions } from "src/features/thread/ui/ThreadScroll
 import { VirtualResList } from "src/features/thread/ui/VirtualResList";
 import { WheelScrollIndicator } from "src/features/thread/ui/WheelScrollIndicator";
 import { TAB_COMMAND_IDS } from "src/view/browser/commands/tab-command-runtime";
+import { PullRefreshIndicator } from "src/view/browser/components/PullRefreshIndicator";
 import { useLatestRef } from "src/view/browser/hooks/use-latest-ref";
 import { useMouseGesture } from "src/view/browser/hooks/use-mouse-gesture";
 import { useUrlHandlers } from "src/view/browser/hooks/use-url-handlers";
@@ -123,7 +124,6 @@ interface ThreadPageProps {
   onSearchRelatedThreads?: () => Promise<void>;
   scrollContainerRef?: RefObject<HTMLDivElement | null>;
 }
-
 export const ThreadPage: React.FC<ThreadPageProps> = ({
   tabId,
   tab,
@@ -199,7 +199,7 @@ export const ThreadPage: React.FC<ThreadPageProps> = ({
   const clearFilter = useThreadFilterReset({ tabId, page, setFilter, setSearchQuery });
   const requestManualRefresh = useCallback(() => {
     if (!threadCapabilities.canRefresh) return;
-    runManualRefresh(manualRefreshScopeKey, () => runTabCommand(TAB_COMMAND_IDS.RELOAD));
+    return runManualRefresh(manualRefreshScopeKey, () => runTabCommand(TAB_COMMAND_IDS.RELOAD));
   }, [manualRefreshScopeKey, runTabCommand, threadCapabilities.canRefresh]);
   const { controller: commentOverlayController, snapshot: commentOverlaySnapshot } =
     useCommentOverlay();
@@ -311,9 +311,7 @@ export const ThreadPage: React.FC<ThreadPageProps> = ({
     setFilter,
     openFilterToolbar,
   });
-
   useMouseGesture(rootRef, viewSurface);
-
   const {
     popups,
     anchorPreviews,
@@ -483,13 +481,11 @@ export const ThreadPage: React.FC<ThreadPageProps> = ({
       isDraining: liveChat.isDraining,
     }),
   });
-
   useLayoutEffect(() => {
     // 循環する二つのフックの間で、レイアウト測定結果を次の描画へ渡す。
     // oxlint-disable-next-line react/set-state-in-effect
     setLiveChatFollowing(canAutoScroll);
   }, [canAutoScroll]);
-
   const {
     pendingMove: pendingAutoNextThreadMove,
     cancelPendingMove,
@@ -516,7 +512,6 @@ export const ThreadPage: React.FC<ThreadPageProps> = ({
     followThread: handleFollowNextThread,
     onSearchExhausted: handleNextThreadSearchExhausted,
   });
-
   // 再現時に対象を特定できるよう表示したURLを記録する。
   useEffect(() => {
     recordDebugEvent(
@@ -526,7 +521,6 @@ export const ThreadPage: React.FC<ThreadPageProps> = ({
       { withStack: false },
     );
   }, [page.threadUrl, tabId]);
-
   // 外部CLIから停止判定の入力値をまとめて確認できるよう、描画ごとの最新値を公開する。
   const debugStateRef = useLatestRef({
     tabId,
@@ -559,13 +553,11 @@ export const ThreadPage: React.FC<ThreadPageProps> = ({
     () => registerDebugStateProvider(`thread:${tabId}`, () => debugStateRef.current),
     [debugStateRef, tabId],
   );
-
   const imageBlurConfig = useImageBlurConfig();
   const readPositionMode = useThreadReadPositionMode();
   const storedReadState = useStoredReadState(page.threadUrl);
   // 変更理由: 取得済みの既読状態をeffect経由でコピーすると、区切り線の表示が1描画遅れる。
   const manualReadNum = storedReadState?.read ?? null;
-
   const replayBoundary =
     isArchiveReplay && replayPosition && replayPosition.followMode !== "live"
       ? getReplayBoundaryIndex(
@@ -581,7 +573,6 @@ export const ThreadPage: React.FC<ThreadPageProps> = ({
     isArchiveReplay || isFilterEnabled,
     readSnapshot.isVisible,
   );
-
   // 描画負荷を抑えるため表示範囲のレスだけを描画し、位置計算もここへまとめる。
   const virtualList = useThreadVirtualList({
     responses: displayedResponses,
@@ -852,6 +843,15 @@ export const ThreadPage: React.FC<ThreadPageProps> = ({
   // ジェスチャーuseEffectでrootRefが確実にマウント済みになるよう、loading中の早期returnを廃止し常にrootRef付きdivを描画する
   return (
     <div ref={setThreadRoot} className="thread-page" onDoubleClick={handleDoubleClick}>
+      <PullRefreshIndicator
+        edge="bottom"
+        containerRef={effectiveScrollContainerRef}
+        enabled={isActive && threadCapabilities.canRefresh}
+        loading={loading}
+        error={error}
+        scopeKey={manualRefreshScopeKey}
+        onRefresh={requestManualRefresh}
+      />
       {pendingAutoNextThreadMove ? (
         <PendingNextThreadDialog
           move={pendingAutoNextThreadMove}

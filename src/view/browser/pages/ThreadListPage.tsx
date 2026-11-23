@@ -46,6 +46,7 @@ import {
   useSelectedThreadListSnapshot,
 } from "src/features/thread-list/ui/thread-list-snapshots";
 import { TAB_COMMAND_IDS } from "src/view/browser/commands/tab-command-runtime";
+import { PullRefreshIndicator } from "src/view/browser/components/PullRefreshIndicator";
 import { SearchBar } from "src/view/browser/components/SearchBar";
 import { SimpleDataTable } from "src/view/browser/components/SimpleDataTable";
 import {
@@ -409,6 +410,15 @@ export const ThreadListPage: React.FC<Props> = ({
       }
       onDoubleClick={handleDoubleClick}
     >
+      <PullRefreshIndicator
+        edge="top"
+        containerRef={effectiveScrollContainerRef}
+        enabled={isActive}
+        loading={loading}
+        error={error}
+        scopeKey={manualRefreshScopeKey}
+        onRefresh={requestManualRefresh}
+      />
       <WheelScrollIndicator
         {...wheelPagination}
         threshold={WHEEL_THRESHOLD}
