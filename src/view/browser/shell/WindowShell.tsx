@@ -18,6 +18,10 @@ import { IkioiStatusItem } from "src/features/thread/ui/IkioiStatusItem";
 import { PopularFilterStatusItem } from "src/features/thread/ui/PopularFilterStatusItem";
 import { WritePanelToggleItem } from "src/features/write/ui/WritePanelToggleItem";
 import { container } from "src/service-container/index";
+import {
+  commandPalette,
+  commandPaletteStore,
+} from "src/view/browser/commands/command-palette-store";
 import { STATUS_BAR_PRIORITY } from "src/view/browser/components/status-bar-priority";
 import {
   StatusBar,
@@ -123,6 +127,13 @@ const PaneColumnInner: React.FC<{ isActive: boolean }> = ({ isActive }) => {
             document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
             return;
           }
+          // 入力中のパレットを先に閉じ、戻る操作でタブ移動やアプリ終了が起きないようにする。
+          const palette = commandPaletteStore.getState();
+          if (palette.opened && palette.owner === window) {
+            if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+            commandPalette.close();
+            return;
+          }
           const current = androidBackRef.current;
           if (current.isFilterOpen && !current.isFilterPinned) {
             toggleFilter(window, current.viewTab.id);
@@ -178,6 +189,7 @@ const PaneColumnInner: React.FC<{ isActive: boolean }> = ({ isActive }) => {
   }, []);
   const navigationBar = (
     <NavigationBar
+      mobileWriteAction={isTauriAndroidBuild() ? <WritePanelToggleItem mobile /> : undefined}
       openNextThreadSearchDialog={searchNextThread}
       openRelatedThreadSearchDialog={searchRelatedThreads}
       openArchiveReplayWindow={openArchiveReplayWindow}
@@ -227,7 +239,7 @@ const PaneColumnInner: React.FC<{ isActive: boolean }> = ({ isActive }) => {
       ) : null}
       {!isTauriAndroidBuild() && <CommentOverlayStatusItem isActive={isFocusedPane} />}
       <PageCountStatusItem />
-      <WritePanelToggleItem />
+      {!isTauriAndroidBuild() && <WritePanelToggleItem />}
       {!isTauriAndroidBuild() && <StatusBar />}
     </>
   );

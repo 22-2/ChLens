@@ -96,18 +96,23 @@
   -webkit-touch-callout: none;
 }
 
-/* オムニバーとアプリメニューをタブの直下に並べる。 */
+/* 下部には操作だけを右寄せし、入力欄はフィルタと同じ画面上部に重ねる。 */
 .browser-shell[data-android="true"] .nav-bar--mobile {
+  position: relative;
   display: flex;
   flex: 1 1 auto;
   align-items: center;
+  justify-content: flex-end;
   min-width: 0;
   padding: var(--sys-space-2);
   gap: var(--sys-space-2);
 }
 
 .browser-shell[data-android="true"] .nav-bar--mobile .nav-bar__url {
-  flex: 1 1 auto;
+  position: fixed;
+  top: calc(env(safe-area-inset-top) + var(--sys-space-16) + var(--sys-border-width-thin));
+  right: var(--sys-space-2);
+  left: var(--sys-space-2);
   width: auto;
   height: var(--sys-space-16);
   margin: 0;
@@ -117,22 +122,6 @@
 .browser-shell[data-android="true"] .nav-bar--mobile .nav-bar__url-input {
   border-radius: var(--sys-radius-sm);
   font-size: var(--sys-font-size-lg);
-}
-
-.browser-shell[data-android="true"] .nav-bar__app-icon {
-  width: var(--sys-space-10);
-  height: var(--sys-space-10);
-}
-
-/* スレッド以外の一覧でも、フィルタの位置を側面に揃える。 */
-.browser-shell[data-android="true"] .nav-bar__filter-toggle--mobile {
-  position: fixed;
-  right: var(--sys-space-2);
-  top: 50%;
-  z-index: var(--sys-z-mini-window);
-  border: var(--sys-border-width-thin) solid var(--sys-color-border);
-  border-radius: var(--sys-radius-md);
-  background: var(--sys-color-surface-muted);
 }
 
 /* フィルタの入力欄と選択操作は、タッチしやすい高さと文字に揃える。 */
@@ -190,8 +179,8 @@
 }
 
 .browser-shell[data-android="true"] .nav-bar--mobile .nav-bar__omnibar {
-  top: auto;
-  bottom: calc(100% + var(--sys-space-2));
+  top: calc(100% + var(--sys-space-2));
+  bottom: auto;
 }
 
 /* Androidでは移動用ツールバーを表示しない。 */

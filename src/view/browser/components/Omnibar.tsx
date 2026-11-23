@@ -101,10 +101,9 @@ export const Omnibar: React.FC<OmnibarProps> = ({
     // Androidのキーボードはレイアウト画面の高さを変えず、可視範囲だけを縮める。
     const updateAvailableHeight = () => {
       const bottom = viewport ? viewport.offsetTop + viewport.height : view.innerHeight;
-      const mobileAnchor = popup.closest(".nav-bar--mobile") ? popup.parentElement : null;
-      const available = mobileAnchor
-        ? mobileAnchor.getBoundingClientRect().top - (viewport?.offsetTop ?? 0)
-        : bottom - popup.getBoundingClientRect().top;
+      const mobileBar = popup.closest<HTMLElement>(".nav-bar--mobile");
+      // キーボード表示後も候補が下部の操作ボタンを覆わないよう、高さを予約する。
+      const available = bottom - (mobileBar?.offsetHeight ?? 0) - popup.getBoundingClientRect().top;
       popup.style.setProperty("--omnibar-available-height", `${Math.max(0, available)}px`);
     };
     updateAvailableHeight();

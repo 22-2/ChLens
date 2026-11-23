@@ -150,17 +150,48 @@ describe("NavigationBar", () => {
     viewTab.currentIndex = 1;
   });
 
-  it("AndroidではURL欄を常設し、アプリアイコンからメニューを開く", () => {
+  it("Androidでは操作バーからパレットとメニューを開閉する", async () => {
     const android = vi.spyOn(runtime, "isTauriAndroidBuild").mockReturnValue(true);
-    render(<NavigationBar />);
+    render(<NavigationBar mobileWriteAction={<button aria-label="書き込みパネルを開閉" />} />);
 
-    const input = screen.getByPlaceholderText("URLを入力");
+    expect(screen.queryByPlaceholderText("URLを入力")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "書き込みパネルを開閉" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "更新" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "フィルターを開閉" })).toBeInTheDocument();
+    const palette = screen.getByRole("button", { name: "コマンドパレット" });
+    fireEvent.click(palette);
+    const input = await screen.findByPlaceholderText("コマンドを検索...");
+    expect(input).toHaveFocus();
+    expect(palette).toHaveAttribute("aria-pressed", "true");
+    fireEvent.pointerDown(palette);
+    fireEvent.click(palette);
+    expect(screen.queryByPlaceholderText("コマンドを検索...")).not.toBeInTheDocument();
+
     const menu = screen.getByTitle("メニュー");
-    expect(input).toBeInTheDocument();
-    expect(menu.querySelector("img")).toBeInTheDocument();
+    expect(menu.querySelector("svg")).toBeInTheDocument();
     fireEvent.click(menu);
     expect(screen.getByRole("button", { name: "設定を開く" })).toBeInTheDocument();
     android.mockRestore();
+  });
+
+  it("Androidのパレット候補はキーボード表示時も下部の操作バーを避ける", async () => {
+    const android = vi.spyOn(runtime, "isTauriAndroidBuild").mockReturnValue(true);
+    const viewport = Object.assign(new EventTarget(), { height: 500, offsetTop: 0 });
+    vi.stubGlobal("visualViewport", viewport);
+    try {
+      render(<NavigationBar />);
+      const bar = document.querySelector<HTMLElement>(".nav-bar--mobile")!;
+      Object.defineProperty(bar, "offsetHeight", { value: 52 });
+      fireEvent.click(screen.getByRole("button", { name: "コマンドパレット" }));
+      const popup = (await screen.findByRole("listbox", { name: "コマンド候補" })).parentElement!;
+      expect(popup.style.getPropertyValue("--omnibar-available-height")).toBe("448px");
+      viewport.height = 300;
+      viewport.dispatchEvent(new Event("resize"));
+      expect(popup.style.getPropertyValue("--omnibar-available-height")).toBe("248px");
+    } finally {
+      vi.unstubAllGlobals();
+      android.mockRestore();
+    }
   });
 
   it("可視領域が縮むと候補欄の高さを追従させる", () => {

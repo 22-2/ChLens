@@ -1,4 +1,15 @@
-import { ArrowLeft, ArrowRight, Filter, Menu, Pause, RotateCw, Settings, Star } from "lucide-react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  Command,
+  Filter,
+  Menu,
+  MoreVertical,
+  Pause,
+  RotateCw,
+  Settings,
+  Star,
+} from "lucide-react";
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { createLogger } from "src/app/logger";
@@ -71,7 +82,6 @@ import {
   useOmnibarSuggestionMenuItems,
 } from "./use-omnibar-suggestion-menu-items";
 
-const chlensIcon = new URL("../../../../src-tauri/icons/32x32.png", import.meta.url).href;
 const OMNIBAR_MAX_SUGGESTIONS = 50;
 const logger = createLogger("view/browser");
 
@@ -80,12 +90,14 @@ const NOOP_OPEN_RELATED_THREAD_SEARCH_DIALOG = async (): Promise<void> => undefi
 const NOOP_OPEN_ARCHIVE_REPLAY_WINDOW = (): void => undefined;
 
 interface NavigationBarProps {
+  mobileWriteAction?: React.ReactNode;
   openNextThreadSearchDialog?: () => Promise<void>;
   openRelatedThreadSearchDialog?: () => Promise<void>;
   openArchiveReplayWindow?: () => void;
 }
 
 export const NavigationBar: React.FC<NavigationBarProps> = ({
+  mobileWriteAction,
   openNextThreadSearchDialog = NOOP_OPEN_NEXT_THREAD_SEARCH_DIALOG,
   openRelatedThreadSearchDialog = NOOP_OPEN_RELATED_THREAD_SEARCH_DIALOG,
   openArchiveReplayWindow = NOOP_OPEN_ARCHIVE_REPLAY_WINDOW,
@@ -148,6 +160,7 @@ export const NavigationBar: React.FC<NavigationBarProps> = ({
   const forwardButtonRef = useRef<HTMLButtonElement>(null);
   const refreshButtonRef = useRef<HTMLButtonElement>(null);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
+  const paletteButtonRef = useRef<HTMLButtonElement>(null);
   const urlInputRef = useRef<HTMLInputElement>(null);
   const [portalContainer, setPortalContainer] = useState<HTMLElement | null>(null);
   const tabBarOrientation = useTabBarOrientation();
@@ -351,6 +364,8 @@ export const NavigationBar: React.FC<NavigationBarProps> = ({
       const target = getEventTargetElement(event.target, viewSurface.window);
       const omnibar = urlInputRef.current?.closest(".nav-bar__url");
       if (!target || omnibar?.contains(target)) return;
+      // ボタンの再タップは先に閉じず、clickで開閉を一度だけ切り替える。
+      if (isAndroid && paletteButtonRef.current?.contains(target)) return;
       // 候補の右クリックメニューはオムニバーからの操作として扱う。
       if (suggestionMenuState && target.closest(".context-menu")) return;
       handleBlur();
@@ -361,7 +376,7 @@ export const NavigationBar: React.FC<NavigationBarProps> = ({
     viewSurface.document.addEventListener("pointerdown", handleOutsidePointerDown, true);
     return () =>
       viewSurface.document.removeEventListener("pointerdown", handleOutsidePointerDown, true);
-  }, [handleBlur, isActivePane, isUrlEditing, suggestionMenuState, viewSurface]);
+  }, [handleBlur, isActivePane, isAndroid, isUrlEditing, suggestionMenuState, viewSurface]);
 
   const handleRefresh = useCallback(() => {
     if (threadCapabilities?.canRefresh === false) return;
@@ -648,7 +663,14 @@ export const NavigationBar: React.FC<NavigationBarProps> = ({
       }}
       onBlur={handleOmnibarBlur}
       onSuggestionHover={setActiveSuggestionIndex}
-      onSuggestionSelect={handleSelectSuggestion}
+      onSuggestionSelect={(suggestion) => {
+        handleSelectSuggestion(suggestion);
+        if (isAndroid) {
+          commandPalette.close();
+          urlInputRef.current?.blur();
+          setIsUrlEditing(false);
+        }
+      }}
       onSuggestionContextMenu={(suggestion, x, y) => setSuggestionMenuState({ suggestion, x, y })}
       availableModes={availableModes}
       onEnterMode={enterMode}
@@ -684,7 +706,7 @@ export const NavigationBar: React.FC<NavigationBarProps> = ({
     <div
       className={`nav-bar${useTitleBarSlot ? " nav-bar--titlebar" : ""}${isAndroid ? " nav-bar--mobile" : ""}`}
     >
-      {canToggleFilter && viewPage.type !== "thread" ? (
+      {!isAndroid && canToggleFilter && viewPage.type !== "thread" ? (
         // 変更理由: フィルタの開閉をメニューの奥ではなく常に見える位置から行えるよう、
         // URLバーの開閉ボタンの左へ置き、メニュー項目と同じ切り替え処理を使う。
         <button
@@ -700,12 +722,62 @@ export const NavigationBar: React.FC<NavigationBarProps> = ({
           <Filter size={13} />
         </button>
       ) : null}
-      {/* Androidではタブの下にURL欄を常設し、タップですぐ入力できるようにする。 */}
-      {isActivePane &&
-      ((isAndroid && !isZenMode) || (isUrlEditing && !commandCenterSlot && !isZenMode))
+      {/* Androidではフィルタと同じ画面上部へ入力欄を展開する。 */}
+      {isActivePane && isUrlEditing && !isZenMode && (isAndroid || !commandCenterSlot)
         ? omnibar
         : null}
 
+      {isAndroid ? (
+        <>
+          {mobileWriteAction}
+          <button
+            type="button"
+            className="nav-bar__btn icon-button"
+            title="更新"
+            aria-label="更新"
+            disabled={
+              !isPageRefreshable(viewPage) ||
+              threadCapabilities?.canRefresh === false ||
+              refreshCoolingDown
+            }
+            onClick={handleRefresh}
+            onContextMenu={handleRefreshContextMenu}
+          >
+            <RotateCw size={17} aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            className={`nav-bar__btn icon-button${isFilterToolbarOpen ? " nav-bar__filter-toggle--active" : ""}`}
+            title="フィルターを開閉"
+            aria-label="フィルターを開閉"
+            aria-pressed={isFilterToolbarOpen}
+            disabled={!canToggleFilter}
+            onClick={toggleFilterFromMenu}
+          >
+            <Filter size={17} aria-hidden="true" />
+          </button>
+          <button
+            ref={paletteButtonRef}
+            type="button"
+            className="nav-bar__btn icon-button"
+            title="コマンドパレット"
+            aria-label="コマンドパレット"
+            aria-pressed={paletteState.opened}
+            onPointerDown={(event) => event.preventDefault()}
+            onClick={() => {
+              if (paletteState.opened) {
+                urlInputRef.current?.blur();
+                commandPalette.close();
+                setIsUrlEditing(false);
+              } else {
+                commandPalette.open("command", viewSurface.window);
+              }
+            }}
+          >
+            <Command size={17} aria-hidden="true" />
+          </button>
+        </>
+      ) : null}
       <button
         ref={menuButtonRef}
         type="button"
@@ -717,11 +789,7 @@ export const NavigationBar: React.FC<NavigationBarProps> = ({
           handleMenuClick(e);
         }}
       >
-        {isAndroid ? (
-          <img className="nav-bar__app-icon" src={chlensIcon} alt="" />
-        ) : (
-          <Menu size={13} />
-        )}
+        {isAndroid ? <MoreVertical size={17} aria-hidden="true" /> : <Menu size={13} />}
       </button>
 
       {menuPosition && (
