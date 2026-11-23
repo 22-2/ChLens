@@ -1,5 +1,6 @@
 import React, { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createLogger } from "src/app/logger";
+import { isTauriAndroidBuild } from "src/app/platform/runtime";
 import {
   readBookmarkStatus,
   useBookmarkRevision,
@@ -289,6 +290,8 @@ export const ThreadListPage: React.FC<Props> = ({
   // 設定項目は持たず常に有効にする。誤操作防止のためリンクやテキスト選択中などは除外する。
   const handleDoubleClick = useCallback(
     (e: React.MouseEvent) => {
+      // Androidでは連続タップで一覧が意図せず更新されないようにする。
+      if (isTauriAndroidBuild()) return;
       const target = e.target as HTMLElement;
 
       // リンク、ボタン、入力系要素などは除外

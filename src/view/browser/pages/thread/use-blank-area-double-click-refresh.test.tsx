@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import * as runtime from "src/app/platform/runtime";
 import { useBlankAreaDoubleClickRefresh } from "src/view/browser/pages/thread/use-blank-area-double-click-refresh";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
@@ -30,6 +31,14 @@ describe("useBlankAreaDoubleClickRefresh", () => {
   afterEach(() => {
     cleanup();
     vi.restoreAllMocks();
+  });
+
+  it("Androidではダブルタップで更新しない", () => {
+    vi.spyOn(runtime, "isTauriAndroidBuild").mockReturnValue(true);
+    const requestManualRefresh = vi.fn();
+    render(<BodyHarness requestManualRefresh={requestManualRefresh} />);
+    fireEvent.doubleClick(screen.getByText("本文の空白"));
+    expect(requestManualRefresh).not.toHaveBeenCalled();
   });
 
   it("本文の空白部分をダブルクリックすると、手動更新を要求する", () => {
