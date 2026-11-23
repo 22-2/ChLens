@@ -154,6 +154,16 @@
   font-size: var(--sys-font-size-lg);
 }
 
+/* 候補が開いている間は入力欄と一覧をつなげ、一体のパレットにする。 */
+.browser-shell[data-android="true"] .nav-bar--mobile .nav-bar__url:has(.nav-bar__omnibar),
+.browser-shell[data-android="true"]
+  .nav-bar--mobile
+  .nav-bar__url:has(.nav-bar__omnibar)
+  .nav-bar__url-input {
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
 /* フィルタの入力欄と選択操作は、タッチしやすい高さと文字に揃える。 */
 .browser-shell[data-android="true"] .thread-page__toolbar-search-input,
 .browser-shell[data-android="true"] .search-bar__input,
@@ -209,8 +219,10 @@
 }
 
 .browser-shell[data-android="true"] .nav-bar--mobile .nav-bar__omnibar {
-  top: calc(100% + var(--sys-space-2));
+  top: 100%;
   bottom: auto;
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
 }
 
 /* Androidでは移動用ツールバーを表示しない。 */
