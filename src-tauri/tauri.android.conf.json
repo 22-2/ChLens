@@ -1,0 +1,12 @@
+{
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "chlens",
+        "url": "view/index.html",
+        "create": false
+      }
+    ]
+  }
+}

@@ -65,6 +65,14 @@ const config: StorybookConfig = {
 
     return {
       ...config,
+      // 画面全体のStoryも架空の掲示板だけを使い、実際の掲示板にアクセスしない。
+      define: {
+        ...config.define,
+        __CHLENS_DEMO_BUILD__: "true",
+        // ブックマークはAndroidと同様にIndexedDBを使い、拡張機能APIを要求しない。
+        __CHLENS_WEB_BUILD__: "true",
+        __CHLENS_WEB_BASE__: JSON.stringify("/"),
+      },
       plugins: [...(config.plugins ?? []), createChLensStorybookThreadProxy()],
       resolve: {
         ...config.resolve,

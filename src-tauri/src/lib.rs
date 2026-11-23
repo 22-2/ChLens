@@ -58,17 +58,24 @@ fn create_requested_window<R: Runtime>(
     WebviewUrl::External(url),
   )
   // DOMのWindowProxyから同じOS窓を復元・フォーカスできるよう、生成時のラベルを渡す。
-  .initialization_script(format!("window.__chlensPopupLabel = {label:?};"))
-  .window_features(features)
-  .on_new_window(move |url, features| {
-    create_requested_window(&child_app, &child_next_label, url, features)
-  })
-  .on_document_title_changed(|window, title| {
-    if let Err(error) = window.set_title(&title) {
-      log::error!("別窓のタイトル更新に失敗しました: {error}");
-    }
-  })
-  .title("chlens");
+  .initialization_script(format!("window.__chlensPopupLabel = {label:?};"));
+
+  // AndroidにはOS窓の位置や大きさを指定するAPIがない。
+  #[cfg(desktop)]
+  let builder = builder.window_features(features);
+  #[cfg(mobile)]
+  let _ = features;
+
+  let builder = builder
+    .on_new_window(move |url, features| {
+      create_requested_window(&child_app, &child_next_label, url, features)
+    })
+    .on_document_title_changed(|window, title| {
+      if let Err(error) = window.set_title(&title) {
+        log::error!("別窓のタイトル更新に失敗しました: {error}");
+      }
+    })
+    .title("chlens");
 
   match builder.build() {
     Ok(window) => NewWindowResponse::Create { window },
@@ -112,7 +119,13 @@ fn new_window_handler<R: Runtime>(
   move |url, features| create_requested_window(&app, &next_label, url, features)
 }
 
-#[cfg_attr(mobile, tauri::mobile_entry_point)]
+// モバイルのエントリポイントは戻り値を受け取らないため、起動失敗を明示して終了する。
+#[cfg(mobile)]
+#[tauri::mobile_entry_point]
+pub fn mobile_main() {
+  run().expect("Tauriアプリの起動に失敗しました");
+}
+
 pub fn run() -> Result<(), Box<dyn std::error::Error>> {
   // WebView2の保存先は最初のWebViewを作る前に決まるため、Builderより先に差し替える。
   let data_override = data_dir::prepare_override().map_err(|error| {
@@ -216,6 +229,8 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         .on_new_window(new_window_handler(app.handle().clone(), next_label))
         .build()?;
 
+      // カーソル透過はデスクトップ専用で、Androidでは利用できない。
+      #[cfg(desktop)]
       if let Some(overlay) = tauri::Manager::get_webview_window(app, "comment-overlay") {
         overlay.set_ignore_cursor_events(true)?;
       }
