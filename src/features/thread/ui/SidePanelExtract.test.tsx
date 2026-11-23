@@ -1,6 +1,7 @@
 import "@testing-library/jest-dom/vitest";
 
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import * as runtime from "src/app/platform/runtime";
 import { SidePanelExtract } from "src/features/thread/ui/SidePanelExtract";
 import { registerThreadResInteractions } from "src/view/browser/state/thread-res-interactions";
 import { publishThreadSnapshot, useThreadSnapshots } from "src/view/browser/state/thread-snapshot";
@@ -117,6 +118,12 @@ describe("抽出レス", () => {
       detail: 1,
     });
     expect(openReplies).toHaveBeenCalledWith(1, 20, 30);
+    vi.spyOn(runtime, "isTauriAndroidBuild").mockReturnValue(true);
+    fireEvent.click(screen.getByText("最初"), { clientX: 45, clientY: 55, detail: 1 });
+    expect(openReplies).toHaveBeenLastCalledWith(1, 45, 55);
+    expect(openReplies).toHaveBeenCalledTimes(2);
+    fireEvent.click(anchor);
+    expect(openReplies).toHaveBeenCalledTimes(2);
     unregister();
   });
   it("多数のレスは表示範囲だけを描画する", () => {

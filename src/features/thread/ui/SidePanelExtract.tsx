@@ -23,6 +23,7 @@ import { buildExtractResMenu } from "src/view/browser/state/thread-res-menu";
 import type { ThreadSnapshot } from "src/view/browser/state/thread-snapshot";
 import type { ThreadPage } from "src/view/browser/types";
 import { ContextMenu, type ContextMenuItem } from "src/view/browser/ui/ContextMenu";
+import { shouldOpenRepliesOnTap } from "src/view/browser/utils/reply-tap";
 import { decodeResponseHtml } from "src/view/browser/utils/response-format";
 import {
   compileSearch,
@@ -48,7 +49,7 @@ interface ExtractEntryProps {
   ngResNums: ReadonlySet<number>;
   urlHandlers: UrlHandlers;
   onContextMenu: (event: MouseEvent, response: ExtractResponse) => void;
-  onOpenReplies: (event: MouseEvent<HTMLButtonElement>, resNum: number) => void;
+  onOpenReplies: (event: MouseEvent<HTMLElement>, resNum: number) => void;
 }
 
 // 抽出した1件。本文は本文と同じ部品で描き、リンク・アンカー・画像の操作を揃える。
@@ -74,6 +75,10 @@ function ExtractEntry({
   return (
     <div
       className="side-panel__entry side-panel__response"
+      onClick={(event) => {
+        if (!shouldOpenRepliesOnTap(event, replyCount)) return;
+        onOpenReplies(event, response.num);
+      }}
       onContextMenu={(event) => {
         // 本文の中のリンクや画像は、ブラウザ既定メニューではなく本文と同じ操作を使う。
         const target = event.target instanceof Element ? event.target : null;

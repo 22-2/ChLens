@@ -17,6 +17,7 @@ import { getEventTargetElement } from "src/view/browser/utils/dom";
 import { getIdHeatColor } from "src/view/browser/utils/id-heat";
 import { resolveNgDisplayMode } from "src/view/browser/utils/ng-display-mode";
 import { getReplyHeatLevel } from "src/view/browser/utils/reply-heat";
+import { shouldOpenRepliesOnTap } from "src/view/browser/utils/reply-tap";
 import { decodeResponseHtml } from "src/view/browser/utils/response-format";
 
 export const PopupResCard: React.FC<StaticResCardProps> = React.memo(
@@ -132,6 +133,12 @@ export const PopupResCard: React.FC<StaticResCardProps> = React.memo(
         ]
           .filter(Boolean)
           .join(" ")}
+        onClick={(event) => {
+          // 返信ツリーの参照元は、同じツリーを重ねて開かない既存の制限を守る。
+          if (disableRepClick || !onRepClick || !shouldOpenRepliesOnTap(event, repCount)) return;
+          event.stopPropagation();
+          onRepClick(res.num, event);
+        }}
         onContextMenu={(e) => {
           if (!onContextMenu) return;
           const target = getEventTargetElement(e.target, viewWindow);

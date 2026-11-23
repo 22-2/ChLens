@@ -1,6 +1,7 @@
 import "@testing-library/jest-dom/vitest";
 
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import * as runtime from "src/app/platform/runtime";
 import { NgStatusProvider, useNgStatus } from "src/features/ng/browser/use-ng-status";
 import {
   PopupResCardScope,
@@ -37,6 +38,7 @@ vi.mock("src/service-container/index", () => ({
 
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
   ngMocks.configValue = "soft-ng";
   ngMocks.configUpdatedCallback = undefined;
 });
@@ -146,6 +148,32 @@ function TemporarilyDisabledNgCard({ res }: { res: IRes }) {
 }
 
 describe("PopupResCard", () => {
+  it("Androidではポップアップ内のレスから返信を開き、参照元では重複表示しない", () => {
+    vi.spyOn(runtime, "isTauriAndroidBuild").mockReturnValue(true);
+    const onRepClick = vi.fn();
+    const props = {
+      res: BASE_RES,
+      messageProtocol: "https:",
+      anchorPreviewDepth: 0,
+      repIndex: new Map([[10, new Set([11])]]),
+      onRepClick,
+      onUrlClick: () => {},
+      onUrlContextMenu: () => {},
+      onIdLinkClick: () => {},
+      onAnchorClick: () => {},
+      onAnchorHover: () => {},
+      onAnchorLeave: () => {},
+    };
+    const { container, rerender } = render(<PopupResCard {...props} />);
+    fireEvent.click(container.querySelector(".res__body")!);
+    expect(onRepClick).toHaveBeenCalledTimes(1);
+    onRepClick.mockClear();
+    fireEvent.click(container.querySelector("a.res__thumb")!);
+    expect(onRepClick).not.toHaveBeenCalled();
+    rerender(<PopupResCard {...props} disableRepClick />);
+    fireEvent.click(container.querySelector(".res__body")!);
+    expect(onRepClick).not.toHaveBeenCalled();
+  });
   it("ポップアップ内でも自分レスと自分への返信バッヂを表示する", () => {
     const { container } = render(
       <PopupResCard

@@ -1,6 +1,7 @@
 import "@testing-library/jest-dom/vitest";
 
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import * as runtime from "src/app/platform/runtime";
 import { NgStatusProvider } from "src/features/ng/browser/use-ng-status";
 import { ResItem, type ResItemProps } from "src/features/thread/ui/ResItem";
 import type { IRes } from "src/service-container/interfaces";
@@ -42,6 +43,7 @@ vi.mock("src/service-container/index", () => ({
 
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
   ngMocks.configValue = "soft-ng";
   ngMocks.configUpdatedCallback = undefined;
   ngMocks.configUpdatedCallbacks.clear();
@@ -84,6 +86,42 @@ const BASE_RES: IRes = {
 };
 
 describe("ResItem", () => {
+  it("Androidではレス本文のタップで返信を開き、リンクやIDの操作を優先する", () => {
+    const android = vi.spyOn(runtime, "isTauriAndroidBuild").mockReturnValue(true);
+    const onRepClick = vi.fn();
+    const onIdClick = vi.fn();
+    const { container } = renderNgRes(
+      { ...BASE_RES, id: "example" },
+      { repCount: 1, onRepClick, onIdClick },
+    );
+    fireEvent.click(container.querySelector(".res__header")!, { clientX: 42, clientY: 60 });
+    expect(onRepClick).toHaveBeenCalledWith(
+      1,
+      expect.objectContaining({ clientX: 42, clientY: 60 }),
+    );
+    onRepClick.mockClear();
+    fireEvent.click(screen.getByText("リンク"));
+    fireEvent.click(container.querySelector(".res__id")!);
+    expect(onIdClick).toHaveBeenCalledOnce();
+    expect(onRepClick).not.toHaveBeenCalled();
+    const selection = vi
+      .spyOn(window, "getSelection")
+      .mockReturnValue({ isCollapsed: false } as Selection);
+    fireEvent.click(container.querySelector(".res__header")!);
+    expect(onRepClick).not.toHaveBeenCalled();
+    selection.mockRestore();
+    android.mockReturnValue(false);
+    fireEvent.click(container.querySelector(".res__header")!);
+    expect(onRepClick).not.toHaveBeenCalled();
+  });
+
+  it("Androidで返信のないレスはタップしてもポップアップを開かない", () => {
+    vi.spyOn(runtime, "isTauriAndroidBuild").mockReturnValue(true);
+    const onRepClick = vi.fn();
+    const { container } = renderNgRes(BASE_RES, { onRepClick });
+    fireEvent.click(container.querySelector(".res__body")!);
+    expect(onRepClick).not.toHaveBeenCalled();
+  });
   it("取得済みレスで1回のIDだけ卵を表示する", () => {
     const single = renderNgRes({ ...BASE_RES, id: "example-id" }, { idCount: 1 });
     expect(screen.getByRole("img", { name: "単発ID" })).toHaveAttribute(
@@ -579,14 +617,20 @@ function renderNgRes(
   entryProps: Partial<
     Pick<
       ResItemProps,
-      "animateEntry" | "onEntryDisplayed" | "ngRevealed" | "onNgRevealedChange" | "idCount"
+      | "animateEntry"
+      | "onEntryDisplayed"
+      | "ngRevealed"
+      | "onNgRevealedChange"
+      | "idCount"
+      | "repCount"
+      | "onRepClick"
+      | "onIdClick"
     >
   > = {},
 ) {
   return render(
     <NgStatusProvider>
       <ResItem
-        {...entryProps}
         res={res}
         idPos={0}
         idCount={entryProps.idCount ?? 0}
@@ -605,6 +649,7 @@ function renderNgRes(
         onAnchorHover={() => {}}
         onAnchorLeave={() => {}}
         onContextMenu={() => {}}
+        {...entryProps}
       />
     </NgStatusProvider>,
   );

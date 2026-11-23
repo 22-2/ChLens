@@ -20,6 +20,7 @@ import type { UrlClickHandler, UrlContextMenuHandler } from "src/view/browser/ut
 import { resolveNgDisplayMode } from "src/view/browser/utils/ng-display-mode";
 import { getReplyHeatLevel } from "src/view/browser/utils/reply-heat";
 import { buildReplyPreview } from "src/view/browser/utils/reply-preview";
+import { shouldOpenRepliesOnTap } from "src/view/browser/utils/reply-tap";
 import { decodeResponseHtml } from "src/view/browser/utils/response-format";
 import {
   findMatcherRanges,
@@ -243,6 +244,11 @@ export const ResItem: React.FC<ResItemProps> = React.memo(
       <article
         data-res-num={res.num}
         className={articleClassName}
+        onClick={(event) => {
+          if (!shouldOpenRepliesOnTap(event, repCount)) return;
+          event.stopPropagation();
+          onRepClick(res.num, event);
+        }}
         onAnimationEnd={(event) => {
           // 本文内のメディア等のアニメーションでは返信数を進めず、レス自身の入場完了だけを通知する。
           if (
