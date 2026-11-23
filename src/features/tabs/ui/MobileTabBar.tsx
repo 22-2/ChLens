@@ -18,7 +18,7 @@ export function MobileTabBar() {
   }, [model.selectedTabId]);
 
   return (
-    <div className="mobile-tab-bar">
+    <div className="mobile-tab-bar" data-toast-avoid="">
       <div className="mobile-tab-bar__list" role="tablist" aria-label="タブ">
         {model.items.map(({ tab, isActive }) => {
           const page = getCurrentPage(tab);
