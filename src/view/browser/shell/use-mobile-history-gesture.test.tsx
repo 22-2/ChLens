@@ -5,39 +5,70 @@ import { useMobileHistoryGesture } from "src/view/browser/shell/use-mobile-histo
 import type { useTabStore } from "src/view/browser/state/tabs/use-tab-store";
 import { afterEach, expect, it, vi } from "vite-plus/test";
 
-const tab = { pinned: false, currentIndex: 1, history: [{}, {}, {}] } as unknown as ReturnType<
-  typeof useTabStore
->["viewTab"];
+type ViewTab = ReturnType<typeof useTabStore>["viewTab"];
+const tab = { pinned: false, currentIndex: 1, history: [{}, {}, {}] } as unknown as ViewTab;
+const firstTab = { pinned: false, currentIndex: 0, history: [{}, {}] } as unknown as ViewTab;
 const dispatch = vi.fn() as unknown as ReturnType<typeof useTabStore>["dispatch"];
-function Harness() {
-  const gesture = useMobileHistoryGesture(true, tab, dispatch);
+
+function Harness({ viewTab = tab }: { viewTab?: ViewTab }) {
+  const { handlers, swipe } = useMobileHistoryGesture(true, viewTab, dispatch);
   return (
-    <div {...gesture}>
+    <div {...handlers}>
       <div className="content-area__tab-panel">
         <div data-testid="content">本文</div>
         <input aria-label="入力" />
       </div>
+      <output data-testid="swipe">{swipe ? swipe.direction + ":" + swipe.progress : ""}</output>
     </div>
   );
 }
+
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
 });
-function swipe(element: Element, dx: number, dy = 0) {
-  fireEvent.touchStart(element, { touches: [{ identifier: 1, clientX: 150, clientY: 150 }] });
-  fireEvent.touchEnd(element, {
-    touches: [],
-    changedTouches: [{ identifier: 1, clientX: 150 + dx, clientY: 150 + dy }],
-  });
+
+function point(clientX: number, clientY: number) {
+  return { identifier: 1, clientX, clientY };
 }
+function swipeBy(element: Element, dx: number, dy = 0) {
+  fireEvent.touchStart(element, { touches: [point(150, 150)] });
+  fireEvent.touchMove(element, { touches: [point(150 + dx, 150 + dy)] });
+  fireEvent.touchEnd(element, { touches: [], changedTouches: [point(150 + dx, 150 + dy)] });
+}
+
 it("本文の左右スワイプで履歴を移動し、縦スクロールや入力では移動しない", () => {
   render(<Harness />);
-  swipe(screen.getByTestId("content"), 100);
-  swipe(screen.getByTestId("content"), -100);
-  swipe(screen.getByTestId("content"), 40, 120);
-  swipe(screen.getByRole("textbox", { name: "入力" }), 100);
+  swipeBy(screen.getByTestId("content"), 100);
+  swipeBy(screen.getByTestId("content"), -100);
+  swipeBy(screen.getByTestId("content"), 40, 120);
+  swipeBy(screen.getByRole("textbox", { name: "入力" }), 100);
   expect(dispatch).toHaveBeenCalledTimes(2);
   expect(dispatch).toHaveBeenNthCalledWith(1, expect.objectContaining({ type: "GO_BACK" }));
   expect(dispatch).toHaveBeenNthCalledWith(2, expect.objectContaining({ type: "GO_FORWARD" }));
+});
+
+it("指の動きに合わせて進捗を返し、確定量に届かず離すと移動せず表示を消す", () => {
+  render(<Harness />);
+  const content = screen.getByTestId("content");
+  fireEvent.touchStart(content, { touches: [point(150, 150)] });
+  fireEvent.touchMove(content, { touches: [point(186, 150)] });
+  expect(screen.getByTestId("swipe")).toHaveTextContent("back:0.5");
+  fireEvent.touchMove(content, { touches: [point(250, 150)] });
+  expect(screen.getByTestId("swipe")).toHaveTextContent("back:1");
+  fireEvent.touchMove(content, { touches: [point(114, 150)] });
+  expect(screen.getByTestId("swipe")).toHaveTextContent("forward:0.5");
+  fireEvent.touchEnd(content, { touches: [], changedTouches: [point(114, 150)] });
+  expect(screen.getByTestId("swipe")).toBeEmptyDOMElement();
+  expect(dispatch).not.toHaveBeenCalled();
+});
+
+it("戻れない履歴の先頭では右スワイプの表示も移動も出さない", () => {
+  render(<Harness viewTab={firstTab} />);
+  const content = screen.getByTestId("content");
+  fireEvent.touchStart(content, { touches: [point(150, 150)] });
+  fireEvent.touchMove(content, { touches: [point(250, 150)] });
+  expect(screen.getByTestId("swipe")).toBeEmptyDOMElement();
+  fireEvent.touchEnd(content, { touches: [], changedTouches: [point(250, 150)] });
+  expect(dispatch).not.toHaveBeenCalled();
 });

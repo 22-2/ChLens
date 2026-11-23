@@ -35,6 +35,7 @@ import { PageCountStatusProvider } from "src/view/browser/hooks/use-page-count-s
 import { useViewSurface } from "src/view/browser/hooks/use-view-surface";
 import { BottomPanel } from "src/view/browser/shell/BottomPanel";
 import { ContentArea } from "src/view/browser/shell/ContentArea";
+import { MobileHistorySwipeIndicator } from "src/view/browser/shell/MobileHistorySwipeIndicator";
 import { NavigationBar } from "src/view/browser/shell/NavigationBar";
 import { PageCountStatusItem } from "src/view/browser/shell/PageCountStatusItem";
 import { SidePanel } from "src/view/browser/shell/SidePanel";
@@ -100,7 +101,11 @@ const PaneColumn: React.FC<{ paneId: string; isActive: boolean }> = ({ paneId, i
 const PaneColumnInner: React.FC<{ isActive: boolean }> = ({ isActive }) => {
   const dispatch = useTabDispatch();
   const { viewPage, viewTab, paneId } = useTabStore();
-  const mobileHistoryGesture = useMobileHistoryGesture(isTauriAndroidBuild(), viewTab, dispatch);
+  const { handlers: mobileHistoryGesture, swipe: historySwipe } = useMobileHistoryGesture(
+    isTauriAndroidBuild(),
+    viewTab,
+    dispatch,
+  );
   const focusedPaneId = useActivePaneId();
   const isFocusedPane = isActive && paneId === focusedPaneId;
   const replayWindowVisible = useArchiveReplayPositionStore((state) => state.windowVisible);
@@ -284,6 +289,7 @@ const PaneColumnInner: React.FC<{ isActive: boolean }> = ({ isActive }) => {
                 {/* 全ペイン共通の縦タブバーを窓の左端に置く。 */}
                 <div className="pane-column__chrome">{navigationBar}</div>
                 {paneBody}
+                {historySwipe ? <MobileHistorySwipeIndicator swipe={historySwipe} /> : null}
               </AutoScrollStateProvider>
             </BottomPanelProvider>
           </NgStatusProvider>
