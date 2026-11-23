@@ -425,6 +425,10 @@ importers:
         version: 0.12.0
 
   packages/chlib:
+    dependencies:
+      htmlparser2:
+        specifier: 10.1.0
+        version: 10.1.0
     devDependencies:
       peggy:
         specifier: ^5.1.0
