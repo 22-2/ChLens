@@ -118,8 +118,12 @@ function browserHtmlPlugin(outputDir: string, entry: string, platform: string): 
       // クロスオリジンでは origin だけ送る既定寄りの方針にして他の外部埋め込みとも両立させる。
       // CSSやテーマスクリプトの取得待ちにも、ブラウザの初期背景をOSの配色へ合わせる。
       const cssPath = platform === "web" ? "../browser.css" : "/browser.css";
-      // AndroidのWebViewでもCSS上の画面幅を端末幅に合わせる。
-      const html = `<!DOCTYPE html><html class="view view_browser" data-app-version="${version}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><meta name="color-scheme" content="light dark"><meta name="referrer" content="strict-origin-when-cross-origin"><title>read.crx-2</title><script src="../theme-init.js"></script><script type="module" src="../browser.js?v=${version}"></script><link rel="stylesheet" href="${cssPath}?v=${version}"></head><body><div id="root"></div></body></html>`;
+      // Androidのキーボード表示時も可視範囲に収め、他の画面では端末幅に合わせる。
+      const viewport =
+        process.env.TAURI_ENV_PLATFORM === "android"
+          ? '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">'
+          : '<meta name="viewport" content="width=device-width, initial-scale=1.0">';
+      const html = `<!DOCTYPE html><html class="view view_browser" data-app-version="${version}"><head><meta charset="utf-8">${viewport}<meta name="color-scheme" content="light dark"><meta name="referrer" content="strict-origin-when-cross-origin"><title>read.crx-2</title><script src="../theme-init.js"></script><script type="module" src="../browser.js?v=${version}"></script><link rel="stylesheet" href="${cssPath}?v=${version}"></head><body><div id="root"></div></body></html>`;
 
       const outputFile = path.join(outputDir, "view", "index.html");
       await fs.ensureDir(path.dirname(outputFile));
@@ -493,6 +497,7 @@ function createFeatureBoundaryOverrides() {
 
 export default defineConfig(async ({ mode, command }) => {
   const platform = process.env.PLATFORM || "chrome";
+  const isTauriAndroidBuild = platform === "tauri" && process.env.TAURI_ENV_PLATFORM === "android";
   // GitHub Pagesのプロジェクトサイトはリポジトリ名のサブパスから配信される。
   const webBase = process.env.WEB_BASE_PATH || "/";
   const webProxyUrl = process.env.WEB_PROXY_URL || "";
@@ -517,7 +522,8 @@ export default defineConfig(async ({ mode, command }) => {
     }
   }
   const entry = process.env.ENTRY || "browser";
-  const outputDir = `./debug/${platform}`;
+  // Android向けの画面がデスクトップ版の監視ビルドに混ざらないよう、出力先を分ける。
+  const outputDir = `./debug/${isTauriAndroidBuild ? "tauri-android" : platform}`;
   const analyzeBundle = process.env.ANALYZE === "true";
   // const buildCopyDestination = resolveBuildCopyDestination(mode);
   const isWatchMode = process.argv.includes("--watch");
@@ -680,6 +686,7 @@ export default defineConfig(async ({ mode, command }) => {
       "process.env.NODE_ENV": JSON.stringify(mode),
       // 本番のChrome/FirefoxビルドではTauri専用の動的importを除去し、開発・テストでは実行時判定を保つ。
       __CHLENS_TAURI_BUILD__: JSON.stringify(command !== "build" || platform === "tauri"),
+      __CHLENS_TAURI_ANDROID_BUILD__: JSON.stringify(isTauriAndroidBuild),
       __CHLENS_WEB_BUILD__: JSON.stringify(platform === "web"),
       __CHLENS_DEMO_BUILD__: JSON.stringify(platform === "web" && process.env.WEB_DEMO === "true"),
       __CHLENS_WEB_BASE__: JSON.stringify(platform === "web" ? webBase : "/"),

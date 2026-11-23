@@ -1,5 +1,6 @@
 import type { CSSProperties, MouseEventHandler, PointerEvent, ReactNode } from "react";
-import React, { useRef } from "react";
+import React, { useEffect, useRef } from "react";
+import { isTauriAndroidBuild } from "src/app/platform/runtime";
 import { useConfigBooleanSetting } from "src/view/browser/hooks/use-config-boolean-setting";
 import { usePopupCloseBehavior } from "src/view/browser/hooks/use-popup-close-behavior";
 import { POPUP_CLOSE_OUTSIDE_ONLY_CONFIG_KEY } from "src/view/browser/utils/popup-settings";
@@ -91,6 +92,32 @@ export const FloatingPopup: React.FC<FloatingPopupProps> = ({
     onPopupMouseEnter,
     onPopupMouseLeave,
   });
+
+  useEffect(() => {
+    if (!isTauriAndroidBuild()) return;
+    const element = popupRef.current;
+    if (!element) return;
+    const owner = element.ownerDocument;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      // 他のタブの非表示popupを除き、最前面の1つだけを閉じる。
+      const visiblePopups = [...owner.querySelectorAll<HTMLElement>('[data-popup="true"]')].filter(
+        (popup) => popup.getClientRects().length > 0,
+      );
+      const top = visiblePopups.reduce<HTMLElement | null>((highest, popup) => {
+        if (!highest) return popup;
+        return (Number.parseInt(getComputedStyle(popup).zIndex, 10) || 0) >=
+          (Number.parseInt(getComputedStyle(highest).zIndex, 10) || 0)
+          ? popup
+          : highest;
+      }, null);
+      if (top !== element) return;
+      event.preventDefault();
+      onClose();
+    };
+    owner.addEventListener("keydown", onKeyDown);
+    return () => owner.removeEventListener("keydown", onKeyDown);
+  }, [onClose]);
 
   // position:absolute のpopupをviewport内へ収める補正は全popupで共通化する。
   // 固定中は利用者が画面外へ動かした位置や手動で変更した寸法を補正しない。

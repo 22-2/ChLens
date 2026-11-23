@@ -1,11 +1,12 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { isTauriRuntime } from "src/app/platform/runtime";
+import { isTauriAndroidBuild, isTauriRuntime } from "src/app/platform/runtime";
 
 import { createBrowserCommentOverlayPlatform } from "./browser";
 import { createTauriCommentOverlayPlatform } from "./tauri";
 
 export function createCommentOverlayWindowPlatform() {
-  return isTauriRuntime()
+  // Androidの本画面にはOverlay用のTauri窓がないため、窓を使わない実装を選ぶ。
+  return isTauriRuntime() && !isTauriAndroidBuild()
     ? createTauriCommentOverlayPlatform({ managePlacement: getCurrentWindow().label === "main" })
     : createBrowserCommentOverlayPlatform();
 }

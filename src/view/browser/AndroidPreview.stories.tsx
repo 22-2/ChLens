@@ -1,10 +1,8 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useEffect, useState } from "react";
 import { createLogger } from "src/app/logger";
-import { registerArchiveReplayCommands } from "src/features/archive-replay/browser/register-archive-replay-commands";
 import { registerAutoRefreshCommands } from "src/features/auto-refresh/browser/register-auto-refresh-commands";
 import { registerBookmarkCommands } from "src/features/bookmark/browser/register-bookmark-commands";
-import { registerCommentOverlayCommands } from "src/features/comment-overlay/browser/register-comment-overlay-commands";
 import { registerFilterCommands } from "src/features/filter/browser/register-filter-commands";
 import { registerMediaCommands } from "src/features/media/browser/register-media-commands";
 import { registerNextThreadCommands } from "src/features/next-thread/browser/register-next-thread-commands";
@@ -62,8 +60,6 @@ function registerAppExtensions() {
   registerBookmarkCommands(getApi("bookmark"));
   registerAutoRefreshCommands(getApi("auto-refresh"));
   registerNextThreadCommands(getApi("next-thread"));
-  registerArchiveReplayCommands(getApi("archive-replay"));
-  registerCommentOverlayCommands(getApi("comment-overlay"));
   registered = true;
 }
 
@@ -136,7 +132,12 @@ const meta = {
       },
     },
   },
-  render: (args, context) => <AndroidPreview page={args.page} theme={context.globals.theme} />,
+  render: (args, context) =>
+    typeof __CHLENS_TAURI_ANDROID_BUILD__ !== "undefined" && __CHLENS_TAURI_ANDROID_BUILD__ ? (
+      <AndroidPreview page={args.page} theme={context.globals.theme} />
+    ) : (
+      <p>Androidプレビューは pnpm storybook:android で起動してください。</p>
+    ),
 } satisfies Meta<{ page: Page }>;
 
 export default meta;

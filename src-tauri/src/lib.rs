@@ -6,20 +6,26 @@ mod download_path;
 mod e2e_cdp;
 mod http_transport;
 mod log_level;
+#[cfg(desktop)]
 mod monitor_preview;
+#[cfg(desktop)]
 mod overlay_attachment;
+#[cfg(desktop)]
 mod preview_image;
 mod write_cookies;
 mod write_transport;
 
+#[cfg(desktop)]
 use std::sync::{
   atomic::{AtomicU64, Ordering},
   Arc,
 };
 
+use tauri::Manager;
+#[cfg(desktop)]
 use tauri::{
   webview::{NewWindowFeatures, NewWindowResponse, PageLoadEvent, WebviewWindowBuilder},
-  AppHandle, Manager, Runtime, Url, WebviewUrl, WindowEvent,
+  AppHandle, Runtime, Url, WebviewUrl, WindowEvent,
 };
 
 /// `window.open` で要求された子窓を、既存の WindowProxy から操作できる Tauri 窓として作る。
@@ -27,6 +33,7 @@ use tauri::{
 /// ブラウザ版と同じく空のドキュメントを先に返し、フロントエンド側がそのドキュメントへ
 /// ポータルを移植する。URL を直接読み込む方式にすると WindowProxy とポータルの接続が
 /// 切れてしまうため、空窓の生成と外部 URL の許可をここで分けている。
+#[cfg(desktop)]
 fn create_requested_window<R: Runtime>(
   app: &AppHandle<R>,
   next_label: &Arc<AtomicU64>,
@@ -58,24 +65,17 @@ fn create_requested_window<R: Runtime>(
     WebviewUrl::External(url),
   )
   // DOMのWindowProxyから同じOS窓を復元・フォーカスできるよう、生成時のラベルを渡す。
-  .initialization_script(format!("window.__chlensPopupLabel = {label:?};"));
-
-  // AndroidにはOS窓の位置や大きさを指定するAPIがない。
-  #[cfg(desktop)]
-  let builder = builder.window_features(features);
-  #[cfg(mobile)]
-  let _ = features;
-
-  let builder = builder
-    .on_new_window(move |url, features| {
-      create_requested_window(&child_app, &child_next_label, url, features)
-    })
-    .on_document_title_changed(|window, title| {
-      if let Err(error) = window.set_title(&title) {
-        log::error!("別窓のタイトル更新に失敗しました: {error}");
-      }
-    })
-    .title("chlens");
+  .initialization_script(format!("window.__chlensPopupLabel = {label:?};"))
+  .window_features(features)
+  .on_new_window(move |url, features| {
+    create_requested_window(&child_app, &child_next_label, url, features)
+  })
+  .on_document_title_changed(|window, title| {
+    if let Err(error) = window.set_title(&title) {
+      log::error!("別窓のタイトル更新に失敗しました: {error}");
+    }
+  })
+  .title("chlens");
 
   match builder.build() {
     Ok(window) => NewWindowResponse::Create { window },
@@ -112,6 +112,7 @@ fn open_external_url(url: &Url) -> Result<(), String> {
   Ok(())
 }
 
+#[cfg(desktop)]
 fn new_window_handler<R: Runtime>(
   app: AppHandle<R>,
   next_label: Arc<AtomicU64>,
@@ -119,11 +120,11 @@ fn new_window_handler<R: Runtime>(
   move |url, features| create_requested_window(&app, &next_label, url, features)
 }
 
-// モバイルのエントリポイントは戻り値を受け取らないため、起動失敗を明示して終了する。
+// モバイルのエントリポイントは戻り値を使わないため、起動失敗はここで報告する。
 #[cfg(mobile)]
 #[tauri::mobile_entry_point]
-pub fn mobile_main() {
-  run().expect("Tauriアプリの起動に失敗しました");
+fn start_mobile() {
+  run().expect("ChLensの起動に失敗しました");
 }
 
 pub fn run() -> Result<(), Box<dyn std::error::Error>> {
@@ -140,25 +141,34 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
   #[cfg(not(feature = "e2e"))]
   let context = tauri::generate_context!();
 
-  // Overlayは起動直後から背後のMain操作を受け取れるよう、native側で常時クリック透過にする。
-  tauri::Builder::default()
+  let builder = tauri::Builder::default()
     .plugin(tauri_plugin_sql::Builder::default().build())
+    .plugin(tauri_plugin_opener::init())
     .invoke_handler(tauri::generate_handler![
       data_dir::data_dir_override,
       download::save_download_file,
       http_transport::shared_http_request,
       log_level::set_log_debug,
+      #[cfg(desktop)]
       monitor_preview::capture_comment_overlay_monitor_preview,
+      #[cfg(desktop)]
       monitor_preview::set_comment_overlay_capture_excluded,
+      #[cfg(desktop)]
       overlay_attachment::list_comment_overlay_windows,
+      #[cfg(desktop)]
       overlay_attachment::raise_comment_overlay_above_target,
+      #[cfg(desktop)]
       overlay_attachment::read_comment_overlay_target,
       write_transport::clear_all_write_cookies,
       write_transport::clear_write_cookies,
       write_transport::has_any_write_cookies,
       write_transport::has_write_cookies,
       write_transport::write_request
-    ])
+    ]);
+
+  // Androidは設定から生成される本画面だけを使うため、別窓の寿命はデスクトップ側で扱う。
+  #[cfg(desktop)]
+  let builder = builder
     .on_window_event(|window, event| {
       if window.label() != "main" || !matches!(event, WindowEvent::CloseRequested { .. }) {
         return;
@@ -183,7 +193,9 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
           }
         }
       }
-    })
+    });
+
+  builder
     .setup(move |app| {
       // 変更理由: 以前はdebugビルドだけ・Info固定だったため、配布版の不具合をRust側から追えなかった。
       // 常に登録し、既定は warn/error のみにする。`debug_log` 設定はフロントエンドから
@@ -215,24 +227,41 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
       ));
       app.manage(http_transport::HttpTransportState::new()?);
 
-      // Tauriの自動生成では新規ウィンドウのハンドラを登録できないため、Mainだけは
-      // 設定の `create` を無効にし、同じ設定からハンドラ付きで生成する。
-      let main_config = app
-        .config()
-        .app
-        .windows
-        .iter()
-        .find(|config| config.label == "main")
-        .ok_or_else(|| tauri::Error::WindowNotFound)?;
-      let next_label = Arc::new(AtomicU64::new(0));
-      WebviewWindowBuilder::from_config(app.handle(), main_config)?
-        .on_new_window(new_window_handler(app.handle().clone(), next_label))
-        .build()?;
+      // Androidでは外部リンクでアプリ本体が置き換わらないよう、本画面の遷移先を制限する。
+      #[cfg(target_os = "android")]
+      {
+        let main_config = app
+          .config()
+          .app
+          .windows
+          .iter()
+          .find(|config| config.label == "main")
+          .ok_or_else(|| tauri::Error::WindowNotFound)?;
+        tauri::webview::WebviewWindowBuilder::from_config(app.handle(), main_config)?
+          .on_navigation(|url| url.scheme() == "http" && url.host_str() == Some("tauri.localhost"))
+          .build()?;
+      }
 
-      // カーソル透過はデスクトップ専用で、Androidでは利用できない。
       #[cfg(desktop)]
-      if let Some(overlay) = tauri::Manager::get_webview_window(app, "comment-overlay") {
-        overlay.set_ignore_cursor_events(true)?;
+      {
+        // Tauriの自動生成では新規ウィンドウのハンドラを登録できないため、Mainだけは
+        // 設定の `create` を無効にし、同じ設定からハンドラ付きで生成する。
+        let main_config = app
+          .config()
+          .app
+          .windows
+          .iter()
+          .find(|config| config.label == "main")
+          .ok_or_else(|| tauri::Error::WindowNotFound)?;
+        let next_label = Arc::new(AtomicU64::new(0));
+        WebviewWindowBuilder::from_config(app.handle(), main_config)?
+          .on_new_window(new_window_handler(app.handle().clone(), next_label))
+          .build()?;
+
+        // 起動直後から背後のMainを操作できるよう、Overlayをクリック透過にする。
+        if let Some(overlay) = app.get_webview_window("comment-overlay") {
+          overlay.set_ignore_cursor_events(true)?;
+        }
       }
       Ok(())
     })

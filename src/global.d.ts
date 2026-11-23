@@ -3,6 +3,7 @@ export {};
 
 declare global {
   const __CHLENS_TAURI_BUILD__: boolean;
+  const __CHLENS_TAURI_ANDROID_BUILD__: boolean;
   const __CHLENS_WEB_BUILD__: boolean;
   const __CHLENS_DEMO_BUILD__: boolean;
   const __CHLENS_WEB_BASE__: string;

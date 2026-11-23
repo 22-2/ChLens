@@ -1,7 +1,7 @@
 import { History } from "lucide-react";
-import React, { useCallback, useEffect } from "react";
+import React, { useCallback, useEffect, useRef } from "react";
 import { createLogger } from "src/app/logger";
-import { isTauriRuntime } from "src/app/platform/runtime";
+import { isTauriAndroidBuild, isTauriRuntime } from "src/app/platform/runtime";
 import { useArchiveReplayPositionStore } from "src/features/archive-replay/browser/position-store";
 import { openArchiveReplayWindow as openArchiveReplayNativeWindow } from "src/features/archive-replay/platform";
 import { AutoScrollStateProvider } from "src/features/auto-refresh/browser/use-auto-scroll-state";
@@ -12,6 +12,7 @@ import { NextThreadSearchDialog } from "src/features/next-thread/ui/NextThreadSe
 import { NgStatusProvider } from "src/features/ng/browser/use-ng-status";
 import { NgStatusItem } from "src/features/ng/ui/NgStatusItem";
 import { useTabBarOrientation } from "src/features/tabs/browser/use-tab-bar-orientation";
+import { MobileTabBar } from "src/features/tabs/ui/MobileTabBar";
 import { SharedTabBar } from "src/features/tabs/ui/SharedTabBar";
 import { IkioiStatusItem } from "src/features/thread/ui/IkioiStatusItem";
 import { PopularFilterStatusItem } from "src/features/thread/ui/PopularFilterStatusItem";
@@ -24,6 +25,7 @@ import {
   StatusBarMode,
   StatusBarProvider,
 } from "src/view/browser/components/StatusBar";
+import { toggleFilter } from "src/view/browser/extension/page-actions";
 import { BottomPanelProvider } from "src/view/browser/hooks/use-bottom-panel";
 import { PageCountStatusProvider } from "src/view/browser/hooks/use-page-count-status";
 import { useViewSurface } from "src/view/browser/hooks/use-view-surface";
@@ -33,6 +35,7 @@ import { NavigationBar } from "src/view/browser/shell/NavigationBar";
 import { PageCountStatusItem } from "src/view/browser/shell/PageCountStatusItem";
 import { SidePanel } from "src/view/browser/shell/SidePanel";
 import { TitleBar } from "src/view/browser/shell/TitleBar";
+import { useMobileHistoryGesture } from "src/view/browser/shell/use-mobile-history-gesture";
 import { tabActions } from "src/view/browser/state/tabs/tab-store-actions";
 import { TAB_ACTION_TYPES } from "src/view/browser/state/tabs/tab-store-types";
 import {
@@ -43,6 +46,11 @@ import {
   useTabStore,
   useWindowPanes,
 } from "src/view/browser/state/tabs/use-tab-store";
+import { canGoBack } from "src/view/browser/types";
+import {
+  useFilterToolbarOpen,
+  useFilterToolbarPinned,
+} from "src/view/browser/utils/filter-toolbar-open-state";
 import browser from "webextension-polyfill";
 
 const logger = createLogger("view/browser");
@@ -88,10 +96,58 @@ const PaneColumn: React.FC<{ paneId: string; isActive: boolean }> = ({ paneId, i
 const PaneColumnInner: React.FC<{ isActive: boolean }> = ({ isActive }) => {
   const dispatch = useTabDispatch();
   const { viewPage, viewTab, paneId } = useTabStore();
+  const mobileHistoryGesture = useMobileHistoryGesture(isTauriAndroidBuild(), viewTab, dispatch);
   const focusedPaneId = useActivePaneId();
   const isFocusedPane = isActive && paneId === focusedPaneId;
   const replayWindowVisible = useArchiveReplayPositionStore((state) => state.windowVisible);
   const initialBottomPanel = useBottomPanelLayout(paneId);
+  const isFilterOpen = useFilterToolbarOpen(viewTab.id);
+  const isFilterPinned = useFilterToolbarPinned(viewTab.id);
+  const androidBackRef = useRef({ dispatch, viewTab, isFilterOpen, isFilterPinned });
+  androidBackRef.current = { dispatch, viewTab, isFilterOpen, isFilterPinned };
+
+  useEffect(() => {
+    // ブラウザ上のAndroidプレビューにはネイティブの戻るボタンが存在しない。
+    if (!isTauriAndroidBuild() || !isTauriRuntime()) return;
+    let disposed = false;
+    let unregister: (() => Promise<void>) | undefined;
+    void import("@tauri-apps/api/app")
+      .then(async ({ onBackButtonPress, exit }) => {
+        const listener = await onBackButtonPress(() => {
+          // ダイアログとポップアップには先にEscapeを渡して、画面遷移を重ねない。
+          if (
+            [...document.querySelectorAll('[role="dialog"], [data-popup="true"]')].some(
+              (element) => element.getClientRects().length > 0,
+            )
+          ) {
+            document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+            return;
+          }
+          const current = androidBackRef.current;
+          if (current.isFilterOpen && !current.isFilterPinned) {
+            toggleFilter(window, current.viewTab.id);
+            return;
+          }
+          if (canGoBack(current.viewTab)) {
+            current.dispatch(tabActions.goBack());
+          } else {
+            void exit(0).catch((error: unknown) =>
+              logger.error("アプリの終了に失敗しました:", error),
+            );
+          }
+        });
+        unregister = () => listener.unregister();
+        if (disposed) await unregister();
+      })
+      .catch((error: unknown) => logger.error("Androidの戻る操作を登録できませんでした:", error));
+    return () => {
+      disposed = true;
+      if (unregister)
+        void unregister().catch((error: unknown) =>
+          logger.error("Androidの戻る操作を解除できませんでした:", error),
+        );
+    };
+  }, []);
   const tabBarOrientation = useTabBarOrientation();
   const {
     state: nextThreadSearchState,
@@ -169,10 +225,10 @@ const PaneColumnInner: React.FC<{ isActive: boolean }> = ({ isActive }) => {
           </StatusBarItem>
         </>
       ) : null}
-      <CommentOverlayStatusItem isActive={isFocusedPane} />
+      {!isTauriAndroidBuild() && <CommentOverlayStatusItem isActive={isFocusedPane} />}
       <PageCountStatusItem />
       <WritePanelToggleItem />
-      <StatusBar />
+      {!isTauriAndroidBuild() && <StatusBar />}
     </>
   );
 
@@ -182,6 +238,7 @@ const PaneColumnInner: React.FC<{ isActive: boolean }> = ({ isActive }) => {
       data-workspace-pane-id={paneId}
       data-active={isActive ? "true" : "false"}
       data-tab-orientation={tabBarOrientation}
+      {...mobileHistoryGesture}
       // ペイン内のどこかを操作したらそのペインをフォーカスする。
       // capture フェーズで拾い、子要素の操作前にアクティブペインを確定させる。
       onPointerDownCapture={() => {
@@ -259,6 +316,17 @@ export const WindowShell: React.FC<{ showSidePanel?: boolean }> = ({ showSidePan
       </div>
     </>
   );
+
+  if (isTauriAndroidBuild()) {
+    return (
+      <div className="browser-shell__vertical-main mobile-shell">
+        <PaneProvider paneId={activePaneId}>
+          <MobileTabBar />
+          <PaneColumnInner isActive />
+        </PaneProvider>
+      </div>
+    );
+  }
 
   return (
     <div className="browser-shell__vertical-frame">

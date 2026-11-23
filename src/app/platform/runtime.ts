@@ -9,6 +9,11 @@ export function isTauriRuntime(): boolean {
   return typeof window !== "undefined" && hasTauriInternals(window);
 }
 
+/** Android向けのビルドかどうかはTauri CLIが渡す対象OSから判定する。 */
+export function isTauriAndroidBuild(): boolean {
+  return typeof __CHLENS_TAURI_ANDROID_BUILD__ !== "undefined" && __CHLENS_TAURI_ANDROID_BUILD__;
+}
+
 // テストやStorybookもHTTP上で動くため、実行環境はWeb版ビルド時に明示する。
 export function isWebRuntime(): boolean {
   return typeof __CHLENS_WEB_BUILD__ !== "undefined" && __CHLENS_WEB_BUILD__;

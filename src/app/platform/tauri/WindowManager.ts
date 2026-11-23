@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow, Window as TauriWindow } from "@tauri-apps/api/window";
+import { isTauriAndroidBuild } from "src/app/platform/runtime";
 import { WindowManager, WindowOptions } from "src/app/platform/types";
 
 function getPopupLabel(popup: Window): string {
@@ -18,6 +19,11 @@ export const TauriWindowManager: WindowManager = {
   },
 
   async openUrlInTab(url: string, _active = true): Promise<void> {
+    if (isTauriAndroidBuild()) {
+      const { openUrl } = await import("@tauri-apps/plugin-opener");
+      await openUrl(url);
+      return;
+    }
     window.open(url, "_blank");
   },
 

@@ -2,8 +2,10 @@ import { ChevronRight } from "lucide-react";
 import { ContextMenu as RadixContextMenu } from "radix-ui";
 import type { ReactNode, RefObject } from "react";
 import React, { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { isTauriAndroidBuild } from "src/app/platform/runtime";
 import { usePopupCloseBehavior } from "src/view/browser/hooks/use-popup-close-behavior";
 import { useViewSurface } from "src/view/browser/hooks/use-view-surface";
+import { MobileContextMenu } from "src/view/browser/ui/MobileContextMenu";
 import { getEventTargetElement } from "src/view/browser/utils/dom";
 
 export interface ContextMenuItem {
@@ -64,7 +66,15 @@ const MenuPortal: React.FC<{
   );
 
 /** Radix ContextMenuを既存の座標・popup lifecycle APIへ適合させる共通wrapper。 */
-export const ContextMenu: React.FC<Props> = ({
+export const ContextMenu: React.FC<Props> = (props) => {
+  // Androidでは座標に依存せず、指で選びやすい画面下部のメニューを使う。
+  if (isTauriAndroidBuild()) {
+    return <MobileContextMenu items={props.items} onClose={props.onClose} header={props.header} />;
+  }
+  return <DesktopContextMenu {...props} />;
+};
+
+const DesktopContextMenu: React.FC<Props> = ({
   x,
   y,
   items,

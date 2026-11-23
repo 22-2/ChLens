@@ -98,13 +98,14 @@ export const Omnibar: React.FC<OmnibarProps> = ({
     const view = popup?.ownerDocument.defaultView;
     if (!isOpen || !popup || !view) return;
     const viewport = view.visualViewport;
-    // 表示領域が変わっても候補と件数表示を画面内に収める。
+    // Androidのキーボードはレイアウト画面の高さを変えず、可視範囲だけを縮める。
     const updateAvailableHeight = () => {
       const bottom = viewport ? viewport.offsetTop + viewport.height : view.innerHeight;
-      popup.style.setProperty(
-        "--omnibar-available-height",
-        `${Math.max(0, bottom - popup.getBoundingClientRect().top)}px`,
-      );
+      const mobileAnchor = popup.closest(".nav-bar--mobile") ? popup.parentElement : null;
+      const available = mobileAnchor
+        ? mobileAnchor.getBoundingClientRect().top - (viewport?.offsetTop ?? 0)
+        : bottom - popup.getBoundingClientRect().top;
+      popup.style.setProperty("--omnibar-available-height", `${Math.max(0, available)}px`);
     };
     updateAvailableHeight();
     viewport?.addEventListener("resize", updateAvailableHeight);

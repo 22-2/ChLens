@@ -65,14 +65,18 @@ const config: StorybookConfig = {
 
     return {
       ...config,
-      // 画面全体のStoryも架空の掲示板だけを使い、実際の掲示板にアクセスしない。
-      define: {
-        ...config.define,
-        __CHLENS_DEMO_BUILD__: "true",
-        // ブックマークはAndroidと同様にIndexedDBを使い、拡張機能APIを要求しない。
-        __CHLENS_WEB_BUILD__: "true",
-        __CHLENS_WEB_BASE__: JSON.stringify("/"),
-      },
+      // Android用プレビューでは本体のモバイルUIを選び、通信は架空データに限定する。
+      // 通常のStorybookはデスクトップ向けの既存設定を維持する。
+      define:
+        process.env.STORYBOOK_ANDROID === "true"
+          ? {
+              ...config.define,
+              __CHLENS_TAURI_ANDROID_BUILD__: "true",
+              __CHLENS_DEMO_BUILD__: "true",
+              __CHLENS_WEB_BUILD__: "true",
+              __CHLENS_WEB_BASE__: JSON.stringify("/"),
+            }
+          : config.define,
       plugins: [...(config.plugins ?? []), createChLensStorybookThreadProxy()],
       resolve: {
         ...config.resolve,

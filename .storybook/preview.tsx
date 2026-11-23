@@ -32,6 +32,9 @@ container.message = {
   off: <T = unknown,>(_type: string, _callback: (data: T) => void) => {},
 } satisfies IMessage;
 
+const isAndroidPreview =
+  typeof __CHLENS_TAURI_ANDROID_BUILD__ !== "undefined" && __CHLENS_TAURI_ANDROID_BUILD__;
+
 const preview: Preview = {
   globalTypes: {
     theme: {
@@ -46,7 +49,9 @@ const preview: Preview = {
       },
     },
   },
-  initialGlobals: { theme: "dark", viewport: { value: "android", isRotated: false } },
+  initialGlobals: isAndroidPreview
+    ? { theme: "dark", viewport: { value: "android", isRotated: false } }
+    : { theme: "light" },
   decorators: [
     (Story, context) => {
       document.documentElement.dataset.theme = context.globals.theme === "dark" ? "dark" : "light";
@@ -60,25 +65,27 @@ const preview: Preview = {
   parameters: {
     layout: "fullscreen",
     controls: { expanded: true },
-    viewport: {
-      options: {
-        androidSmall: {
-          name: "Android 小 (360 × 800)",
-          styles: { width: "360px", height: "800px" },
-          type: "mobile",
-        },
-        android: {
-          name: "Android 標準 (412 × 915)",
-          styles: { width: "412px", height: "915px" },
-          type: "mobile",
-        },
-        androidLarge: {
-          name: "Android 大 (480 × 960)",
-          styles: { width: "480px", height: "960px" },
-          type: "mobile",
+    ...(isAndroidPreview && {
+      viewport: {
+        options: {
+          androidSmall: {
+            name: "Android 小 (360 × 800)",
+            styles: { width: "360px", height: "800px" },
+            type: "mobile",
+          },
+          android: {
+            name: "Android 標準 (412 × 915)",
+            styles: { width: "412px", height: "915px" },
+            type: "mobile",
+          },
+          androidLarge: {
+            name: "Android 大 (480 × 960)",
+            styles: { width: "480px", height: "960px" },
+            type: "mobile",
+          },
         },
       },
-    },
+    }),
   },
 };
 
