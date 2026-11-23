@@ -42,6 +42,7 @@ export function setupBrowserViewServices(): void {
   // 静的メソッドを切り離して渡すと this が外れるため、Cache を通して呼ぶ関数で包む。
   container.threadLog = {
     listLogs: (...args) => Cache.listLogs(...args),
+    scanLogResponsesPage: (...args) => Cache.scanLogResponsesPage(...args),
     searchLogsPage: (...args) => Cache.searchLogsPage(...args),
     deleteLog: (url) => Cache.deleteLog(url),
     deleteLogs: () => Cache.deleteLogs(),

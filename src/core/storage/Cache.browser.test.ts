@@ -455,4 +455,28 @@ describe("Cache browser log branch", () => {
     expect(second.logs.map((log) => log.title)).toEqual(["older"]);
     expect(second.hasMore).toBe(false);
   });
+
+  it("本文検索用にレス本文だけをページ単位で読み出す", async () => {
+    const { default: Cache } = await import("src/core/storage/Cache");
+    await saveThreadLog({
+      key: "https://example.com/b/dat/1.dat",
+      threadUrl: "https://example.com/test/read.cgi/b/1/",
+      title: "タイトルだけの語",
+      boardUrl: "https://example.com/b/",
+      parsed: {
+        res: [
+          { number: 3, message: "<b>猫</b>" },
+          { number: 4, message: "犬" },
+        ],
+      },
+      lastUpdated: 100,
+    });
+    const page = await Cache.scanLogResponsesPage(0, 1);
+    expect(page.logs[0]?.responses).toEqual([
+      { number: 3, text: "猫" },
+      { number: 4, text: "犬" },
+    ]);
+    expect(page.nextOffset).toBe(1);
+    expect((await Cache.scanLogResponsesPage(page.nextOffset, 1)).logs).toEqual([]);
+  });
 });

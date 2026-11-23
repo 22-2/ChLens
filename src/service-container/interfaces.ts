@@ -79,6 +79,7 @@ export type IWriteHistoryService = Pick<
 export type IThreadLogService = Pick<
   typeof Cache,
   | "listLogs"
+  | "scanLogResponsesPage"
   | "searchLogsPage"
   | "deleteLog"
   | "deleteLogs"

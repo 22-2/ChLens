@@ -84,6 +84,12 @@ export interface LogSearchPage {
   hasMore: boolean;
 }
 
+export interface LogResponsesPage {
+  logs: Array<{ threadUrl: string; responses: Array<{ number: number; text: string }> | null }>;
+  nextOffset: number;
+  hasMore: boolean;
+}
+
 interface SearchableLogResponse {
   number: number;
   message: string;
@@ -306,6 +312,31 @@ export default class Cache {
         lastUpdated: (row.last_updated as number) ?? 0,
       }),
     );
+  }
+
+  /** 検索条件をスレ単位で評価できるよう、本文だけを小分けに読み出す。 */
+  static async scanLogResponsesPage(offset: number, limit: number): Promise<LogResponsesPage> {
+    const records = await Cache.listLogs(offset, limit);
+    const logs = await Promise.all(
+      records.map(async (record) => {
+        const cache = new Cache(record.url);
+        await cache.get();
+        return {
+          threadUrl: record.threadUrl,
+          // 本文が保存されていないログを空の本文と区別し、否定条件の誤判定を防ぐ。
+          responses:
+            cache.data === null && cache.parsed === null
+              ? null
+              : getSearchableLogResponses(cache.data, cache.parsed, record.threadUrl).map(
+                  (response) => ({
+                    number: response.number,
+                    text: stripHtml(response.message).replace(/\r\n?/gu, "\n"),
+                  }),
+                ),
+        };
+      }),
+    );
+    return { logs, nextOffset: offset + records.length, hasMore: records.length === limit };
   }
 
   /**
