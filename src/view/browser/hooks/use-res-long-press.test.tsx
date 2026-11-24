@@ -25,7 +25,9 @@ describe("Androidのレス長押し", () => {
     const { container } = render(<Response onMenu={onMenu} onClick={onClick} />);
     const article = container.querySelector("article")!;
     fireEvent.touchStart(article, { touches: [{ identifier: 1, clientX: 20, clientY: 30 }] });
-    act(() => vi.advanceTimersByTime(500));
+    act(() => {
+      vi.advanceTimersByTime(500);
+    });
     fireEvent.touchEnd(article, { touches: [] });
     fireEvent.click(article);
     expect(onMenu).toHaveBeenCalledTimes(1);
@@ -40,11 +42,15 @@ describe("Androidのレス長押し", () => {
     const article = container.querySelector("article")!;
     fireEvent.touchStart(article, { touches: [{ identifier: 1, clientX: 0, clientY: 0 }] });
     fireEvent.touchMove(article, { touches: [{ identifier: 1, clientX: 0, clientY: 20 }] });
-    act(() => vi.advanceTimersByTime(500));
+    act(() => {
+      vi.advanceTimersByTime(500);
+    });
     fireEvent.touchStart(container.querySelector("a")!, {
       touches: [{ identifier: 2, clientX: 0, clientY: 0 }],
     });
-    act(() => vi.advanceTimersByTime(500));
+    act(() => {
+      vi.advanceTimersByTime(500);
+    });
     expect(onMenu).not.toHaveBeenCalled();
   });
 });

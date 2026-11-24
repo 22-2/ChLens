@@ -78,8 +78,7 @@ describe("板一覧の保存設定とフィルタの復元", () => {
   });
 
   it("履歴から戻ると一覧をすぐ表示し、新しい更新操作だけ強制取得する", async () => {
-    const get = vi.mocked(container.bbsMenu.get);
-    get.mockClear();
+    const get = vi.spyOn(container.bbsMenu, "get");
     const first = renderHook(({ key }) => useBoardListLogic(key), { initialProps: { key: 1 } });
     await waitFor(() => expect(first.result.current.categories).toHaveLength(1));
     expect(get).toHaveBeenLastCalledWith(false);
@@ -90,6 +89,7 @@ describe("板一覧の保存設定とフィルタの復元", () => {
     expect(get).toHaveBeenLastCalledWith(false);
     second.rerender({ key: 2 });
     await waitFor(() => expect(get).toHaveBeenLastCalledWith(true));
+    get.mockRestore();
   });
 
   it("検索を解除すると元の開閉状態に戻す", async () => {
