@@ -87,6 +87,8 @@
 
 /* 長押しでメニューを開く操作と、テキスト選択が重ならないようにする。 */
 .browser-shell[data-android="true"] .thread-list__title,
+.browser-shell[data-android="true"] .res,
+.browser-shell[data-android="true"] .side-panel__response,
 .browser-shell[data-android="true"] .simple-data-table__title,
 .browser-shell[data-android="true"] .title-bar,
 .browser-shell[data-android="true"] .status-bar,

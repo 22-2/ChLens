@@ -13,6 +13,7 @@ import type { ThreadFindField } from "src/features/thread/domain/thread-find";
 import { ResBody } from "src/features/thread/ui/ResBody";
 import { ResReplyPreview } from "src/features/thread/ui/ResReplyPreview";
 import type { IRes } from "src/service-container";
+import { useResLongPress } from "src/view/browser/hooks/use-res-long-press";
 import { useViewSurface } from "src/view/browser/hooks/use-view-surface";
 import { getEventTargetElement } from "src/view/browser/utils/dom";
 import { getIdHeatColor } from "src/view/browser/utils/id-heat";
@@ -111,6 +112,7 @@ export const ResItem: React.FC<ResItemProps> = React.memo(
     findActiveOccurrence = -1,
   }) => {
     const { window: viewWindow } = useViewSurface();
+    const longPress = useResLongPress();
     const { save } = useImageSave();
     const saveImage = useCallback((url: string) => void save([url]), [save]);
     const isNgTemporarilyDisabled = useIsNgTemporarilyDisabled();
@@ -242,6 +244,7 @@ export const ResItem: React.FC<ResItemProps> = React.memo(
 
     return (
       <article
+        {...longPress}
         data-res-num={res.num}
         className={articleClassName}
         onClick={(event) => {

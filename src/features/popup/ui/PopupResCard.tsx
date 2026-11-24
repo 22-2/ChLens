@@ -12,6 +12,7 @@ import { usePopupResCardShared } from "src/features/popup/browser/popup-res-card
 import { useIsRepeatedReply } from "src/features/popup/browser/repeated-reply-context";
 import { ResBody } from "src/features/thread/ui/ResBody";
 import type { IRes } from "src/service-container";
+import { useResLongPress } from "src/view/browser/hooks/use-res-long-press";
 import { useViewSurface } from "src/view/browser/hooks/use-view-surface";
 import { getEventTargetElement } from "src/view/browser/utils/dom";
 import { getIdHeatColor } from "src/view/browser/utils/id-heat";
@@ -48,6 +49,7 @@ export const PopupResCard: React.FC<StaticResCardProps> = React.memo(
     const isOwn = ownResNums?.has(res.num);
     const isReplyToOwn = replyToOwnResNums?.has(res.num);
     const { window: viewWindow } = useViewSurface();
+    const longPress = useResLongPress();
     const isNgTemporarilyDisabled = useIsNgTemporarilyDisabled();
     // ResItemと同じく、collapseルールの折りたたみを全体設定より優先する。
     const ngDisplayMode = resolveNgDisplayMode(useNgDisplayMode(), res.ng);
@@ -125,6 +127,7 @@ export const PopupResCard: React.FC<StaticResCardProps> = React.memo(
 
     return (
       <article
+        {...longPress}
         className={[
           "res",
           isHighlighted ? "res--highlighted-persistent" : "",

@@ -16,6 +16,7 @@ import {
 import { getSearchError, SearchOptionsMenu } from "src/view/browser/components/SearchOptionsMenu";
 import { SidePanelMessage } from "src/view/browser/components/SidePanelMessage";
 import { ThreadSnapshotGate } from "src/view/browser/components/ThreadSnapshotGate";
+import { useResLongPress } from "src/view/browser/hooks/use-res-long-press";
 import { useUrlHandlers } from "src/view/browser/hooks/use-url-handlers";
 import { useTabDispatch, useTabViewState } from "src/view/browser/state/tabs/use-tab-store";
 import { getThreadResInteractions } from "src/view/browser/state/thread-res-interactions";
@@ -65,6 +66,7 @@ function ExtractEntry({
   onContextMenu,
   onOpenReplies,
 }: ExtractEntryProps) {
+  const longPress = useResLongPress();
   const decoded = useMemo(
     () => decodeResponseHtml(response, snapshot.messageProtocol),
     [response, snapshot.messageProtocol],
@@ -74,6 +76,7 @@ function ExtractEntry({
   const replyCount = snapshot.replyIndex.get(response.num)?.size ?? 0;
   return (
     <div
+      {...longPress}
       className="side-panel__entry side-panel__response"
       onClick={(event) => {
         if (!shouldOpenRepliesOnTap(event, replyCount)) return;
