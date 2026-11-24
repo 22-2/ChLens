@@ -116,10 +116,18 @@ describe("ResItem", () => {
     expect(onOpenRootReplyTree).not.toHaveBeenCalled();
   });
 
-  it("Androidで返信があってもアンカーのないレスはツリーを開かない", () => {
+  it("Androidでは本文にアンカーがなくても返信のあるレスならツリーを開く", () => {
     vi.spyOn(runtime, "isTauriAndroidBuild").mockReturnValue(true);
     const onOpenRootReplyTree = vi.fn();
     const { container } = renderNgRes(BASE_RES, { repCount: 1, onOpenRootReplyTree });
+    fireEvent.click(container.querySelector(".res__body")!);
+    expect(onOpenRootReplyTree).toHaveBeenCalledWith(1, expect.anything());
+  });
+
+  it("Androidではアンカーも返信もないレスのタップでツリーを開かない", () => {
+    vi.spyOn(runtime, "isTauriAndroidBuild").mockReturnValue(true);
+    const onOpenRootReplyTree = vi.fn();
+    const { container } = renderNgRes(BASE_RES, { onOpenRootReplyTree });
     fireEvent.click(container.querySelector(".res__body")!);
     expect(onOpenRootReplyTree).not.toHaveBeenCalled();
   });

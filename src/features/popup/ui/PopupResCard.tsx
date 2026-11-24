@@ -140,7 +140,7 @@ export const PopupResCard: React.FC<StaticResCardProps> = React.memo(
           // 表示中のツリーと同じ起点なら、同じ内容を重ねて開かない。
           if (
             displayedTreeRootResNum === treeRootResNum ||
-            !shouldOpenReplyTreeOnTap(event, res.message)
+            !shouldOpenReplyTreeOnTap(event, res.message, repCount)
           )
             return;
           event.stopPropagation();

@@ -122,7 +122,8 @@ describe("抽出レス", () => {
     expect(openReplies).toHaveBeenCalledWith(1, 20, 30);
     vi.spyOn(runtime, "isTauriAndroidBuild").mockReturnValue(true);
     fireEvent.click(screen.getByText("最初"), { clientX: 45, clientY: 55, detail: 1 });
-    expect(openRootReplyTree).not.toHaveBeenCalled();
+    expect(openRootReplyTree).toHaveBeenCalledWith(1, 45, 55);
+    openRootReplyTree.mockClear();
     fireEvent.click(anchor.closest(".side-panel__response")!, {
       clientX: 45,
       clientY: 55,

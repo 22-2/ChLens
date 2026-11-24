@@ -249,7 +249,7 @@ export const ResItem: React.FC<ResItemProps> = React.memo(
         data-res-num={res.num}
         className={articleClassName}
         onClick={(event) => {
-          if (!shouldOpenReplyTreeOnTap(event, res.message)) return;
+          if (!shouldOpenReplyTreeOnTap(event, res.message, repCount)) return;
           event.stopPropagation();
           onOpenRootReplyTree?.(res.num, event);
         }}

@@ -3,11 +3,15 @@ import { isTauriAndroidBuild } from "src/app/platform/runtime";
 import { parseAnchors } from "src/view/browser/utils/anchor";
 import { getEventTargetElement } from "src/view/browser/utils/dom";
 
-/** アンカーを含むレス本体だけを対象とし、リンク操作やテキスト選択を優先する。 */
-export function shouldOpenReplyTreeOnTap(event: MouseEvent, message: string): boolean {
+/** 返信関係のあるレスを対象とし、リンク操作やテキスト選択を優先する。 */
+export function shouldOpenReplyTreeOnTap(
+  event: MouseEvent,
+  message: string,
+  replyCount: number,
+): boolean {
   if (
     !isTauriAndroidBuild() ||
-    parseAnchors(message).length === 0 ||
+    (replyCount === 0 && parseAnchors(message).length === 0) ||
     event.button !== 0 ||
     event.defaultPrevented
   ) {

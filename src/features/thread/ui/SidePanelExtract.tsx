@@ -81,7 +81,7 @@ function ExtractEntry({
       {...longPress}
       className="side-panel__entry side-panel__response"
       onClick={(event) => {
-        if (!shouldOpenReplyTreeOnTap(event, response.message)) return;
+        if (!shouldOpenReplyTreeOnTap(event, response.message, replyCount)) return;
         onOpenRootReplyTree(event, response.num);
       }}
       onContextMenu={(event) => {

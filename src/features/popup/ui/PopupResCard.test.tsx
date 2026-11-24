@@ -176,6 +176,9 @@ describe("PopupResCard", () => {
     rerender(<PopupResCard {...props} displayedTreeRootResNum={3} />);
     fireEvent.click(container.querySelector(".res__body")!);
     expect(onOpenRootReplyTree).not.toHaveBeenCalled();
+    rerender(<PopupResCard {...props} res={BASE_RES} resolveReplyTreeRoot={() => 10} />);
+    fireEvent.click(container.querySelector(".res__body")!);
+    expect(onOpenRootReplyTree).toHaveBeenCalledWith(10, expect.anything());
   });
   it("ポップアップ内でも自分レスと自分への返信バッヂを表示する", () => {
     const { container } = render(
