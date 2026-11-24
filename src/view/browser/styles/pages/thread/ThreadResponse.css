@@ -18,6 +18,18 @@
   }
 }
 
+/* タッチではホバーできないため、押している間に同じ色で反応を返す。 */
+.browser-shell[data-android="true"]
+  .res:where(:active):not(
+    .res--ng-highlight,
+    .res--highlighted,
+    .res--highlighted-persistent,
+    .res--highlighted-soft,
+    .res--ng-placeholder
+  ) {
+  background-color: var(--sys-color-response-hover);
+}
+
 .res:where(:focus-within):not(
     .res--ng-highlight,
     .res--highlighted,

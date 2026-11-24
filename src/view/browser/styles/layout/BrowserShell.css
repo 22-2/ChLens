@@ -221,6 +221,10 @@
 .side-panel__entry:hover {
   background: var(--sys-color-list-hover-bg);
 }
+/* 抽出したレスもタッチ中にホバーと同じ反応を返す。 */
+.browser-shell[data-android="true"] .side-panel__response:active {
+  background: var(--sys-color-list-hover-bg);
+}
 
 /* 抽出ビューだけ一覧を独立してスクロールし、可変高のレスを仮想化する。 */
 .side-panel__body--extract,
