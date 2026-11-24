@@ -647,6 +647,9 @@ export const ThreadPage: React.FC<ThreadPageProps> = ({
     handleReplyPreviewClick,
     closePopup,
     handleRepClickInPopup,
+    handleOpenRootReplyTree,
+    openRootReplyTreeAt,
+    openRepliesAt,
     handleOpenRootReplyTreeInPopup,
     resolveReplyTreeRoot,
     handleAnchorClick,
@@ -667,20 +670,16 @@ export const ThreadPage: React.FC<ThreadPageProps> = ({
       registerThreadResInteractions(tabId, page.threadUrl, {
         showAnchor: (targets, rect, label) => showAnchorPreview(targets, rect, label, 0),
         hideAnchor: () => hideAnchorPreview(0),
-        openReplies: (resNum, x, y) => {
-          hideAnchorPreviewImmediately();
-          closeNonContextPopups();
-          addTreePopup(resNum, x, y);
-        },
+        openReplies: openRepliesAt,
+        openRootReplyTree: openRootReplyTreeAt,
       }),
     [
       tabId,
       page.threadUrl,
       showAnchorPreview,
       hideAnchorPreview,
-      hideAnchorPreviewImmediately,
-      closeNonContextPopups,
-      addTreePopup,
+      openRepliesAt,
+      openRootReplyTreeAt,
     ],
   );
 
@@ -811,6 +810,7 @@ export const ThreadPage: React.FC<ThreadPageProps> = ({
         searchHighlight={searchHighlight}
         onIdClick={handleIdClick}
         onRepClick={handleRepClick}
+        onOpenRootReplyTree={handleOpenRootReplyTree}
         onUrlClick={handleUrlClick}
         onUrlContextMenu={handleUrlContextMenu}
         onAnchorClick={handleAnchorClick}

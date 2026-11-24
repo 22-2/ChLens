@@ -86,41 +86,42 @@ const BASE_RES: IRes = {
 };
 
 describe("ResItem", () => {
-  it("Androidではレス本文のタップで返信を開き、リンクやIDの操作を優先する", () => {
+  it("Androidではアンカーを含むレスのタップでツリーを開き、リンクやIDの操作を優先する", () => {
     const android = vi.spyOn(runtime, "isTauriAndroidBuild").mockReturnValue(true);
     const onRepClick = vi.fn();
+    const onOpenRootReplyTree = vi.fn();
     const onIdClick = vi.fn();
     const { container } = renderNgRes(
-      { ...BASE_RES, id: "example" },
-      { repCount: 1, onRepClick, onIdClick },
+      { ...BASE_RES, id: "example", message: "&gt;&gt;2 本文" },
+      { repCount: 0, onRepClick, onOpenRootReplyTree, onIdClick },
     );
     fireEvent.click(container.querySelector(".res__header")!, { clientX: 42, clientY: 60 });
-    expect(onRepClick).toHaveBeenCalledWith(
+    expect(onOpenRootReplyTree).toHaveBeenCalledWith(
       1,
       expect.objectContaining({ clientX: 42, clientY: 60 }),
     );
-    onRepClick.mockClear();
+    onOpenRootReplyTree.mockClear();
     fireEvent.click(screen.getByText("リンク"));
     fireEvent.click(container.querySelector(".res__id")!);
     expect(onIdClick).toHaveBeenCalledOnce();
-    expect(onRepClick).not.toHaveBeenCalled();
+    expect(onOpenRootReplyTree).not.toHaveBeenCalled();
     const selection = vi
       .spyOn(window, "getSelection")
       .mockReturnValue({ isCollapsed: false } as Selection);
     fireEvent.click(container.querySelector(".res__header")!);
-    expect(onRepClick).not.toHaveBeenCalled();
+    expect(onOpenRootReplyTree).not.toHaveBeenCalled();
     selection.mockRestore();
     android.mockReturnValue(false);
     fireEvent.click(container.querySelector(".res__header")!);
-    expect(onRepClick).not.toHaveBeenCalled();
+    expect(onOpenRootReplyTree).not.toHaveBeenCalled();
   });
 
-  it("Androidで返信のないレスはタップしてもポップアップを開かない", () => {
+  it("Androidで返信があってもアンカーのないレスはツリーを開かない", () => {
     vi.spyOn(runtime, "isTauriAndroidBuild").mockReturnValue(true);
-    const onRepClick = vi.fn();
-    const { container } = renderNgRes(BASE_RES, { onRepClick });
+    const onOpenRootReplyTree = vi.fn();
+    const { container } = renderNgRes(BASE_RES, { repCount: 1, onOpenRootReplyTree });
     fireEvent.click(container.querySelector(".res__body")!);
-    expect(onRepClick).not.toHaveBeenCalled();
+    expect(onOpenRootReplyTree).not.toHaveBeenCalled();
   });
   it("取得済みレスで1回のIDだけ卵を表示する", () => {
     const single = renderNgRes({ ...BASE_RES, id: "example-id" }, { idCount: 1 });
@@ -624,6 +625,7 @@ function renderNgRes(
       | "idCount"
       | "repCount"
       | "onRepClick"
+      | "onOpenRootReplyTree"
       | "onIdClick"
     >
   > = {},

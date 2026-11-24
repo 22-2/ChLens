@@ -81,10 +81,12 @@ describe("抽出レス", () => {
     const showAnchor = vi.fn();
     const hideAnchor = vi.fn();
     const openReplies = vi.fn();
+    const openRootReplyTree = vi.fn();
     const unregister = registerThreadResInteractions("tab", page.threadUrl, {
       showAnchor,
       hideAnchor,
       openReplies,
+      openRootReplyTree,
     });
     const responses = [
       { num: 1, name: "名", mail: "", date: "", message: "最初" },
@@ -120,10 +122,16 @@ describe("抽出レス", () => {
     expect(openReplies).toHaveBeenCalledWith(1, 20, 30);
     vi.spyOn(runtime, "isTauriAndroidBuild").mockReturnValue(true);
     fireEvent.click(screen.getByText("最初"), { clientX: 45, clientY: 55, detail: 1 });
-    expect(openReplies).toHaveBeenLastCalledWith(1, 45, 55);
-    expect(openReplies).toHaveBeenCalledTimes(2);
+    expect(openRootReplyTree).not.toHaveBeenCalled();
+    fireEvent.click(anchor.closest(".side-panel__response")!, {
+      clientX: 45,
+      clientY: 55,
+      detail: 1,
+    });
+    expect(openRootReplyTree).toHaveBeenCalledWith(2, 45, 55);
+    expect(openReplies).toHaveBeenCalledTimes(1);
     fireEvent.click(anchor);
-    expect(openReplies).toHaveBeenCalledTimes(2);
+    expect(openRootReplyTree).toHaveBeenCalledTimes(1);
     unregister();
   });
   it("多数のレスは表示範囲だけを描画する", () => {

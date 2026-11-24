@@ -162,6 +162,28 @@ export function useResInteractionHandlers({
     [indexes.ancIndex, indexes.resMap],
   );
 
+  const openRootReplyTreeAt = useCallback(
+    (resNum: number, x: number, y: number) => {
+      hideAnchorPreviewImmediately();
+      closeNonContextPopups();
+      const root = resolveReplyTreeRoot(resNum);
+      addTreePopup(root, x, y, undefined, 0, root === resNum ? undefined : resNum);
+    },
+    [addTreePopup, closeNonContextPopups, hideAnchorPreviewImmediately, resolveReplyTreeRoot],
+  );
+  const openRepliesAt = useCallback(
+    (resNum: number, x: number, y: number) => {
+      hideAnchorPreviewImmediately();
+      closeNonContextPopups();
+      addTreePopup(resNum, x, y);
+    },
+    [addTreePopup, closeNonContextPopups, hideAnchorPreviewImmediately],
+  );
+  const handleOpenRootReplyTree = useCallback(
+    (resNum: number, e: MouseEvent) => openRootReplyTreeAt(resNum, e.clientX, e.clientY),
+    [openRootReplyTreeAt],
+  );
+
   const handleOpenRootReplyTreeInPopup = useCallback(
     (parentId?: string, anchorPreviewDepth = 0) =>
       (resNum: number, e: MouseEvent) => {
@@ -201,6 +223,9 @@ export function useResInteractionHandlers({
     handleReplyPreviewClick,
     closePopup,
     handleRepClickInPopup,
+    handleOpenRootReplyTree,
+    openRootReplyTreeAt,
+    openRepliesAt,
     handleOpenRootReplyTreeInPopup,
     resolveReplyTreeRoot,
     handleAnchorClick,

@@ -24,7 +24,7 @@ import { buildExtractResMenu } from "src/view/browser/state/thread-res-menu";
 import type { ThreadSnapshot } from "src/view/browser/state/thread-snapshot";
 import type { ThreadPage } from "src/view/browser/types";
 import { ContextMenu, type ContextMenuItem } from "src/view/browser/ui/ContextMenu";
-import { shouldOpenRepliesOnTap } from "src/view/browser/utils/reply-tap";
+import { shouldOpenReplyTreeOnTap } from "src/view/browser/utils/reply-tap";
 import { decodeResponseHtml } from "src/view/browser/utils/response-format";
 import {
   compileSearch,
@@ -51,6 +51,7 @@ interface ExtractEntryProps {
   urlHandlers: UrlHandlers;
   onContextMenu: (event: MouseEvent, response: ExtractResponse) => void;
   onOpenReplies: (event: MouseEvent<HTMLElement>, resNum: number) => void;
+  onOpenRootReplyTree: (event: MouseEvent<HTMLElement>, resNum: number) => void;
 }
 
 // 抽出した1件。本文は本文と同じ部品で描き、リンク・アンカー・画像の操作を揃える。
@@ -65,6 +66,7 @@ function ExtractEntry({
   urlHandlers,
   onContextMenu,
   onOpenReplies,
+  onOpenRootReplyTree,
 }: ExtractEntryProps) {
   const longPress = useResLongPress();
   const decoded = useMemo(
@@ -79,8 +81,8 @@ function ExtractEntry({
       {...longPress}
       className="side-panel__entry side-panel__response"
       onClick={(event) => {
-        if (!shouldOpenRepliesOnTap(event, replyCount)) return;
-        onOpenReplies(event, response.num);
+        if (!shouldOpenReplyTreeOnTap(event, response.message)) return;
+        onOpenRootReplyTree(event, response.num);
       }}
       onContextMenu={(event) => {
         // 本文の中のリンクや画像は、ブラウザ既定メニューではなく本文と同じ操作を使う。
@@ -249,6 +251,15 @@ function ExtractResults({
                       event.stopPropagation();
                       const rect = event.currentTarget.getBoundingClientRect();
                       getThreadResInteractions(tabId, threadUrl)?.openReplies(
+                        resNum,
+                        event.detail ? event.clientX : rect.left,
+                        event.detail ? event.clientY : rect.bottom,
+                      );
+                    }}
+                    onOpenRootReplyTree={(event, resNum) => {
+                      event.stopPropagation();
+                      const rect = event.currentTarget.getBoundingClientRect();
+                      getThreadResInteractions(tabId, threadUrl)?.openRootReplyTree(
                         resNum,
                         event.detail ? event.clientX : rect.left,
                         event.detail ? event.clientY : rect.bottom,

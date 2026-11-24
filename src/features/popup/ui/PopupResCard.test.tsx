@@ -148,15 +148,18 @@ function TemporarilyDisabledNgCard({ res }: { res: IRes }) {
 }
 
 describe("PopupResCard", () => {
-  it("Androidではポップアップ内のレスから返信を開き、参照元では重複表示しない", () => {
+  it("Androidではアンカーを含むレスからツリーを開き、同じツリーを重ねない", () => {
     vi.spyOn(runtime, "isTauriAndroidBuild").mockReturnValue(true);
     const onRepClick = vi.fn();
+    const onOpenRootReplyTree = vi.fn();
     const props = {
-      res: BASE_RES,
+      res: { ...BASE_RES, message: "&gt;&gt;3 本文" },
       messageProtocol: "https:",
       anchorPreviewDepth: 0,
       repIndex: new Map([[10, new Set([11])]]),
       onRepClick,
+      onOpenRootReplyTree,
+      resolveReplyTreeRoot: () => 3,
       onUrlClick: () => {},
       onUrlContextMenu: () => {},
       onIdLinkClick: () => {},
@@ -166,13 +169,13 @@ describe("PopupResCard", () => {
     };
     const { container, rerender } = render(<PopupResCard {...props} />);
     fireEvent.click(container.querySelector(".res__body")!);
-    expect(onRepClick).toHaveBeenCalledTimes(1);
-    onRepClick.mockClear();
+    expect(onOpenRootReplyTree).toHaveBeenCalledTimes(1);
+    onOpenRootReplyTree.mockClear();
     fireEvent.click(container.querySelector("a.res__thumb")!);
-    expect(onRepClick).not.toHaveBeenCalled();
-    rerender(<PopupResCard {...props} disableRepClick />);
+    expect(onOpenRootReplyTree).not.toHaveBeenCalled();
+    rerender(<PopupResCard {...props} displayedTreeRootResNum={3} />);
     fireEvent.click(container.querySelector(".res__body")!);
-    expect(onRepClick).not.toHaveBeenCalled();
+    expect(onOpenRootReplyTree).not.toHaveBeenCalled();
   });
   it("ポップアップ内でも自分レスと自分への返信バッヂを表示する", () => {
     const { container } = render(

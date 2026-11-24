@@ -1,10 +1,16 @@
 import type { MouseEvent } from "react";
 import { isTauriAndroidBuild } from "src/app/platform/runtime";
+import { parseAnchors } from "src/view/browser/utils/anchor";
 import { getEventTargetElement } from "src/view/browser/utils/dom";
 
-/** リンクなどの個別操作やテキスト選択を優先し、Androidのレス本体だけで返信を開く。 */
-export function shouldOpenRepliesOnTap(event: MouseEvent, replyCount: number): boolean {
-  if (!isTauriAndroidBuild() || replyCount === 0 || event.button !== 0 || event.defaultPrevented) {
+/** アンカーを含むレス本体だけを対象とし、リンク操作やテキスト選択を優先する。 */
+export function shouldOpenReplyTreeOnTap(event: MouseEvent, message: string): boolean {
+  if (
+    !isTauriAndroidBuild() ||
+    parseAnchors(message).length === 0 ||
+    event.button !== 0 ||
+    event.defaultPrevented
+  ) {
     return false;
   }
   const viewWindow = event.currentTarget.ownerDocument.defaultView ?? window;
