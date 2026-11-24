@@ -13,6 +13,8 @@ import { useTabViewState } from "src/view/browser/state/tabs/use-tab-store";
 // ─── 定数 ────────────────────────────────────────────────────────────────────
 
 const logger = createLogger("board");
+// 履歴移動でページが再生成されても、直前の一覧を同期的に表示する。
+let lastMenu: ParsedBBSMenu[] | null = null;
 const CONFIG_KEYS = {
   REMOVED_BOARD_URLS: "board_list_removed_urls",
   REMOVED_MENU_NAMES: "board_list_removed_menus",
@@ -90,8 +92,9 @@ export function useBoardListLogic(refreshKey = 0, tabId = "") {
     type: "boardList",
     title: "板一覧",
   });
-  const [categories, setCategories] = useState<ParsedBBSMenu[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [categories, setCategories] = useState<ParsedBBSMenu[]>(() => lastMenu ?? []);
+  const [loading, setLoading] = useState(() => lastMenu === null);
+  const previousRefreshKey = useRef(refreshKey);
   const [error, setError] = useState<string | null>(null);
   // 検索中のセッション復元でも、検索フックが保存前の初期値を退避しないよう先に読み込む。
   const [openStates, setOpenStates] = useState<Record<string, boolean>>(() => {
@@ -118,17 +121,19 @@ export function useBoardListLogic(refreshKey = 0, tabId = "") {
   // ─── BBSメニュー取得 ─────────────────────────────────────────────────────
 
   const fetchMenu = useCallback(async (forceReload = false) => {
-    setLoading(true);
+    if (forceReload || lastMenu === null) setLoading(true);
     setError(null);
     try {
       // 初回表示はモデルのメモリ/永続キャッシュを優先し、明示的な再試行だけ通信する。
       const result = await container.bbsMenu.get(forceReload);
       if (result.status === "success" && result.menu) {
+        lastMenu = result.menu;
         setCategories(result.menu);
       } else {
         setError(result.message ?? "板一覧の取得に失敗しました");
       }
     } catch (e) {
+      logger.error("板一覧の取得に失敗しました", e);
       setError(e instanceof Error ? e.message : "不明なエラー");
     } finally {
       setLoading(false);
@@ -180,9 +185,10 @@ export function useBoardListLogic(refreshKey = 0, tabId = "") {
   // ─── 初期ロード ──────────────────────────────────────────────────────────
 
   useEffect(() => {
-    // 変更理由: コンテキストメニューやタイトルバーの更新操作はRELOADでreloadKeyを進めるため、
-    // 初回だけキャッシュを使い、明示的な更新時だけBBSメニューを強制取得する。
-    void fetchMenu(refreshKey > 0);
+    // 履歴から戻った時点の値は過去の更新であり、新たな更新操作ではない。
+    const forceReload = previousRefreshKey.current !== refreshKey;
+    previousRefreshKey.current = refreshKey;
+    void fetchMenu(forceReload);
   }, [fetchMenu, refreshKey]);
 
   // ─── ハンドラ ────────────────────────────────────────────────────────────

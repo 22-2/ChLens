@@ -1,6 +1,7 @@
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { useBoardListDisplay } from "src/features/board/browser/use-board-list-display";
 import { useBoardListLogic } from "src/features/board/browser/use-board-list-logic";
+import { container } from "src/service-container/index";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 const { config, setConfig, updateViewState, warn, persistedViewState } = vi.hoisted(() => ({
@@ -74,6 +75,21 @@ describe("板一覧の保存設定とフィルタの復元", () => {
     first.unmount();
     const restarted = renderHook(useBoardList);
     await waitFor(() => expect(restarted.result.current.openedMenuValues).toEqual(["メニュー"]));
+  });
+
+  it("履歴から戻ると一覧をすぐ表示し、新しい更新操作だけ強制取得する", async () => {
+    const get = vi.mocked(container.bbsMenu.get);
+    get.mockClear();
+    const first = renderHook(({ key }) => useBoardListLogic(key), { initialProps: { key: 1 } });
+    await waitFor(() => expect(first.result.current.categories).toHaveLength(1));
+    expect(get).toHaveBeenLastCalledWith(false);
+    first.unmount();
+    const second = renderHook(({ key }) => useBoardListLogic(key), { initialProps: { key: 1 } });
+    expect(second.result.current.categories).toHaveLength(1);
+    expect(second.result.current.loading).toBe(false);
+    expect(get).toHaveBeenLastCalledWith(false);
+    second.rerender({ key: 2 });
+    await waitFor(() => expect(get).toHaveBeenLastCalledWith(true));
   });
 
   it("検索を解除すると元の開閉状態に戻す", async () => {
