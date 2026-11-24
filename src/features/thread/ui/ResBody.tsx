@@ -1,4 +1,5 @@
 import React, { useCallback, useMemo, useRef } from "react";
+import { isTauriAndroidBuild } from "src/app/platform/runtime";
 import { useConfigBooleanSetting } from "src/view/browser/hooks/use-config-boolean-setting";
 import { useExternalLinkMenu } from "src/view/browser/hooks/use-external-link-menu";
 import { useViewSurface } from "src/view/browser/hooks/use-view-surface";
@@ -201,6 +202,8 @@ function useResBodyInteractionHandlers({
 
   const handleMouseOver = useCallback(
     (e: React.MouseEvent<HTMLDivElement>) => {
+      // Androidの合成mouseoverはタップ後にも発生するため、プレビューの開閉には使わない。
+      if (isTauriAndroidBuild()) return;
       const target = getEventTargetElement(e.target, viewWindow);
       const anchor = getAnchorElement(target, viewWindow);
       if (!anchor || !anchor.matches(ANCHOR_SELECTOR)) {
@@ -233,6 +236,8 @@ function useResBodyInteractionHandlers({
 
   const handleMouseLeave = useCallback(() => {
     clearHoveredAnchor();
+    // タッチで開いたプレビューは指が離れても確認できるよう、外側のタップで閉じる。
+    if (isTauriAndroidBuild()) return;
     notifyAnchorLeave();
   }, [clearHoveredAnchor, notifyAnchorLeave]);
 
@@ -305,6 +310,10 @@ function useResBodyInteractionHandlers({
         const label = anchor.textContent?.trim() ?? "";
         const targets = parseAnchorDisplayTargets(label);
         if (targets.length > 0) {
+          if (isTauriAndroidBuild()) {
+            onAnchorHover(targets, anchor.getBoundingClientRect(), label, anchorPreviewDepth);
+            return;
+          }
           // NGレスもスレ内にプレースホルダーとして存在するため、通常レスと同じくジャンプできる。
           onAnchorClick(targets[0]);
         }
@@ -336,7 +345,15 @@ function useResBodyInteractionHandlers({
         stopEvent(e);
       }
     },
-    [onAnchorClick, onIdLinkClick, onSaveImage, onUrlClick, viewWindow],
+    [
+      anchorPreviewDepth,
+      onAnchorClick,
+      onAnchorHover,
+      onIdLinkClick,
+      onSaveImage,
+      onUrlClick,
+      viewWindow,
+    ],
   );
 
   const handleKeyDown = useCallback(
