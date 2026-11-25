@@ -499,6 +499,56 @@ describe("TabBar wheel switching", () => {
     expect(selectCalls[0][0]).toEqual({ type: "SELECT_TAB", tabId: "tab-2" });
   });
 
+  it("中ボタン押下中のホイールではタブを切り替えない", () => {
+    const { container } = render(<TabBar />);
+    const tabBar = container.querySelector(".tab-bar") as HTMLDivElement;
+
+    fireEvent.wheel(tabBar, { deltaY: 40, buttons: 4 });
+
+    expect(
+      dispatchMock.mock.calls.filter(([action]) => action?.type === "SELECT_TAB"),
+    ).toHaveLength(0);
+  });
+
+  it("中クリックの直後に出るホイールのぶれではタブを切り替えず、猶予後は切り替える", () => {
+    const { container } = render(<TabBar />);
+    const tabBar = container.querySelector(".tab-bar") as HTMLDivElement;
+    const tab = container.querySelector('[data-tab-id="tab-2"]') as HTMLDivElement;
+
+    fireEvent.mouseDown(tab, { button: 1 });
+    fireEvent.mouseUp(tab, { button: 1 });
+    // 閉じる操作で発行される CLOSE_TAB 以外の SELECT_TAB だけを数える。
+    fireEvent.wheel(tabBar, { deltaY: 5 });
+    fireEvent.wheel(tabBar, { deltaY: -5 });
+    vi.advanceTimersByTime(200);
+    fireEvent.wheel(tabBar, { deltaY: 40 });
+
+    expect(
+      dispatchMock.mock.calls.filter(([action]) => action?.type === "SELECT_TAB"),
+    ).toHaveLength(0);
+
+    vi.advanceTimersByTime(300);
+    fireEvent.wheel(tabBar, { deltaY: 40 });
+
+    expect(
+      dispatchMock.mock.calls.filter(([action]) => action?.type === "SELECT_TAB"),
+    ).toHaveLength(1);
+  });
+
+  it("左ボタンの操作ではホイール切り替えを妨げない", () => {
+    const { container } = render(<TabBar />);
+    const tabBar = container.querySelector(".tab-bar") as HTMLDivElement;
+    const tab = container.querySelector('[data-tab-id="tab-1"]') as HTMLDivElement;
+
+    fireEvent.mouseDown(tab, { button: 0 });
+    fireEvent.mouseUp(tab, { button: 0 });
+    fireEvent.wheel(tabBar, { deltaY: 40 });
+
+    expect(
+      dispatchMock.mock.calls.filter(([action]) => action?.type === "SELECT_TAB"),
+    ).toHaveLength(1);
+  });
+
   it("最後のタブで下方向へ回すと先頭へ循環する", () => {
     mocks.tabStore.state = {
       ...mocks.tabStore.state,
