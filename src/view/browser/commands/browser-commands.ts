@@ -68,9 +68,9 @@ import {
   parseInternalBrowserPageStrict,
 } from "src/view/browser/utils/link-routing";
 import {
-  parseLocalDatFile,
+  parseLocalDatFiles,
   registerLocalDatThread,
-  selectLocalDatFile,
+  selectLocalDatFiles,
 } from "src/view/browser/utils/local-dat";
 import { getManualRefreshScopeKey, runManualRefresh } from "src/view/browser/utils/manual-refresh";
 import {
@@ -232,28 +232,48 @@ async function openSikiLogFile(context: BrowserCommandContext): Promise<void> {
   }
 }
 
-async function openLocalDatFile(context: BrowserCommandContext): Promise<void> {
-  const file = await selectLocalDatFile();
-  if (!file) {
+async function openLocalDatFiles(context: BrowserCommandContext): Promise<void> {
+  const files = await selectLocalDatFiles();
+  if (files.length === 0) {
     return;
   }
 
-  try {
-    const parsed = await parseLocalDatFile(file);
-    const page = registerLocalDatThread(parsed);
+  const { parsed, failures } = await parseLocalDatFiles(files);
+  const toast = getCommandToast(context);
+
+  for (const thread of parsed) {
     // 変更理由: datはファイルだけで再取得できないため、Sikiログと同じく本文を登録してから
     // 通常のスレッドタブ経路へ渡し、検索・アンカー・NG表示を共有する。
-    context.dispatch(tabActions.openInNewTab(page));
-    getCommandToast(context).success(`datファイル「${parsed.title}」を開きました`);
-  } catch (error: unknown) {
+    context.dispatch(tabActions.openInNewTab(registerLocalDatThread(thread)));
+  }
+
+  for (const failure of failures) {
     logger.error("datファイルを開けませんでした", {
-      fileName: file.name,
-      error,
+      fileName: failure.fileName,
+      error: failure.error,
     });
-    getCommandToast(context).error(
-      error instanceof Error ? error.message : "datファイルを開けませんでした",
+  }
+
+  if (parsed.length > 0) {
+    toast.success(
+      parsed.length === 1
+        ? `datファイル「${parsed[0]?.title}」を開きました`
+        : `datファイルを${parsed.length}件開きました`,
     );
   }
+
+  if (failures.length === 0) {
+    return;
+  }
+  const [firstFailure] = failures;
+  // 1件だけ選んだ場合は従来どおり原因をそのまま見せ、複数の場合はファイル名で失敗分を示す。
+  toast.error(
+    files.length === 1 && firstFailure.error instanceof Error
+      ? firstFailure.error.message
+      : `${failures.length}件のdatファイルを開けませんでした: ${failures
+          .map(({ fileName }) => fileName)
+          .join("、")}`,
+  );
 }
 
 async function copyWithNotice(
@@ -407,11 +427,12 @@ const CORE_COMMAND_DEFINITIONS: readonly BrowserCommandDefinition[] = [
     id: "navigation.open-local-dat",
     label: "ローカルのdatファイルを開く",
     englishLabel: "Open Local DAT File",
-    description: "ローカルに保存されたdatファイルを読み込み、スレッドを新しいタブで開きます",
-    keywords: ["dat", "ファイル", "ローカル", "過去ログ", "Shift_JIS"],
+    description:
+      "ローカルに保存されたdatファイルを読み込み、スレッドを新しいタブで開きます。複数のファイルをまとめて選べます",
+    keywords: ["dat", "ファイル", "ローカル", "過去ログ", "Shift_JIS", "複数"],
     group: "navigation",
     icon: FileJson,
-    run: openLocalDatFile,
+    run: openLocalDatFiles,
   },
   {
     id: "navigation.import-open-thread-tabs",

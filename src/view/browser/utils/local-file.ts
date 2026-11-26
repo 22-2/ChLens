@@ -1,8 +1,8 @@
 /**
- * OSのファイル選択を開き、選ばれたファイルを返す。
- * キャンセルや選択なしは null で返し、呼び出し側で何もしない判定に使えるようにする。
+ * OSのファイル選択を開き、選ばれたファイルを選択順に返す。
+ * キャンセルや選択なしは空配列で返し、呼び出し側で何もしない判定に使えるようにする。
  */
-export function selectLocalFile(accept: string): Promise<File | null> {
+function pickLocalFiles(accept: string, multiple: boolean): Promise<File[]> {
   if (typeof document === "undefined" || !document.body) {
     return Promise.reject(new Error("ファイル選択を開ける画面がありません"));
   }
@@ -10,23 +10,41 @@ export function selectLocalFile(accept: string): Promise<File | null> {
   const input = document.createElement("input");
   input.type = "file";
   input.accept = accept;
+  input.multiple = multiple;
   input.hidden = true;
 
-  return new Promise<File | null>((resolve) => {
+  return new Promise<File[]>((resolve) => {
     let settled = false;
-    const settle = (file: File | null): void => {
+    const settle = (files: File[]): void => {
       if (settled) {
         return;
       }
       settled = true;
       input.remove();
-      resolve(file);
+      resolve(files);
     };
 
-    input.addEventListener("change", () => settle(input.files?.[0] ?? null), { once: true });
+    input.addEventListener("change", () => settle(Array.from(input.files ?? [])), { once: true });
     // cancelイベントは、ファイルを選ばずOSの選択画面を閉じた場合にも発火する。
-    input.addEventListener("cancel", () => settle(null), { once: true });
+    input.addEventListener("cancel", () => settle([]), { once: true });
     document.body.append(input);
     input.click();
   });
+}
+
+/**
+ * OSのファイル選択を開き、選ばれたファイルを1つ返す。
+ * キャンセルや選択なしは null で返し、呼び出し側で何もしない判定に使えるようにする。
+ */
+export async function selectLocalFile(accept: string): Promise<File | null> {
+  const files = await pickLocalFiles(accept, false);
+  return files[0] ?? null;
+}
+
+/**
+ * OSのファイル選択を複数選択可能な状態で開き、選ばれたファイルをすべて返す。
+ * キャンセルや選択なしは空配列で返す。
+ */
+export function selectLocalFiles(accept: string): Promise<File[]> {
+  return pickLocalFiles(accept, true);
 }

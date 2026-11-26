@@ -2,7 +2,7 @@ import { ChURL, ThreadParser } from "@chlen/chlib";
 import type { IRes } from "src/service-container/interfaces";
 import type { ThreadPage } from "src/view/browser/types";
 import { registerImportedThread } from "src/view/browser/utils/imported-thread";
-import { selectLocalFile } from "src/view/browser/utils/local-file";
+import { selectLocalFiles } from "src/view/browser/utils/local-file";
 
 const LOCAL_DAT_QUERY_KEY = "read_crx_dat";
 // datファイル単体には板やスレのURLが無いため、取得先に使われない予約ドメインの架空URLを割り当てる。
@@ -40,8 +40,37 @@ export async function parseLocalDatFile(
   return parseLocalDatText(decodeLocalDat(await file.arrayBuffer()), file.name);
 }
 
-export function selectLocalDatFile(): Promise<File | null> {
-  return selectLocalFile(".dat,text/plain");
+export interface LocalDatParseFailure {
+  fileName: string;
+  error: unknown;
+}
+
+export interface LocalDatBatchResult {
+  parsed: ParsedLocalDat[];
+  failures: LocalDatParseFailure[];
+}
+
+/**
+ * 複数のdatを選択順に解析する。
+ * 変更理由: 1つが壊れていても残りのdatは開けるよう、失敗は投げずに集めて呼び出し側へ返す。
+ */
+export async function parseLocalDatFiles(
+  files: readonly Pick<File, "name" | "arrayBuffer">[],
+): Promise<LocalDatBatchResult> {
+  const parsed: ParsedLocalDat[] = [];
+  const failures: LocalDatParseFailure[] = [];
+  for (const file of files) {
+    try {
+      parsed.push(await parseLocalDatFile(file));
+    } catch (error: unknown) {
+      failures.push({ fileName: file.name, error });
+    }
+  }
+  return { parsed, failures };
+}
+
+export function selectLocalDatFiles(): Promise<File[]> {
+  return selectLocalFiles(".dat,text/plain");
 }
 
 export function registerLocalDatThread(parsed: ParsedLocalDat): ThreadPage {
