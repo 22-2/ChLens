@@ -29,6 +29,20 @@ const logger = createLogger("view/browser");
 const PAGE_SIZE = 500;
 const LOAD_MORE_THRESHOLD = 12;
 
+/**
+ * 一覧の読み込み方。
+ * - append: 次のページを末尾へ足す（スクロール終端・検索のための全件読込）
+ * - reset: 先頭ページから読み直し、読込済みの分を捨てる（ナビバーの更新など明示的な操作）
+ * - refresh: 読込済みの深さまで読み直して差し替える（保存通知・前面復帰）
+ */
+type ReloadMode = "reset" | "refresh";
+type LoadMode = "append" | ReloadMode;
+
+/** 読込中に重なった再読込要求は、より広く読み直す reset を優先して1回にまとめる。 */
+function mergeReloadMode(current: ReloadMode | null, next: ReloadMode): ReloadMode {
+  return current === "reset" || next === "reset" ? "reset" : "refresh";
+}
+
 type SortDirection = "asc" | "desc";
 type SortColumn = "title" | "boardTitle" | "unreadCount" | "viewedDate";
 
@@ -288,6 +302,8 @@ export const HistoryListPage: React.FC<HistoryListPageProps> = ({
   const [bodyLoading, setBodyLoading] = useState(false);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
+  // 読込済みの一覧を保ったまま読み直している間だけ true。追加読込の判定が再読込の完了後にやり直されるよう状態にする。
+  const [refreshing, setRefreshing] = useState(false);
   const [hasMore, setHasMore] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [contextMenuState, setContextMenuState] = useState<{
@@ -332,36 +348,56 @@ export const HistoryListPage: React.FC<HistoryListPageProps> = ({
   const nextOffsetRef = React.useRef(0);
   const hasMoreRef = React.useRef(true);
   const isLoadingPageRef = React.useRef(false);
-  const pendingReloadRef = React.useRef(false);
+  const pendingReloadRef = React.useRef<ReloadMode | null>(null);
   const hasLoadedEntriesRef = React.useRef(false);
   const unreadCountIndexRef = React.useRef<Map<string, number>>(new Map());
   const wasActiveRef = React.useRef(isActive);
+  // 保存通知のハンドラは購読の張り直しを避けるため、最新の表示状態を ref から読む。
+  const isActiveRef = React.useRef(isActive);
 
-  const loadNextPage = useCallback(async function loadPage(reset = false): Promise<void> {
+  const loadNextPage = useCallback(async function loadPage(
+    mode: LoadMode = "append",
+  ): Promise<void> {
     if (isLoadingPageRef.current) {
       // 仮タイトルの読込中に確定タイトルが保存されても、更新通知を捨てず完了後に再取得する。
-      pendingReloadRef.current ||= reset;
+      if (mode !== "append") {
+        pendingReloadRef.current = mergeReloadMode(pendingReloadRef.current, mode);
+      }
       return;
     }
-    if (!reset && !hasMoreRef.current) {
+    if (mode === "append" && !hasMoreRef.current) {
       return;
     }
 
     isLoadingPageRef.current = true;
     setError(null);
 
-    if (reset) {
+    // 変更理由: 通知や前面復帰の再読込で先頭ページへ戻すと、追加読込した分が消えて
+    // 検索やソートが読み込み済みの範囲から欠けてしまう。refresh は読込済みの深さまで読み直し、
+    // 取得が終わってから一覧を差し替えるので、途中の状態を画面に出さない。
+    const refreshDepth = nextOffsetRef.current;
+    let seenUrls = seenUrlsRef.current;
+    let unreadCountIndex = unreadCountIndexRef.current;
+
+    if (mode === "reset") {
       setLoading(true);
-      seenUrlsRef.current = new Set();
+      seenUrls = new Set();
+      seenUrlsRef.current = seenUrls;
       nextOffsetRef.current = 0;
       hasMoreRef.current = true;
       setHasMore(true);
-      unreadCountIndexRef.current = await readHistoryUnreadCountIndex();
+      unreadCountIndex = await readHistoryUnreadCountIndex();
+      unreadCountIndexRef.current = unreadCountIndex;
+    } else if (mode === "refresh") {
+      setRefreshing(true);
+      seenUrls = new Set();
+      unreadCountIndex = await readHistoryUnreadCountIndex();
     } else {
       setLoadingMore(true);
     }
 
-    let currentOffset = reset ? 0 : nextOffsetRef.current;
+    let currentOffset = mode === "append" ? nextOffsetRef.current : 0;
+    let pageHasMore = hasMoreRef.current;
     const uniqueRows: HistoryEntry[] = [];
 
     try {
@@ -375,29 +411,40 @@ export const HistoryListPage: React.FC<HistoryListPageProps> = ({
         const page = await readHistoryEntriesPage(
           currentOffset > 0 ? currentOffset : undefined,
           PAGE_SIZE,
-          unreadCountIndexRef.current,
+          unreadCountIndex,
         );
         currentOffset += PAGE_SIZE;
-        hasMoreRef.current = page.hasMore;
-        setHasMore(page.hasMore);
+        pageHasMore = page.hasMore;
+        if (mode !== "refresh") {
+          hasMoreRef.current = page.hasMore;
+          setHasMore(page.hasMore);
+        }
 
         for (const row of page.entries) {
-          if (seenUrlsRef.current.has(threadKey(row.url))) {
+          if (seenUrls.has(threadKey(row.url))) {
             continue;
           }
-          seenUrlsRef.current.add(threadKey(row.url));
+          seenUrls.add(threadKey(row.url));
           uniqueRows.push(row);
         }
 
-        if (uniqueRows.length > 0 || !page.hasMore) {
+        const hasEnoughRows =
+          mode === "refresh" ? currentOffset >= refreshDepth : uniqueRows.length > 0;
+        if (hasEnoughRows || !page.hasMore) {
           break;
         }
       }
 
+      if (mode === "refresh") {
+        seenUrlsRef.current = seenUrls;
+        unreadCountIndexRef.current = unreadCountIndex;
+        hasMoreRef.current = pageHasMore;
+        setHasMore(pageHasMore);
+      }
       nextOffsetRef.current = currentOffset;
       hasLoadedEntriesRef.current = true;
       setEntries((prev) => {
-        const next = reset ? uniqueRows : [...prev, ...uniqueRows];
+        const next = mode === "append" ? [...prev, ...uniqueRows] : uniqueRows;
         void setHistoryCache(next);
         return next;
       });
@@ -405,27 +452,34 @@ export const HistoryListPage: React.FC<HistoryListPageProps> = ({
       logger.error("閲覧履歴の読み込みに失敗しました", e);
       const message = e instanceof Error ? e.message : "閲覧履歴の読み込みに失敗しました";
       setError(message);
-      if (reset) {
+      // 全件の読み直しだけ一覧を空にする。ソフト更新の失敗では表示中の一覧を残す。
+      if (mode === "reset") {
         setEntries([]);
       }
     } finally {
       isLoadingPageRef.current = false;
-      if (reset) {
+      if (mode === "reset") {
         setLoading(false);
+      } else if (mode === "refresh") {
+        setRefreshing(false);
       } else {
         setLoadingMore(false);
       }
     }
-    if (pendingReloadRef.current) {
+    const pendingMode = pendingReloadRef.current;
+    if (pendingMode) {
       // 削除・再保存などの連続通知を一度の再読込へまとめ、最終的なDB内容を表示する。
-      pendingReloadRef.current = false;
-      await loadPage(true);
+      pendingReloadRef.current = null;
+      await loadPage(pendingMode);
     }
   }, []);
 
-  const loadEntries = useCallback(async () => {
-    await loadNextPage(true);
-  }, [loadNextPage]);
+  const loadEntries = useCallback(
+    async (mode: ReloadMode = "reset") => {
+      await loadNextPage(mode);
+    },
+    [loadNextPage],
+  );
 
   // 変更理由: IDBキャッシュから前回の閲覧履歴を復元し、新しいデータの取得中は古い結果を表示し続ける。
   useEffect(() => {
@@ -445,14 +499,16 @@ export const HistoryListPage: React.FC<HistoryListPageProps> = ({
   useEffect(() => {
     // 変更理由: ナビバーの「更新」は RELOAD で reloadKey を進める実装なので、
     // 履歴ページ側で refreshKey 変化を購読して明示的に再読込する。
-    void loadEntries();
+    void loadEntries("reset");
   }, [loadEntries, refreshKey]);
 
   useEffect(() => {
+    isActiveRef.current = isActive;
     if (isActive && !wasActiveRef.current) {
       // 変更理由: hidden のまま保持された履歴ページで通知を取りこぼしても、
       // 前面復帰時に再同期して stale 一覧のまま戻るのを防ぐ。
-      void loadEntries();
+      // 追加読込済みの行を失わないよう、先頭ページへ戻さず読込済みの深さで読み直す。
+      void loadEntries("refresh");
     }
 
     wasActiveRef.current = isActive;
@@ -460,9 +516,12 @@ export const HistoryListPage: React.FC<HistoryListPageProps> = ({
 
   useEffect(() => {
     const handleHistoryUpdated = () => {
-      // 変更理由: 閲覧履歴ページは hidden のまま保持されるため、
-      // スレ閲覧後に戻った時点で新着行を反映できるよう保存通知で先に再読込する。
-      void loadEntries();
+      // 変更理由: 非表示の間は通知のたびに読み直しても誰にも見えず、前面復帰時に必ず再同期する。
+      // スレを開くたびに届くため、表示中のときだけ読み直す。
+      if (!isActiveRef.current) {
+        return;
+      }
+      void loadEntries("refresh");
     };
 
     container.message.on("history_updated", handleHistoryUpdated);
@@ -512,9 +571,14 @@ export const HistoryListPage: React.FC<HistoryListPageProps> = ({
     [queryNode],
   );
 
+  // 変更理由: 検索語が変わったときだけ前回の本文検索結果を捨てる。保存ログの更新通知や
+  // 更新ボタンによる再走査では、新しい結果が出るまで前回の結果を表示し続け、空の一覧を挟まない。
+  useEffect(() => {
+    setBodyResults(null);
+  }, [contentTerms, positiveContentTerms]);
+
   useEffect(() => {
     let cancelled = false;
-    setBodyResults(null);
     if (contentTerms.length === 0) {
       setBodyLoading(false);
       return;
@@ -641,12 +705,12 @@ export const HistoryListPage: React.FC<HistoryListPageProps> = ({
   useEffect(() => {
     // 変更理由: 検索やソートは未読込ページが残っていると結果が欠けるため、
     // 明示操作時だけ残りページを順次読み切ってから一覧を確定させる。
-    if (!shouldLoadCompleteDataset || loading || loadingMore || error || !hasMore) {
+    if (!shouldLoadCompleteDataset || loading || loadingMore || refreshing || error || !hasMore) {
       return;
     }
 
     void loadNextPage();
-  }, [error, hasMore, loadNextPage, loading, loadingMore, shouldLoadCompleteDataset]);
+  }, [error, hasMore, loadNextPage, loading, loadingMore, refreshing, shouldLoadCompleteDataset]);
 
   const handleSort = useCallback((key: string) => {
     if (!COLUMNS.some((column) => column.key === key)) {
@@ -790,12 +854,12 @@ export const HistoryListPage: React.FC<HistoryListPageProps> = ({
   }, []);
 
   const handleEndReached = useCallback(() => {
-    if (shouldLoadCompleteDataset || loading || loadingMore || error || !hasMore) {
+    if (shouldLoadCompleteDataset || loading || loadingMore || refreshing || error || !hasMore) {
       return;
     }
 
     void loadNextPage();
-  }, [error, hasMore, loadNextPage, loading, loadingMore, shouldLoadCompleteDataset]);
+  }, [error, hasMore, loadNextPage, loading, loadingMore, refreshing, shouldLoadCompleteDataset]);
 
   if (loading && entries.length === 0) {
     return (

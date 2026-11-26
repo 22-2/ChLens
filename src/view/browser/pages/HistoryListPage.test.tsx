@@ -460,6 +460,135 @@ describe("HistoryListPage", () => {
     expect(screen.queryByText("スレ1")).not.toBeInTheDocument();
   });
 
+  it("保存ログの更新通知で本文検索を再走査する間も、前回の検索結果を表示し続ける", async () => {
+    const shared = "https://example.com/test/read.cgi/board/1/";
+    historyGet.mockResolvedValue([createHistoryItem(shared, "ゲーム", "板", 100)]);
+    listLogs.mockResolvedValue([
+      { url: "shared", threadUrl: shared, title: "ゲーム", boardTitle: "板" },
+    ]);
+    const scanResult = {
+      logs: [{ threadUrl: shared, responses: [{ number: 1, text: "猫" }] }],
+      nextOffset: 1,
+      hasMore: false,
+    };
+    scanLogResponsesPage.mockResolvedValue(scanResult);
+    render(<HistoryListPage tabId="tab-1" isActive refreshKey={0} />);
+    await screen.findByText("ゲーム");
+    act(() => {
+      void toggleFilter(window, "tab-1");
+    });
+    fireEvent.change(screen.getByPlaceholderText("タイトル・板を検索（本文は content:）"), {
+      target: { value: "content:猫" },
+    });
+    await screen.findByText("レス1");
+
+    let releaseRescan!: () => void;
+    const gate = new Promise<void>((resolve) => (releaseRescan = resolve));
+    scanLogResponsesPage.mockClear();
+    scanLogResponsesPage.mockImplementation(async () => {
+      await gate;
+      return scanResult;
+    });
+    await act(async () => {
+      emitMessage("log_updated", { url: shared });
+    });
+    await waitFor(() => expect(scanLogResponsesPage).toHaveBeenCalled());
+
+    // 再走査が終わるまで、検索結果が空へ戻って「検索し直し」に見えてはいけない。
+    expect(screen.getByText("レス1")).toBeInTheDocument();
+    await act(async () => {
+      releaseRescan();
+    });
+    expect(screen.getByText("レス1")).toBeInTheDocument();
+  });
+
+  describe("追加読込済みの一覧を保ったままの再読込", () => {
+    const threadUrl = (index: number) => `https://example.com/test/read.cgi/live/${index}/`;
+    const firstPage = Array.from({ length: 500 }, (_, index) =>
+      createHistoryItem(threadUrl(index + 1), `スレ${index + 1}`, "板A", 100),
+    );
+    const secondPage = [createHistoryItem(threadUrl(501), "追加読込スレ", "板B", 90)];
+    const readPage = (offset?: number) => (offset === undefined ? firstPage : secondPage);
+
+    async function renderWithAppendedPage(isActive: boolean) {
+      historyGet.mockImplementation(async (offset) => readPage(offset));
+      const view = render(<HistoryListPage tabId="tab-1" isActive={isActive} refreshKey={0} />);
+      await screen.findByText("スレ1");
+      await act(async () => {
+        virtualizedTableState.onEndReached?.();
+      });
+      await screen.findByText("追加読込スレ");
+      return view;
+    }
+
+    it("前面復帰時の再読込中も追加読込済みの行を表示し続け、完了後も失わない", async () => {
+      const { rerender } = await renderWithAppendedPage(true);
+      historyGet.mockClear();
+      let releaseRefresh!: () => void;
+      const gate = new Promise<void>((resolve) => (releaseRefresh = resolve));
+      historyGet.mockImplementation(async (offset) => {
+        await gate;
+        return readPage(offset);
+      });
+
+      rerender(<HistoryListPage tabId="tab-1" isActive={false} refreshKey={0} />);
+      rerender(<HistoryListPage tabId="tab-1" isActive={true} refreshKey={0} />);
+      await waitFor(() => expect(historyGet).toHaveBeenCalled());
+
+      // 再読込の完了を待つ間に、追加読込済みの行が先頭ページ分へ縮んではいけない。
+      expect(screen.getByText("追加読込スレ")).toBeInTheDocument();
+
+      await act(async () => {
+        releaseRefresh();
+      });
+      await waitFor(() => expect(historyGet).toHaveBeenCalledTimes(2));
+      // 読込済みの深さまで読み直すため、先頭ページに続けて追加ページも取得する。
+      expect(historyGet).toHaveBeenNthCalledWith(1, undefined, 500);
+      expect(historyGet).toHaveBeenNthCalledWith(2, 500, 500);
+      expect(screen.getByText("追加読込スレ")).toBeInTheDocument();
+      expect(screen.getByText("スレ1")).toBeInTheDocument();
+    });
+
+    it("history_updated 通知の再読込でも追加読込済みの行を失わない", async () => {
+      await renderWithAppendedPage(true);
+      historyGet.mockClear();
+
+      await act(async () => {
+        emitMessage("history_updated", { type: "added" });
+      });
+
+      await waitFor(() => expect(historyGet).toHaveBeenCalledTimes(2));
+      expect(screen.getByText("追加読込スレ")).toBeInTheDocument();
+    });
+
+    it("非アクティブの間に届いた history_updated では読み直さず、再表示時に読み直す", async () => {
+      historyGet.mockResolvedValue([createHistoryItem(threadUrl(1), "スレ1", "板A", 100)]);
+      const { rerender } = render(
+        <HistoryListPage tabId="tab-1" isActive={false} refreshKey={0} />,
+      );
+      await screen.findByText("スレ1");
+
+      await act(async () => {
+        emitMessage("history_updated", { type: "added" });
+      });
+      expect(historyGet).toHaveBeenCalledTimes(1);
+
+      rerender(<HistoryListPage tabId="tab-1" isActive={true} refreshKey={0} />);
+      await waitFor(() => expect(historyGet).toHaveBeenCalledTimes(2));
+    });
+
+    it("refreshKey が変わった明示的な更新では先頭ページから読み直す", async () => {
+      const { rerender } = await renderWithAppendedPage(true);
+      historyGet.mockClear();
+
+      rerender(<HistoryListPage tabId="tab-1" isActive={true} refreshKey={1} />);
+
+      await waitFor(() => expect(historyGet).toHaveBeenCalledTimes(1));
+      expect(historyGet).toHaveBeenNthCalledWith(1, undefined, 500);
+      await waitFor(() => expect(screen.queryByText("追加読込スレ")).not.toBeInTheDocument());
+    });
+  });
+
   it("refreshKey が変わった時に一覧を再読込する", async () => {
     historyGet
       .mockResolvedValueOnce([
