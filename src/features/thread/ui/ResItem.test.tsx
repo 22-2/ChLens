@@ -347,6 +347,34 @@ describe("ResItem", () => {
 
     expect(containerQueryByClass("res__num")).toHaveClass("res__num--hot");
     expect(screen.getByText("返信(5)")).toHaveClass("res__rep--hot");
+
+    // 10件以上はミニマップの三角と同じ3段階目（紫）にそろえる。
+    rerender(
+      <ResItem
+        res={BASE_RES}
+        idPos={0}
+        idCount={0}
+        repCount={10}
+        isOwn={false}
+        isReplyToOwn={false}
+        isImageBlurred={false}
+        imageBlurRadius={4}
+        miniAa={false}
+        messageProtocol="https:"
+        onIdClick={() => {}}
+        onRepClick={() => {}}
+        onUrlClick={() => true}
+        onUrlContextMenu={() => true}
+        onAnchorClick={() => {}}
+        onAnchorHover={() => {}}
+        onAnchorLeave={() => {}}
+        onContextMenu={() => {}}
+      />,
+    );
+
+    expect(containerQueryByClass("res__num")).toHaveClass("res__num--blaze");
+    expect(containerQueryByClass("res__num")).not.toHaveClass("res__num--hot");
+    expect(screen.getByText("返信(10)")).toHaveClass("res__rep--blaze");
   });
 
   it("本文リンクは既定メニューを使い、画像はビューアのメニューを開く", () => {

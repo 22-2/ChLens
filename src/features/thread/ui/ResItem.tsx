@@ -190,16 +190,9 @@ export const ResItem: React.FC<ResItemProps> = React.memo(
       () => (resMap ? buildReplyPreview(res, resMap) : null),
       [res, resMap],
     );
-    const resNumClassName = `res__num${
-      replyHeat === "hot" ? " res__num--hot" : replyHeat === "warm" ? " res__num--warm" : ""
-    }`;
-    const repClassName = `res__rep${
-      replyHeat === "hot"
-        ? " res__rep--hot"
-        : replyHeat === "warm"
-          ? " res__rep--warm"
-          : " res__rep--link"
-    }`;
+    // 強調レベル名をそのままクラス名に使い、段階を足しても本文とポップアップの対応を崩さない。
+    const resNumClassName = replyHeat === "none" ? "res__num" : `res__num res__num--${replyHeat}`;
+    const repClassName = `res__rep res__rep--${replyHeat === "none" ? "link" : replyHeat}`;
     // 状態フラグが重なるレスでも表示色が揺れないよう、優先順位をここで一度だけ解決する。
     // NGは一時解除中でも最も強い注意状態として残し、次に自分、最後に自分宛て返信を採用する。
     // 既存の個別フラグ用クラスは互換性のため残し、色と行インジケーターは解決済みクラスで統一する。

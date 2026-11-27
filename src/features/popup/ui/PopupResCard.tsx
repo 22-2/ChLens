@@ -72,16 +72,9 @@ export const PopupResCard: React.FC<StaticResCardProps> = React.memo(
     // repIndex が渡された場合のみ返信数を表示する
     const repCount = repIndex?.get(res.num)?.size ?? 0;
     const replyHeat = getReplyHeatLevel(repCount);
-    const resNumClassName = `res__num${
-      replyHeat === "hot" ? " res__num--hot" : replyHeat === "warm" ? " res__num--warm" : ""
-    }`;
-    const repClassName = `res__rep${
-      replyHeat === "hot"
-        ? " res__rep--hot"
-        : replyHeat === "warm"
-          ? " res__rep--warm"
-          : " res__rep--link"
-    }`;
+    // 強調レベル名をそのままクラス名に使い、段階を足しても本文とポップアップの対応を崩さない。
+    const resNumClassName = replyHeat === "none" ? "res__num" : `res__num res__num--${replyHeat}`;
+    const repClassName = `res__rep res__rep--${replyHeat === "none" ? "link" : replyHeat}`;
     // idIndex が渡された場合のみ同一IDのレス数を表示してクリック可能にする
     const isRepeatedReply = useIsRepeatedReply(res.num);
     const idCount = res.id ? (idIndex?.get(res.id)?.size ?? 0) : 0;

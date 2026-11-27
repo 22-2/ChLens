@@ -84,6 +84,11 @@
   color: var(--sys-color-res-heat-hot);
 }
 
+/* 返信10件以上はミニマップの三角と同じ紫にし、本文とミニマップで同じ段階を示す。 */
+.res__num--blaze {
+  color: var(--sys-color-res-heat-blaze);
+}
+
 .res__name {
   font-weight: bold;
   color: var(--sys-color-success);
@@ -257,6 +262,7 @@
 .res__rep--link:hover,
 .res__rep--warm:hover,
 .res__rep--hot:hover,
+.res__rep--blaze:hover,
 .res__open-root-tree-btn:hover {
   text-decoration: underline;
 }
@@ -291,7 +297,8 @@
 }
 
 .res__rep--warm,
-.res__rep--hot {
+.res__rep--hot,
+.res__rep--blaze {
   font-weight: 600;
   cursor: pointer;
 }
@@ -302,6 +309,10 @@
 
 .res__rep--hot {
   color: var(--sys-color-res-heat-hot);
+}
+
+.res__rep--blaze {
+  color: var(--sys-color-res-heat-blaze);
 }
 
 .res__rep--disabled {

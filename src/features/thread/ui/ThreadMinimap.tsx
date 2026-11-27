@@ -4,6 +4,7 @@ import type { ThreadResponseLayout } from "src/features/thread/browser/use-threa
 import { MINIMAP_CONTENT_GAP } from "src/features/thread/ui/thread-minimap-layout";
 import { useViewSurface } from "src/view/browser/hooks/use-view-surface";
 import { getResizeObserverForWindow, isHTMLElementInWindow } from "src/view/browser/utils/dom";
+import { getReplyHeatLevel, REPLY_HEAT_COLOR_TOKENS } from "src/view/browser/utils/reply-heat";
 
 interface ThreadMinimapProps {
   rootRef: React.RefObject<HTMLDivElement | null>;
@@ -422,8 +423,9 @@ export const ThreadMinimap: React.FC<ThreadMinimapProps> = ({
     }
     responseHitsRef.current = responseHits;
     for (const [resNum, responders] of repIndex.entries()) {
-      const count = responders.size;
-      if (count < 3) {
+      // 変更理由: 本文のレス番号・返信数と同じ段階で色を決め、ミニマップと本文で意味をそろえる。
+      const heatLevel = getReplyHeatLevel(responders.size);
+      if (heatLevel === "none") {
         continue;
       }
 
@@ -437,15 +439,8 @@ export const ThreadMinimap: React.FC<ThreadMinimapProps> = ({
       const y = clamp(centerY, minY, maxY);
 
       // フォントの文字中心は環境で数pxずれるため、パスで描いてホバー線と中心を厳密に合わせる。
-      // 変更理由: 返信が集まるほど段階を分け、10件以上は紫でひと目で見つけられるようにする。
-      const markerColorToken =
-        count >= 10
-          ? "--sys-color-minimap-marker-very-popular"
-          : count >= 5
-            ? "--sys-color-minimap-marker-popular"
-            : "--sys-color-minimap-marker-reply";
-      ctx.fillStyle = markerStyles.getPropertyValue(markerColorToken).trim();
-      ctx.globalAlpha = count >= 5 ? 0.95 : 0.9;
+      ctx.fillStyle = markerStyles.getPropertyValue(REPLY_HEAT_COLOR_TOKENS[heatLevel]).trim();
+      ctx.globalAlpha = heatLevel === "warm" ? 0.9 : 0.95;
       ctx.beginPath();
       ctx.moveTo(markerX - MINIMAP_MARKER_WIDTH, y);
       ctx.lineTo(markerX, y - MINIMAP_MARKER_HALF_HEIGHT);
