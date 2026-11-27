@@ -83,7 +83,7 @@ describe("ライブチャットの新着表示", () => {
     expect(result.current.isDraining).toBe(false);
   });
 
-  it("一時停止中に上限を超えても表示を進めず、再開時に末尾だけを流して追いつく", () => {
+  it("一時停止中に上限を超えても表示を進めず、再開時は流さずに全件を表示する", () => {
     const { result, rerender } = renderHook(useLiveChatResponses, { initialProps: initial });
     const responses = rows(...Array.from({ length: 102 }, (_, i) => i + 1));
     rerender({ ...initial, paused: true });
@@ -94,12 +94,9 @@ describe("ライブチャットの新着表示", () => {
     expect(result.current.baseline).toBe(2);
 
     rerender({ ...initial, responses });
-    expect(result.current.responses).toEqual(responses.slice(0, 92));
-    expect(result.current.pendingCount).toBe(10);
-    expect(result.current.baseline).toBe(92);
-    for (let i = 0; i < 10; i++) advance(600);
     expect(result.current.responses).toEqual(responses);
     expect(result.current.pendingCount).toBe(0);
+    expect(result.current.baseline).toBe(102);
   });
 
   it("一時停止と再開を短時間で繰り返しても未表示のレスを飛ばしたり重ねたりしない", () => {
@@ -297,7 +294,7 @@ describe("ライブチャットの新着表示", () => {
     expect(result.current.responses).toEqual(responses);
   });
 
-  it("高速再生中の一時停止でも新着を進めず、再開後は残りから流す", () => {
+  it("高速再生中の一時停止でも新着を進めず、再開時に上限を超えた残りは全件を表示する", () => {
     const fast = { ...initial, intervalMs: 5000 };
     const { result, rerender } = renderHook(useLiveChatResponses, { initialProps: fast });
     const responses = rows(...Array.from({ length: 102 }, (_, i) => i + 1));
@@ -308,9 +305,8 @@ describe("ライブチャットの新着表示", () => {
     advance(10000);
     expect(result.current.responses.at(-1)?.num).toBe(3);
     rerender({ ...fast, responses });
-    expect(result.current.responses.at(-1)?.num).toBe(92);
-    for (let i = 0; i < 10; i++) advance(600);
     expect(result.current.responses).toEqual(responses);
+    expect(result.current.pendingCount).toBe(0);
   });
 
   it("設定値より長い実際の取得間隔に合わせて流す", () => {
@@ -325,6 +321,40 @@ describe("ライブチャットの新着表示", () => {
     expect(result.current.responses).toEqual(rows(1, 2, 3));
     advance(14700);
     expect(result.current.responses.at(-1)?.num).toBe(52);
+  });
+
+  it("画面オフやスリープで取得が長く止まった後の取得分は流さず、その次の取得から流す", () => {
+    const { result, rerender } = renderHook(useLiveChatResponses, { initialProps: initial });
+    rerender({ ...initial, isFetching: true });
+    advance(100);
+    rerender(initial);
+    // 自動更新間隔の2倍を超えて取得が止まっていた。
+    advance(40_001);
+    rerender({ ...initial, isFetching: true });
+    const responses = rows(...Array.from({ length: 302 }, (_, i) => i + 1));
+    rerender({ ...initial, isFetching: true, responses });
+    expect(result.current.responses).toEqual(responses);
+    expect(result.current.pendingCount).toBe(0);
+    rerender({ ...initial, responses });
+    expect(result.current.baseline).toBe(302);
+
+    rerender({ ...initial, isFetching: true, responses });
+    advance(20_000);
+    rerender({ ...initial, responses: rows(...Array.from({ length: 303 }, (_, i) => i + 1)) });
+    expect(result.current.responses).toEqual(responses);
+    expect(result.current.pendingCount).toBe(1);
+  });
+
+  it("取得の空白が自動更新間隔の2倍以内なら、溜まった分も流す", () => {
+    const { result, rerender } = renderHook(useLiveChatResponses, { initialProps: initial });
+    rerender({ ...initial, isFetching: true });
+    advance(100);
+    rerender(initial);
+    advance(40_000);
+    rerender({ ...initial, isFetching: true });
+    rerender({ ...initial, isFetching: true, responses: rows(1, 2, 3, 4) });
+    expect(result.current.responses).toEqual(rows(1, 2));
+    expect(result.current.pendingCount).toBe(2);
   });
 
   it("前の取得分を流している間に新着が増えても順番を維持して追いつく", () => {
