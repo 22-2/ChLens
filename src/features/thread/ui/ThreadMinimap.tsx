@@ -2,6 +2,13 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { registerDebugStateProvider } from "src/app/debug/debug-api";
 import type { ThreadResponseLayout } from "src/features/thread/browser/use-thread-virtual-list";
 import { MINIMAP_CONTENT_GAP } from "src/features/thread/ui/thread-minimap-layout";
+import {
+  clamp,
+  collectResponses,
+  listYToOrdinal,
+  type MinimapResponseEntry,
+  ordinalToListY,
+} from "src/features/thread/ui/thread-minimap-ordinal";
 import { useViewSurface } from "src/view/browser/hooks/use-view-surface";
 import { getResizeObserverForWindow, isHTMLElementInWindow } from "src/view/browser/utils/dom";
 import { getReplyHeatLevel, REPLY_HEAT_COLOR_TOKENS } from "src/view/browser/utils/reply-heat";
@@ -35,14 +42,6 @@ interface MinimapFrame {
   left: number;
   width: number;
   height: number;
-}
-
-interface MinimapResponseEntry {
-  resNum: number;
-  top: number;
-  size: number;
-  /** 表示中のレスの中での順位。高さの実測値が変わっても動かない。 */
-  ordinal: number;
 }
 
 interface MinimapMetrics {
@@ -90,10 +89,6 @@ const MINIMAP_MARKER_WIDTH = 8;
 const MINIMAP_MARKER_HALF_HEIGHT = 5;
 const MINIMAP_TOOLTIP_EDGE_PADDING = 16;
 
-function clamp(value: number, min: number, max: number): number {
-  return Math.min(max, Math.max(min, value));
-}
-
 function isSameFrame(left: MinimapFrame | null, right: MinimapFrame | null): boolean {
   if (left === right) {
     return true;
@@ -108,67 +103,6 @@ function isSameFrame(left: MinimapFrame | null, right: MinimapFrame | null): boo
     left.width === right.width &&
     left.height === right.height
   );
-}
-
-function collectResponses(layout: ThreadResponseLayout): MinimapResponseEntry[] {
-  const entries: MinimapResponseEntry[] = [];
-  layout.forEachResponse((resNum, top, size) => {
-    if (size === 0) return;
-    entries.push({ resNum, top, size, ordinal: entries.length });
-  });
-  return entries;
-}
-
-/**
- * リスト内のピクセル位置を「何番目のレスか」の割合へ変換する。
- *
- * 仮想スクロールでは未実測レスの高さが推定値から実測値へ置き換わり、全体の高さと
- * 各レスの位置がスクロール中も変わる。ピクセル位置をそのままミニマップへ写すと
- * マーカーが動いて見えるため、位置はレス順位を基準にし、レス内の割合だけ高さを使う。
- */
-function listYToOrdinal(entries: readonly MinimapResponseEntry[], listY: number): number {
-  if (entries.length === 0) {
-    return 0;
-  }
-
-  const first = entries[0]!;
-  const last = entries[entries.length - 1]!;
-  if (listY <= first.top) {
-    return 0;
-  }
-  if (listY >= last.top + last.size) {
-    return entries.length;
-  }
-
-  let low = 0;
-  let high = entries.length - 1;
-  while (low < high) {
-    const middle = (low + high + 1) >> 1;
-    if (entries[middle]!.top <= listY) low = middle;
-    else high = middle - 1;
-  }
-
-  const entry = entries[low]!;
-  const fraction = entry.size > 0 ? clamp((listY - entry.top) / entry.size, 0, 1) : 0;
-  return entry.ordinal + fraction;
-}
-
-/** レス順位をリスト内のピクセル位置へ戻す。ミニマップのクリック位置から移動先を決める。 */
-function ordinalToListY(entries: readonly MinimapResponseEntry[], ordinal: number): number {
-  if (entries.length === 0) {
-    return 0;
-  }
-  if (ordinal <= 0) {
-    return entries[0]!.top;
-  }
-  if (ordinal >= entries.length) {
-    const last = entries[entries.length - 1]!;
-    return last.top + last.size;
-  }
-
-  const index = Math.floor(ordinal);
-  const entry = entries[index]!;
-  return entry.top + entry.size * (ordinal - index);
 }
 
 export const ThreadMinimap: React.FC<ThreadMinimapProps> = ({
