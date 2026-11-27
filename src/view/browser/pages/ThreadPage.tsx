@@ -90,8 +90,8 @@ import { useThreadFilterReset } from "src/view/browser/pages/thread/use-thread-f
 import { useThreadImageExpansion } from "src/view/browser/pages/thread/use-thread-image-expansion";
 import { useThreadMoveToBottomOnEnable } from "src/view/browser/pages/thread/use-thread-move-to-bottom-on-enable";
 import {
-  getReadBoundaryIndex,
   useThreadReadBoundary,
+  useThreadReadPosition,
 } from "src/view/browser/pages/thread/use-thread-read-boundary";
 import { useThreadReadPositionMode } from "src/view/browser/pages/thread/use-thread-read-position-mode";
 import { useThreadReadState } from "src/view/browser/pages/thread/use-thread-read-state";
@@ -566,7 +566,7 @@ export const ThreadPage: React.FC<ThreadPageProps> = ({
           replayPosition.responseNumber,
         )
       : -1;
-  const readBoundary = getReadBoundaryIndex(
+  const { readBoundary, minimapReadPosition } = useThreadReadPosition(
     displayedResponses,
     readPositionMode === "manual" ? manualReadNum : readSnapshot.read,
     readPositionMode,
@@ -767,8 +767,7 @@ export const ThreadPage: React.FC<ThreadPageProps> = ({
         active={isActive && !loading && isInitialReadStateResolved}
       />
     ) : null;
-  const readLine =
-    readBoundary >= 0 ? <ReadPositionLine manual={readPositionMode === "manual"} /> : null;
+  const readLine = readBoundary >= 0 ? <ReadPositionLine mode={readPositionMode} /> : null;
 
   const displayedResponseByNum = useMemo(
     () => new Map(displayedResponses.map((res) => [res.num, res])),
@@ -974,6 +973,7 @@ export const ThreadPage: React.FC<ThreadPageProps> = ({
             repIndex={liveChatReplies.repIndex}
             responseCount={displayedResponses.length}
             replayBoundary={replayBoundary >= 0 ? replayBoundary : undefined}
+            readPosition={minimapReadPosition}
             activeTopBar={activeTopBar}
             onResponseClick={handleMinimapResponseClick}
             debugKey={`thread-minimap:${tabId}`}

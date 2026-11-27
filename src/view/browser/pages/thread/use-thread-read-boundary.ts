@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import {
   useIsNgTemporarilyDisabled,
   useNgDisplayMode,
@@ -44,4 +44,39 @@ export function getReadBoundaryIndex<T extends { num: number }>(
   // 完全非表示のNGレスだけが未読なら、末尾に未読線だけが残るのを防ぐ。
   if (mode === "auto" && next >= 0 && !responses.slice(next).some(isVisible)) return -1;
   return next >= 0 ? next : mode === "manual" ? responses.length : -1;
+}
+
+/** 本文の既読線とミニマップのツールチップで同じ文言を使う。 */
+export function getReadPositionLabel(mode: "auto" | "manual"): string {
+  return mode === "manual" ? "ここまで読んだ" : "ここから未読";
+}
+
+/** ミニマップへ渡す既読線の位置。`firstUnreadResNum` が null なら全件既読として末尾に引く。 */
+export interface MinimapReadPosition {
+  firstUnreadResNum: number | null;
+  label: string;
+}
+
+/**
+ * 本文の既読線の位置（表示中レスの添字）と、ミニマップへ渡す既読線の情報をまとめて求める。
+ * 変更理由: ミニマップは完全非表示のNGレスを順位に含めないため、添字ではなくレス番号で渡す。
+ * 描画の依存が毎回変わらないよう、値が同じ間は同じobjectを返す。
+ */
+export function useThreadReadPosition<T extends { num: number }>(
+  responses: readonly T[],
+  read: number | null,
+  mode: "auto" | "manual",
+  hidden: boolean,
+  isVisible?: (response: T) => boolean,
+): { readBoundary: number; minimapReadPosition: MinimapReadPosition | undefined } {
+  const readBoundary = getReadBoundaryIndex(responses, read, mode, hidden, isVisible);
+  const firstUnreadResNum = readBoundary >= 0 ? (responses[readBoundary]?.num ?? null) : undefined;
+  const minimapReadPosition = useMemo(
+    () =>
+      firstUnreadResNum === undefined
+        ? undefined
+        : { firstUnreadResNum, label: getReadPositionLabel(mode) },
+    [firstUnreadResNum, mode],
+  );
+  return { readBoundary, minimapReadPosition };
 }

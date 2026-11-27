@@ -5,6 +5,7 @@ import { MINIMAP_CONTENT_GAP } from "src/features/thread/ui/thread-minimap-layou
 import {
   clamp,
   collectResponses,
+  getReadPositionOrdinal,
   listYToOrdinal,
   type MinimapResponseEntry,
   ordinalToListY,
@@ -24,6 +25,13 @@ interface ThreadMinimapProps {
   responseCount: number;
   /** 表示中レスの先頭から数えた再生位置。再生位置バー以外では省略する。 */
   replayBoundary?: number;
+  /**
+   * 本文の既読線の位置。既読線を出さないときは省略する。
+   * `firstUnreadResNum` が null のときは、全件既読として末尾に線を引く。
+   * 変更理由: 完全非表示のNGレスは高さ0でミニマップの順位に含まれないため、
+   * 表示中レスの添字ではなくレス番号で受け取り、ミニマップ側の順位へ変換する。
+   */
+  readPosition?: { firstUnreadResNum: number | null; label: string };
   activeTopBar: "none" | "search" | "filter";
   /**
    * ミニマップ上のレスをクリックしたときの処理。
@@ -64,6 +72,7 @@ interface MinimapDebugState {
   viewportTopOrdinal: number;
   viewportBottomOrdinal: number;
   markers: { resNum: number; x: number; y: number }[];
+  readPositionY: number | null;
 }
 
 interface MinimapMarkerHit {
@@ -87,6 +96,8 @@ const MINIMAP_MIN_DRAWABLE_HEIGHT = 80;
 const MINIMAP_MARKER_SNAP_DISTANCE = 8;
 const MINIMAP_MARKER_WIDTH = 8;
 const MINIMAP_MARKER_HALF_HEIGHT = 5;
+/** クリックとドラッグを分ける移動量（px）の2乗。 */
+const MINIMAP_CLICK_MOVE_DISTANCE_SQ = 144;
 const MINIMAP_TOOLTIP_EDGE_PADDING = 16;
 
 function isSameFrame(left: MinimapFrame | null, right: MinimapFrame | null): boolean {
@@ -111,6 +122,7 @@ export const ThreadMinimap: React.FC<ThreadMinimapProps> = ({
   repIndex,
   responseCount,
   replayBoundary,
+  readPosition,
   activeTopBar,
   onResponseClick,
   debugKey,
@@ -124,6 +136,9 @@ export const ThreadMinimap: React.FC<ThreadMinimapProps> = ({
   // 変更理由: pointerUp時のコールバックから最新のスティッチ先を読むため、
   // hoveredResNum stateと同期したrefを持つ。stateだけではclosureが古くなる。
   const hoveredResNumRef = useRef<number | null>(null);
+  // 既読線のY座標と、ホバーが既読線へ吸着しているか。pointerUp時に最新値を読むためrefで持つ。
+  const readPositionYRef = useRef<number | null>(null);
+  const readPositionHoveredRef = useRef(false);
   const debugStateRef = useRef<MinimapDebugState>({
     scrollTop: 0,
     totalSize: 0,
@@ -133,11 +148,12 @@ export const ThreadMinimap: React.FC<ThreadMinimapProps> = ({
     viewportTopOrdinal: 0,
     viewportBottomOrdinal: 0,
     markers: [],
+    readPositionY: null,
   });
   const pointerStateRef = useRef({
     isDragging: false,
     pointerId: -1,
-    mode: "idle" as "idle" | "scroll" | "marker",
+    mode: "idle" as "idle" | "scroll" | "marker" | "read-position",
     dragOffset: 0,
     startX: 0,
     startY: 0,
@@ -145,6 +161,7 @@ export const ThreadMinimap: React.FC<ThreadMinimapProps> = ({
   });
   const [frame, setFrame] = useState<MinimapFrame | null>(null);
   const [hoveredResNum, setHoveredResNum] = useState<number | null>(null);
+  const [readPositionHovered, setReadPositionHovered] = useState(false);
   const [hoverLineY, setHoverLineY] = useState<number | null>(null);
 
   const getScrollContainer = useCallback((): HTMLElement | null => {
@@ -305,6 +322,7 @@ export const ThreadMinimap: React.FC<ThreadMinimapProps> = ({
   const draw = useCallback(() => {
     markerHitsRef.current = [];
     responseHitsRef.current = [];
+    readPositionYRef.current = null;
     const canvas = canvasRef.current;
     const scrollContainer = getScrollContainer();
     const entries = collectResponses(layout);
@@ -391,6 +409,16 @@ export const ThreadMinimap: React.FC<ThreadMinimapProps> = ({
       });
     }
     markerHitsRef.current = markerHits;
+    const readPositionY =
+      readPosition && responseTotal > 0
+        ? clamp(
+            (getReadPositionOrdinal(entries, readPosition.firstUnreadResNum) / responseTotal) *
+              cssHeight,
+            1,
+            cssHeight - 1,
+          )
+        : null;
+    readPositionYRef.current = readPositionY;
     debugStateRef.current = {
       scrollTop: scrollContainer.scrollTop,
       totalSize: metrics.scrollHeight,
@@ -400,6 +428,7 @@ export const ThreadMinimap: React.FC<ThreadMinimapProps> = ({
       viewportTopOrdinal: metrics.viewportTopOrdinal,
       viewportBottomOrdinal: metrics.viewportBottomOrdinal,
       markers: markerHits.map(({ resNum, x, y }) => ({ resNum, x, y })),
+      readPositionY,
     };
 
     ctx.fillStyle = "rgba(26, 115, 232, 0.28)";
@@ -424,6 +453,16 @@ export const ThreadMinimap: React.FC<ThreadMinimapProps> = ({
       ctx.stroke();
     }
 
+    if (readPositionY != null) {
+      // 表示範囲枠・再生位置線（青）と見分けるため、本文の既読線と同じ緑の意味トークンで描く。
+      ctx.beginPath();
+      ctx.moveTo(0, readPositionY);
+      ctx.lineTo(cssWidth, readPositionY);
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = markerStyles.getPropertyValue("--sys-color-read-position").trim();
+      ctx.stroke();
+    }
+
     if (hoverLineYRef.current != null) {
       const hoverLineY = hoverLineYRef.current;
       ctx.beginPath();
@@ -437,7 +476,16 @@ export const ThreadMinimap: React.FC<ThreadMinimapProps> = ({
     ctx.strokeStyle = "rgba(0, 0, 0, 0.12)";
     ctx.strokeRect(0.5, 0.5, cssWidth - 1, cssHeight - 1);
     ctx.restore();
-  }, [frame, getMetrics, getScrollContainer, layout, repIndex, replayBoundary, viewWindow]);
+  }, [
+    frame,
+    getMetrics,
+    getScrollContainer,
+    layout,
+    readPosition,
+    repIndex,
+    replayBoundary,
+    viewWindow,
+  ]);
 
   const findMarkerByPoint = useCallback(
     (relativeX: number, relativeY: number): MinimapMarkerHit | null => {
@@ -490,7 +538,21 @@ export const ThreadMinimap: React.FC<ThreadMinimapProps> = ({
         }
       }
 
-      if (nextResNum == null) {
+      // 既読線も三角マーカーと同じ距離で吸着させ、細いミニマップでも狙いやすくする。
+      // 三角と既読線が近いときは、より近いほうへ吸着する。
+      const readPositionY = readPositionYRef.current;
+      const readDistance =
+        readPositionY == null ? Number.POSITIVE_INFINITY : Math.abs(relativeY - readPositionY);
+      const nextReadHovered =
+        readPositionY != null &&
+        readDistance <= MINIMAP_MARKER_SNAP_DISTANCE &&
+        readDistance < nearestDistance;
+      if (nextReadHovered) {
+        nextY = readPositionY;
+        nextResNum = null;
+      }
+
+      if (nextResNum == null && !nextReadHovered) {
         let nearestResponseDistance = Number.POSITIVE_INFINITY;
         for (const response of responseHitsRef.current) {
           const distance =
@@ -509,7 +571,9 @@ export const ThreadMinimap: React.FC<ThreadMinimapProps> = ({
       // 人気レスの近傍だけマーカー位置へ吸着させ、細いミニマップでも狙いやすくする。
       hoverLineYRef.current = nextY;
       hoveredResNumRef.current = nextResNum;
+      readPositionHoveredRef.current = nextReadHovered;
       setHoveredResNum((current) => (current === nextResNum ? current : nextResNum));
+      setReadPositionHovered(nextReadHovered);
       setHoverLineY((current) => (current === nextY ? current : nextY));
       scheduleDraw();
     },
@@ -543,6 +607,22 @@ export const ThreadMinimap: React.FC<ThreadMinimapProps> = ({
     [frame, getMetrics, getScrollContainer, layout],
   );
 
+  /** 既読線を画面の中央へ移動する。三角のクリックと同じく、離したときだけ移動する。 */
+  const scrollToReadPosition = useCallback(() => {
+    const scrollContainer = getScrollContainer();
+    const entries = collectResponses(layout);
+    const metrics = getMetrics(entries);
+    if (!scrollContainer || !metrics || !readPosition || entries.length === 0) {
+      return;
+    }
+    const ordinal = getReadPositionOrdinal(entries, readPosition.firstUnreadResNum);
+    const targetTop = metrics.listTop + ordinalToListY(entries, ordinal) - metrics.clientHeight / 2;
+    scrollContainer.scrollTo({
+      top: clamp(targetTop, 0, metrics.maxScrollTop),
+      behavior: "auto",
+    });
+  }, [getMetrics, getScrollContainer, layout, readPosition]);
+
   const handlePointerDown = useCallback(
     (event: React.PointerEvent<HTMLCanvasElement>) => {
       if (event.pointerType === "mouse" && event.button !== 0) {
@@ -562,6 +642,18 @@ export const ThreadMinimap: React.FC<ThreadMinimapProps> = ({
       const relativeX = event.clientX - currentFrame.left;
       const relativeY = clamp(event.clientY - currentFrame.top, 0, currentFrame.height);
       updateHoverLine(relativeY);
+      if (readPositionHoveredRef.current) {
+        // 既読線の上では押した時点でスクロールせず、離したときに既読線へ移動する。
+        // 動かした場合はhandlePointerMoveで通常のドラッグスクロールへ切り替える。
+        pointerStateRef.current.isDragging = true;
+        pointerStateRef.current.pointerId = event.pointerId;
+        pointerStateRef.current.mode = "read-position";
+        pointerStateRef.current.dragOffset = 0;
+        pointerStateRef.current.startX = relativeX;
+        pointerStateRef.current.startY = relativeY;
+        pointerStateRef.current.markerResNum = null;
+        return;
+      }
       const markerHit = findMarkerByPoint(relativeX, relativeY);
       if (markerHit) {
         pointerStateRef.current.isDragging = true;
@@ -608,6 +700,27 @@ export const ThreadMinimap: React.FC<ThreadMinimapProps> = ({
       ) {
         return;
       }
+      if (pointerStateRef.current.mode === "read-position") {
+        const moveX = event.clientX - currentFrame.left - pointerStateRef.current.startX;
+        const moveY = relativeY - pointerStateRef.current.startY;
+        if (moveX * moveX + moveY * moveY <= MINIMAP_CLICK_MOVE_DISTANCE_SQ) {
+          return;
+        }
+        // 変更理由: 既読線が表示範囲枠の中にあると、枠をつかんだつもりで既読線を押すことがある。
+        // 動かしたらドラッグスクロールへ切り替え、枠のドラッグ操作を妨げない。
+        const metrics = getMetrics(collectResponses(layout));
+        if (!metrics) {
+          return;
+        }
+        const startY = pointerStateRef.current.startY;
+        const startedInViewport =
+          startY >= metrics.viewportTopPx &&
+          startY <= metrics.viewportTopPx + metrics.viewportHeightPx;
+        pointerStateRef.current.mode = "scroll";
+        pointerStateRef.current.dragOffset = startedInViewport
+          ? startY - metrics.viewportTopPx
+          : metrics.viewportHeightPx / 2;
+      }
       if (pointerStateRef.current.mode !== "scroll") {
         return;
       }
@@ -615,7 +728,7 @@ export const ThreadMinimap: React.FC<ThreadMinimapProps> = ({
       event.preventDefault();
       scrollByPointer(relativeY, true);
     },
-    [frame, scrollByPointer, updateHoverLine],
+    [frame, getMetrics, layout, scrollByPointer, updateHoverLine],
   );
 
   const handlePointerLeave = useCallback(() => {
@@ -624,7 +737,9 @@ export const ThreadMinimap: React.FC<ThreadMinimapProps> = ({
     }
     hoverLineYRef.current = null;
     hoveredResNumRef.current = null;
+    readPositionHoveredRef.current = false;
     setHoveredResNum(null);
+    setReadPositionHovered(false);
     setHoverLineY(null);
     scheduleDraw();
   }, [scheduleDraw]);
@@ -662,7 +777,7 @@ export const ThreadMinimap: React.FC<ThreadMinimapProps> = ({
           const moveY = relativeY - pointerStateRef.current.startY;
           const movedDistanceSq = moveX * moveX + moveY * moveY;
           // 軽微なブレはクリックとして扱い、既存のジャンプ＆ハイライトへ委譲する。
-          if (movedDistanceSq <= 144) {
+          if (movedDistanceSq <= MINIMAP_CLICK_MOVE_DISTANCE_SQ) {
             // 三角はレス枠の中央にあるため、中央揃えでジャンプすると枠の中心と一致する。
             onResponseClick(pointerStateRef.current.markerResNum, {
               scroll: true,
@@ -681,15 +796,21 @@ export const ThreadMinimap: React.FC<ThreadMinimapProps> = ({
           // 変更理由: ポインタダウンでクリック位置までスクロール済みのため、
           // 離したときにレス先頭へ寄せ直すと表示領域枠が大きく飛ぶ。強調だけを行う。
           // ドラッグによるスクロールでは強調しない。
-          if (movedDistanceSq <= 144 && hoveredResNumRef.current != null) {
+          if (
+            movedDistanceSq <= MINIMAP_CLICK_MOVE_DISTANCE_SQ &&
+            hoveredResNumRef.current != null
+          ) {
             onResponseClick(hoveredResNumRef.current, { scroll: false });
           }
         }
+      } else if (pointerStateRef.current.mode === "read-position") {
+        // 動かさずに離したときだけ既読線へ移動する（動かした場合はscrollモードへ移っている）。
+        scrollToReadPosition();
       }
 
       releasePointerState();
     },
-    [frame, onResponseClick, releasePointerState],
+    [frame, onResponseClick, releasePointerState, scrollToReadPosition],
   );
 
   useEffect(() => {
@@ -705,7 +826,7 @@ export const ThreadMinimap: React.FC<ThreadMinimapProps> = ({
     // 描画は frame/返信分布の変化にだけ追従させ、
     // レイアウト計算 effect と分離して再入ループを防ぐ。
     scheduleDraw();
-  }, [frame, repIndex, responseCount, scheduleDraw]);
+  }, [frame, readPosition, repIndex, responseCount, scheduleDraw]);
 
   // 実測でレスの位置が変わったら描き直す。描画は rAF でまとめるため、続けて変わっても1回で済む。
   useEffect(() => layout.subscribe(scheduleDraw), [layout, scheduleDraw]);
@@ -804,13 +925,13 @@ export const ThreadMinimap: React.FC<ThreadMinimapProps> = ({
           onPointerCancel={handlePointerUp}
         />
       </div>
-      {hoveredResNum != null && hoverLineY != null && (
+      {(hoveredResNum != null || readPositionHovered) && hoverLineY != null && (
         <div
           className="browser-tooltip thread-page__minimap-tooltip"
           role="tooltip"
           style={tooltipStyle}
         >
-          {`レス ${hoveredResNum}`}
+          {readPositionHovered && readPosition ? readPosition.label : `レス ${hoveredResNum}`}
         </div>
       )}
     </>

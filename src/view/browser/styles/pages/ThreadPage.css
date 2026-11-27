@@ -313,7 +313,8 @@
   border-color: var(--sys-color-focus-ring);
 }
 
-.thread-page__replay-position {
+.thread-page__replay-position,
+.thread-page__read-position {
   display: flex;
   align-items: center;
   gap: var(--sys-space-4);
@@ -323,8 +324,15 @@
   scroll-margin-block: 80px;
 }
 
+/* 変更理由: 再生位置線（青）と見分け、ミニマップの既読線と同じ緑で対応させる。 */
+.thread-page__read-position {
+  color: var(--sys-color-read-position);
+}
+
 .thread-page__replay-position::before,
-.thread-page__replay-position::after {
+.thread-page__replay-position::after,
+.thread-page__read-position::before,
+.thread-page__read-position::after {
   content: "";
   flex: 1;
   border-top: 2px solid currentColor;

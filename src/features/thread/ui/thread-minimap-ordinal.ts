@@ -60,6 +60,19 @@ export function listYToOrdinal(entries: readonly MinimapResponseEntry[], listY: 
   return entry.ordinal + fraction;
 }
 
+/** 既読線の位置を、ミニマップのレス順位（その位置より前にあるレスの数）へ変換する。 */
+export function getReadPositionOrdinal(
+  entries: readonly MinimapResponseEntry[],
+  firstUnreadResNum: number | null,
+): number {
+  if (firstUnreadResNum == null) {
+    return entries.length;
+  }
+  // 本文の境界（getReadBoundaryIndex）と同じく、未読の先頭以降で最初に表示されるレスの手前に引く。
+  const index = entries.findIndex((entry) => entry.resNum >= firstUnreadResNum);
+  return index >= 0 ? index : entries.length;
+}
+
 /** レス順位をリスト内のピクセル位置へ戻す。ミニマップのクリック位置から移動先を決める。 */
 export function ordinalToListY(entries: readonly MinimapResponseEntry[], ordinal: number): number {
   if (entries.length === 0) {
