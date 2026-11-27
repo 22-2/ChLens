@@ -158,12 +158,17 @@ describe("ReplyTreePopup", () => {
     const { container, rerender } = render(<ReplyTreePopup {...BASE_PROPS} resMap={resMap} />);
     expect(container.querySelectorAll(".res__id--repeated-reply")).toHaveLength(2);
     expect(screen.getAllByTitle("このポップアップ内で同じレスに複数回返信したID")).toHaveLength(2);
-    // 下線ではなく、強調したIDごとに連投の印（アイコン）を付ける。
-    expect(screen.getAllByRole("img", { name: "同じレスへの連投" })).toHaveLength(2);
+    // 下線やアイコンではなく、強調したIDごとに「連投」のバッジを付ける。
+    const badges = screen.getAllByText("連投");
+    expect(badges).toHaveLength(2);
+    for (const badge of badges) {
+      expect(badge).toHaveClass("res__badge", "res__badge--repeated-reply");
+      expect(badge.closest(".res__id")).toHaveClass("res__id--repeated-reply");
+    }
     // ライブチャットで入場していないレスは索引にも集計にも入れない。
     rerender(<ReplyTreePopup {...BASE_PROPS} resMap={resMap} replySourceNums={new Set([2, 4])} />);
     expect(container.querySelectorAll(".res__id--repeated-reply")).toHaveLength(0);
-    expect(screen.queryByRole("img", { name: "同じレスへの連投" })).not.toBeInTheDocument();
+    expect(screen.queryByText("連投")).not.toBeInTheDocument();
   });
 
   it("NGレスを強調の根拠として使わない", () => {

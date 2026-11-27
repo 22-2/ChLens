@@ -44,19 +44,12 @@
  * The resolved state indicator preserves the row's existing background for
  * selection, highlights, and heatmap overlays while still making each state
  * visible at a glance. ResItem resolves overlapping flags before applying it.
- * 変更理由: 自分のレスはEdgeLiveViewerと同じ黄色で囲み、自分への返信は
- * 注意を促すオレンジに割り当てて、利用者が両者を直感的に区別できるようにする。
+ * 変更理由: 自分のレスは「自分」バッジだけで示し、行の枠や左端の色は付けない。
+ * 黄色い枠は実況コメントのOverlayだけで使い、スレッド表示では本文の読みやすさを優先する。
+ * 自分への返信は注意を促すオレンジの左端で示す。
  */
 .res--state-ng {
   border-inline-start-color: var(--sys-color-error);
-}
-
-.res--state-own {
-  border-inline-start-color: var(--sys-color-warning-border);
-  /* 変更理由: 左端の色だけでは長文レスや横幅の広いレスを見落とすため、
-     行全体を黄色の内側枠で囲み、EdgeLiveViewerと同じ「自分」の視認性を保つ。 */
-  box-shadow: inset 0 0 0 1px var(--sys-color-warning-border);
-  border-radius: var(--sys-radius-sm);
 }
 
 .res--state-reply-to-own {
@@ -94,22 +87,12 @@
   color: var(--sys-color-success);
 }
 
-.res__name--own {
-  color: var(--sys-color-accent);
-}
-
-.res__name--reply-to-own {
-  color: var(--sys-color-warning);
-}
-
 .res__name--state-ng {
   color: var(--sys-color-error);
 }
 
-.res__name--state-own {
-  color: var(--sys-color-accent);
-}
-
+/* 変更理由: 自分のレスの名前欄は色を変えず、「自分」バッジだけで示す。
+   自分への返信の色は解決済みの状態クラスで付け、自分のレスが自分宛てでも名前欄を染めない。 */
 .res__name--state-reply-to-own {
   color: var(--sys-color-warning);
 }
@@ -278,16 +261,18 @@
   margin-left: var(--sys-space-4);
 }
 
-/* IDの出現回数による色を保ち、同じ宛先への複数返信は太字と印で区別する。 */
+/* IDの出現回数による色を保ち、同じ宛先への複数返信は太字とバッジで区別する。 */
 .res__id--repeated-reply {
   font-weight: 700;
 }
 
-/* 変更理由: 二重下線は細くて見逃しやすいため、色を継承するアイコンで連投を示す。 */
-.res__id-repeat {
-  display: inline-flex;
+/* 変更理由: アイコンでは意味が伝わりにくいため文字のバッジにする。塗りつぶすと
+   「自分」「返信」のバッジと競合するので、枠線だけにしてIDの出現回数の色を引き継ぐ。 */
+.res__badge--repeated-reply {
   margin-inline-end: var(--sys-space-2);
-  vertical-align: middle;
+  border: 1px solid currentColor;
+  background: transparent;
+  color: inherit;
 }
 
 .res__rep--link {

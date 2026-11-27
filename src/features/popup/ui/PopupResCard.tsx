@@ -1,4 +1,3 @@
-import { ReplyAll } from "lucide-react";
 import React, { useMemo, useState } from "react";
 import { extractUrlsFromMessage } from "src/core/util/url-media";
 import { useImgurAlbumMedia } from "src/features/media/application/imgur-album";
@@ -176,7 +175,6 @@ export const PopupResCard: React.FC<StaticResCardProps> = React.memo(
           ) : null}
           {res.id && (
             <span
-              title={isRepeatedReply ? "このポップアップ内で同じレスに複数回返信したID" : undefined}
               className={`res__id${isRepeatedReply ? " res__id--repeated-reply" : ""}${
                 idCount >= 5 ? " res__id--freq" : idCount >= 2 ? " res__id--link" : ""
               }`}
@@ -196,10 +194,14 @@ export const PopupResCard: React.FC<StaticResCardProps> = React.memo(
                   title="単発ID（取得済みレスで1回）"
                 />
               ) : null}
-              {/* 連投は下線では目に留まりにくいため、返信の矢印を重ねた印でIDの手前に示す。 */}
+              {/* 変更理由: アイコンだけでは意味が伝わりにくいため、「自分」「返信」と同じ
+                  文字のバッジでIDの手前に示す。説明はバッジに重ねたときだけ出す。 */}
               {isRepeatedReply ? (
-                <span className="res__id-repeat" role="img" aria-label="同じレスへの連投">
-                  <ReplyAll size={12} aria-hidden="true" />
+                <span
+                  className="res__badge res__badge--repeated-reply"
+                  title="このポップアップ内で同じレスに複数回返信したID"
+                >
+                  連投
                 </span>
               ) : null}
               {res.id}
