@@ -132,6 +132,9 @@
   --sys-color-res-reply-link: var(--ref-color-blue-600);
   --sys-color-res-id-muted: var(--ref-color-neutral-600);
   --sys-color-res-id-cool: var(--ref-color-blue-600);
+  /* 変更理由: IDの多投稿は返信数の強調（注目）とは意味が違うため、返信数の色を変えても
+     つられて変わらないよう専用のトークンにする。値は従来どおり赤。 */
+  --sys-color-res-id-hot: var(--ref-color-red-600);
   --sys-color-status-active-bg: var(--ref-color-blue-800);
   --sys-color-status-active-fg: var(--ref-color-neutral-0);
   /* 次スレ待機は新しい色を増やさず、通知（warning）と同じ色を別名で使う。 */
@@ -288,6 +291,7 @@
   --sys-color-res-reply-link: var(--ref-color-dark-blue-300);
   --sys-color-res-id-muted: var(--ref-color-dark-neutral-600);
   --sys-color-res-id-cool: var(--ref-color-dark-blue-300);
+  --sys-color-res-id-hot: var(--ref-color-dark-red-600);
   --sys-color-status-active-bg: var(--ref-color-dark-blue-600);
   --sys-color-status-active-fg: var(--ref-color-neutral-0);
   /* 次スレ待機は新しい色を増やさず、通知（warning）と同じ色を別名で使う。 */

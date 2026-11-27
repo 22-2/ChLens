@@ -27,5 +27,5 @@ export function getIdHeatColor(idCount: number): string {
   const hotRatio = clamp01((idCount - ID_HEAT_COOL_PEAK_COUNT) / hotRange);
   const hotPercent = Math.round(hotRatio * 100);
   const coolPercent = 100 - hotPercent;
-  return `color-mix(in srgb, var(--sys-color-res-id-cool) ${coolPercent}%, var(--sys-color-res-heat-hot) ${hotPercent}%)`;
+  return `color-mix(in srgb, var(--sys-color-res-id-cool) ${coolPercent}%, var(--sys-color-res-id-hot) ${hotPercent}%)`;
 }

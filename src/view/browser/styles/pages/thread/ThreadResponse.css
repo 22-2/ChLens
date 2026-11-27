@@ -251,9 +251,10 @@
   text-decoration-style: double;
 }
 
+/* 変更理由: IDの色は出現回数に応じた連続色（getIdHeatColor）をインラインで指定しており、
+   クラス側の色は常に上書きされて効いていなかった。返信数の色と混同しないよう、
+   クラスでは操作できることと強さ（太字）だけを示す。 */
 .res__id--link {
-  /* Repeated IDs use the warm heat color as an intermediate emphasis. */
-  color: var(--sys-color-res-heat-warm);
   cursor: pointer;
 }
 
@@ -268,9 +269,7 @@
 }
 
 .res__id--freq {
-  /* Frequent IDs use the hot color to call out high-volume posters. */
   cursor: pointer;
-  color: var(--sys-color-res-heat-hot);
   font-weight: 600;
 }
 
