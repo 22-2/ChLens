@@ -39,6 +39,7 @@ import type {
   SettingsPageUiState,
   SettingsSectionId,
 } from "src/view/browser/types";
+import { AccentColorControl } from "src/view/browser/ui/AccentColorControl";
 import { Alert } from "src/view/browser/ui/Alert";
 import { Button } from "src/view/browser/ui/Button";
 import { SelectControl, SettingRow, SwitchControl } from "src/view/browser/ui/FormControls";
@@ -326,6 +327,24 @@ export const SettingsPage: React.FC<{ tabId: string; page: SettingsPageType }> =
                 const nextValue = Number(event.currentTarget.value);
                 updateFieldValue(sectionId, field.key, Number.isFinite(nextValue) ? nextValue : 0);
               }}
+            />
+          </SettingRow>
+        );
+      }
+
+      if (field.widget === "accent_palette") {
+        // 変更理由: 色は名前より見本で選ぶほうが分かりやすいため、ドロップダウンではなくパレットにする。
+        return (
+          <SettingRow
+            key={field.key}
+            label={field.title}
+            description={field.description}
+            layout="stacked"
+          >
+            <AccentColorControl
+              ariaLabel={field.title}
+              value={toStringValue(value)}
+              onValueChange={(nextValue) => updateFieldValue(sectionId, field.key, nextValue)}
             />
           </SettingRow>
         );

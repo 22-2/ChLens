@@ -364,6 +364,159 @@
   --ref-color-blue-700: var(--ref-color-midnight-light-accent-hover);
 }
 
+/* アクセント色の選択。選んだ基準色と、その上に載せる文字色だけをここで決める。
+   設定画面の見本（.accent-swatch）も同じ値を読み、実際の見た目と見本がずれないようにする。
+   塗りの上の文字は、白だとコントラストが足りない明るい色だけ暗い文字にする。 */
+:root[data-accent="red"],
+.accent-swatch[data-accent="red"] {
+  --ref-accent-base: var(--ref-color-accent-red-500);
+  --ref-accent-fg: var(--ref-color-neutral-0);
+}
+
+:root[data-accent="orange"],
+.accent-swatch[data-accent="orange"] {
+  --ref-accent-base: var(--ref-color-accent-orange-500);
+  --ref-accent-fg: var(--ref-color-neutral-950);
+}
+
+:root[data-accent="amber"],
+.accent-swatch[data-accent="amber"] {
+  --ref-accent-base: var(--ref-color-accent-amber-500);
+  --ref-accent-fg: var(--ref-color-neutral-950);
+}
+
+:root[data-accent="yellow"],
+.accent-swatch[data-accent="yellow"] {
+  --ref-accent-base: var(--ref-color-accent-yellow-500);
+  --ref-accent-fg: var(--ref-color-neutral-950);
+}
+
+:root[data-accent="lime"],
+.accent-swatch[data-accent="lime"] {
+  --ref-accent-base: var(--ref-color-accent-lime-500);
+  --ref-accent-fg: var(--ref-color-neutral-950);
+}
+
+:root[data-accent="green"],
+.accent-swatch[data-accent="green"] {
+  --ref-accent-base: var(--ref-color-accent-green-500);
+  --ref-accent-fg: var(--ref-color-neutral-950);
+}
+
+:root[data-accent="emerald"],
+.accent-swatch[data-accent="emerald"] {
+  --ref-accent-base: var(--ref-color-accent-emerald-500);
+  --ref-accent-fg: var(--ref-color-neutral-950);
+}
+
+:root[data-accent="teal"],
+.accent-swatch[data-accent="teal"] {
+  --ref-accent-base: var(--ref-color-accent-teal-500);
+  --ref-accent-fg: var(--ref-color-neutral-950);
+}
+
+:root[data-accent="cyan"],
+.accent-swatch[data-accent="cyan"] {
+  --ref-accent-base: var(--ref-color-accent-cyan-500);
+  --ref-accent-fg: var(--ref-color-neutral-950);
+}
+
+:root[data-accent="sky"],
+.accent-swatch[data-accent="sky"] {
+  --ref-accent-base: var(--ref-color-accent-sky-500);
+  --ref-accent-fg: var(--ref-color-neutral-950);
+}
+
+:root[data-accent="blue"],
+.accent-swatch[data-accent="blue"] {
+  --ref-accent-base: var(--ref-color-accent-blue-500);
+  --ref-accent-fg: var(--ref-color-neutral-0);
+}
+
+:root[data-accent="indigo"],
+.accent-swatch[data-accent="indigo"] {
+  --ref-accent-base: var(--ref-color-accent-indigo-500);
+  --ref-accent-fg: var(--ref-color-neutral-0);
+}
+
+:root[data-accent="violet"],
+.accent-swatch[data-accent="violet"] {
+  --ref-accent-base: var(--ref-color-accent-violet-500);
+  --ref-accent-fg: var(--ref-color-neutral-0);
+}
+
+:root[data-accent="purple"],
+.accent-swatch[data-accent="purple"] {
+  --ref-accent-base: var(--ref-color-accent-purple-500);
+  --ref-accent-fg: var(--ref-color-neutral-0);
+}
+
+:root[data-accent="fuchsia"],
+.accent-swatch[data-accent="fuchsia"] {
+  --ref-accent-base: var(--ref-color-accent-fuchsia-500);
+  --ref-accent-fg: var(--ref-color-neutral-0);
+}
+
+:root[data-accent="pink"],
+.accent-swatch[data-accent="pink"] {
+  --ref-accent-base: var(--ref-color-accent-pink-500);
+  --ref-accent-fg: var(--ref-color-neutral-0);
+}
+
+:root[data-accent="rose"],
+.accent-swatch[data-accent="rose"] {
+  --ref-accent-base: var(--ref-color-accent-rose-500);
+  --ref-accent-fg: var(--ref-color-neutral-0);
+}
+
+:root[data-accent="slate"],
+.accent-swatch[data-accent="slate"] {
+  --ref-accent-base: var(--ref-color-accent-slate-500);
+  --ref-accent-fg: var(--ref-color-neutral-0);
+}
+
+.accent-swatch {
+  --sys-color-accent-swatch: var(--ref-accent-base);
+  --sys-color-accent-swatch-fg: var(--ref-accent-fg);
+}
+
+/* アクセント色を選んだとき（default 以外）だけ、カラースキームが決める色より優先する。
+   ライトは基準色をそのまま塗りに使い、文字に使う色は暗くして読みやすさを保つ。 */
+:root[data-accent]:not([data-accent="default"]) {
+  --sys-color-accent: var(--ref-accent-base);
+  --sys-color-accent-hover: color-mix(in srgb, var(--ref-accent-base) 85%, var(--ref-color-black));
+  --sys-color-accent-fg: var(--ref-accent-fg);
+  --sys-color-accent-text: color-mix(in srgb, var(--ref-accent-base) 62%, var(--ref-color-black));
+  --sys-color-tab-indicator: var(--ref-accent-base);
+  --sys-color-evidence: var(--sys-color-accent-text);
+  --sys-color-focus-ring: var(--ref-accent-base);
+  --sys-color-selection: color-mix(in srgb, var(--ref-accent-base) 28%, transparent);
+  --sys-color-settings-active-bg: color-mix(in srgb, var(--ref-accent-base) 14%, transparent);
+  --sys-color-status-active-bg: var(--ref-accent-base);
+  --sys-color-status-active-fg: var(--ref-accent-fg);
+}
+
+/* ダークは文字・下線・枠に使う色を明るくする。別ウィンドウのシェルは自分でダーク配色を
+   宣言し直すため、ルートだけでなくシェルにも同じ値を当てる。 */
+:root[data-theme="dark"][data-accent]:not([data-accent="default"]),
+:root[data-accent]:not([data-accent="default"]) .browser-shell[data-theme="dark"] {
+  --sys-color-accent: var(--ref-accent-base);
+  --sys-color-accent-hover: color-mix(in srgb, var(--ref-accent-base) 85%, var(--ref-color-black));
+  --sys-color-accent-fg: var(--ref-accent-fg);
+  --sys-color-accent-text: color-mix(
+    in srgb,
+    var(--ref-accent-base) 55%,
+    var(--ref-color-neutral-0)
+  );
+  --sys-color-tab-indicator: var(--sys-color-accent-text);
+  --sys-color-evidence: var(--sys-color-accent-text);
+  --sys-color-focus-ring: var(--sys-color-accent-text);
+  --sys-color-selection: color-mix(in srgb, var(--ref-accent-base) 40%, transparent);
+  --sys-color-settings-active-bg: color-mix(in srgb, var(--ref-accent-base) 40%, transparent);
+  --sys-color-status-active-bg: var(--ref-accent-base);
+  --sys-color-status-active-fg: var(--ref-accent-fg);
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

@@ -11,6 +11,7 @@
 @import "./ui/Dialog.css";
 @import "./ui/ExternalLink.css";
 @import "./ui/FormControls.css";
+@import "./ui/AccentColorControl.css";
 @import "./ui/Surface.css";
 @import "./layout/BrowserShell.css";
 @import "./layout/PaneLayout.css";

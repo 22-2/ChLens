@@ -1,0 +1,53 @@
+/* アクセント色のパレット。色見本の色は themes.css の .accent-swatch が決める。 */
+.accent-color-control {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sys-space-4);
+}
+
+.accent-color-control__default {
+  padding: var(--sys-space-3) var(--sys-space-6);
+  border: var(--sys-border-width-thin) solid var(--sys-color-input-border);
+  border-radius: var(--sys-radius-pill);
+  background: var(--sys-color-input-bg);
+  color: var(--sys-color-text);
+  font: inherit;
+  font-size: var(--sys-font-size-sm);
+  cursor: pointer;
+}
+
+.accent-color-control__default[aria-pressed="true"] {
+  border-color: var(--sys-color-focus-ring);
+  box-shadow: 0 0 0 2px var(--sys-color-selection);
+}
+
+.accent-swatch {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--sys-space-10);
+  height: var(--sys-space-10);
+  padding: 0;
+  border: var(--sys-border-width-strong) solid transparent;
+  border-radius: var(--sys-radius-pill);
+  background: var(--sys-color-accent-swatch);
+  color: var(--sys-color-accent-swatch-fg);
+  cursor: pointer;
+}
+
+.accent-swatch:hover {
+  box-shadow: 0 0 0 2px var(--sys-color-selection);
+}
+
+/* 選択中は枠の色が背景（面）に抜けて見えるよう、面の色で一周縁取る。 */
+.accent-swatch[aria-pressed="true"] {
+  border-color: var(--sys-color-surface);
+  box-shadow: 0 0 0 2px var(--sys-color-text);
+}
+
+.accent-swatch:focus-visible,
+.accent-color-control__default:focus-visible {
+  outline: 2px solid var(--sys-color-focus-ring);
+  outline-offset: 2px;
+}

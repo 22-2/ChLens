@@ -2,7 +2,9 @@ import { useEffect, useLayoutEffect, useState } from "react";
 import { container } from "src/service-container/index";
 import { useViewSurface } from "src/view/browser/hooks/use-view-surface";
 import {
+  type AccentColorId,
   type ColorSchemeId,
+  parseAccentColorId,
   parseColorSchemeId,
   parseThemeId,
   type ThemeId,
@@ -23,14 +25,18 @@ export function useTheme(): ResolvedTheme {
   const [colorSchemeId, setColorSchemeId] = useState<ColorSchemeId>(() =>
     parseColorSchemeId(container.config.get("color_scheme_id")),
   );
+  const [accentColorId, setAccentColorId] = useState<AccentColorId>(() =>
+    parseAccentColorId(container.config.get("accent_color_id")),
+  );
 
-  // 設定変更を購読し、基調とカラースキームの両方をリアルタイムで反映する。
+  // 設定変更を購読し、基調・カラースキーム・アクセント色をリアルタイムで反映する。
   useEffect(() => {
     const syncThemeId = () => {
       // Config は localStorage の読み込み後に確定するため、初回レンダー時の既定値だけで
       // テーマを決めると、再起動後に保存済みの dark 設定を取りこぼしてしまう。
       setThemeId(parseThemeId(container.config.get("theme_id")));
       setColorSchemeId(parseColorSchemeId(container.config.get("color_scheme_id")));
+      setAccentColorId(parseAccentColorId(container.config.get("accent_color_id")));
     };
     const handleConfigUpdated = ({ key, val }: { key: string; val: string }) => {
       if (key === "theme_id") {
@@ -38,6 +44,9 @@ export function useTheme(): ResolvedTheme {
       }
       if (key === "color_scheme_id") {
         setColorSchemeId(parseColorSchemeId(val));
+      }
+      if (key === "accent_color_id") {
+        setAccentColorId(parseAccentColorId(val));
       }
     };
     container.config.ready(syncThemeId);
@@ -56,8 +65,10 @@ export function useTheme(): ResolvedTheme {
     viewDocument.documentElement.setAttribute("data-theme", resolved);
     // 基調と独立して配色を変更できるよう、別の属性でCSSへ伝える。
     viewDocument.documentElement.setAttribute("data-color-scheme", colorSchemeId);
+    // アクセント色もカラースキームから切り離し、独立した属性でCSSへ伝える。
+    viewDocument.documentElement.setAttribute("data-accent", accentColorId);
     viewDocument.querySelector('meta[name="color-scheme"]')?.setAttribute("content", resolved);
-  }, [resolved, colorSchemeId, viewWindow]);
+  }, [resolved, colorSchemeId, accentColorId, viewWindow]);
 
   useEffect(() => {
     if (themeId !== "system") {

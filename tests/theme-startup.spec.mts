@@ -160,3 +160,48 @@ test("ライト基調とミッドナイト配色を別々に初期描画へ反�
     "midnight",
   );
 });
+
+test("アクセント色はカラースキームとは独立して選べ、ルートとシェルの両方へ反映される", async ({
+  page,
+}) => {
+  await page.setContent('<div class="browser-shell" data-theme="dark"></div>');
+  await page.addStyleTag({ content: await readFile("debug/chrome/browser.css", "utf8") });
+  const readAccents = (accent: string) =>
+    page.evaluate((nextAccent) => {
+      document.documentElement.dataset.theme = "dark";
+      document.documentElement.dataset.colorScheme = "midnight";
+      document.documentElement.dataset.accent = nextAccent;
+      const shell = document.querySelector(".browser-shell")!;
+      return [document.documentElement, shell].map((element) =>
+        getComputedStyle(element).getPropertyValue("--sys-color-accent").trim(),
+      );
+    }, accent);
+
+  // 選んだ色は、ミッドナイトの既定のアクセントより優先される。
+  expect(await readAccents("red")).toEqual(["#ef4444", "#ef4444"]);
+  // 「カラースキームに合わせる」では、従来どおりカラースキームのアクセントを使う。
+  expect(await readAccents("default")).toEqual(["#625aba", "#625aba"]);
+});
+
+test("アクセント色の上に載せる文字は、明るい色だけ暗くする", async ({ page }) => {
+  await page.setContent("<div></div>");
+  await page.addStyleTag({ content: await readFile("debug/chrome/browser.css", "utf8") });
+  const readForeground = (accent: string) =>
+    page.evaluate((nextAccent) => {
+      document.documentElement.dataset.theme = "light";
+      document.documentElement.dataset.accent = nextAccent;
+      return getComputedStyle(document.documentElement)
+        .getPropertyValue("--sys-color-accent-fg")
+        .trim();
+    }, accent);
+
+  expect(await readForeground("blue")).toBe("#fff");
+  expect(await readForeground("yellow")).toBe("#202124");
+});
+
+test("保存済みのアクセント色を初期描画へ反映する", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("config_accent_color_id", "teal"));
+  await inspectBeforeStyles(page, "dark", "dark", false, async () => {
+    await expect(page.locator("html")).toHaveAttribute("data-accent", "teal");
+  });
+});

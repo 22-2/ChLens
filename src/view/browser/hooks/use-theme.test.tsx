@@ -52,6 +52,7 @@ describe("useTheme", () => {
     vi.restoreAllMocks();
     document.documentElement.removeAttribute("data-theme");
     document.documentElement.removeAttribute("data-color-scheme");
+    document.documentElement.removeAttribute("data-accent");
     document.querySelector('meta[name="color-scheme"]')?.remove();
   });
 
@@ -114,6 +115,27 @@ describe("useTheme", () => {
     act(() => handleConfigUpdated({ key: "theme_id", val: "light" }));
     expect(result.current).toBe("light");
     expect(document.documentElement.dataset.colorScheme).toBe("midnight");
+  });
+
+  it("カラースキームとは独立してアクセント色を反映する", () => {
+    mocks.configGet.mockImplementation((key?: string) => {
+      if (key === "accent_color_id") return "rose";
+      return key === "color_scheme_id" ? "midnight" : "dark";
+    });
+    renderHook(() => useTheme());
+    expect(document.documentElement.dataset.accent).toBe("rose");
+    expect(document.documentElement.dataset.colorScheme).toBe("midnight");
+
+    const handleConfigUpdated = mocks.messageOn.mock.calls.find(
+      ([type]) => type === "config_updated",
+    )?.[1] as (event: { key: string; val: string }) => void;
+    act(() => handleConfigUpdated({ key: "accent_color_id", val: "teal" }));
+    expect(document.documentElement.dataset.accent).toBe("teal");
+    expect(document.documentElement.dataset.colorScheme).toBe("midnight");
+
+    // 設定画面で「カラースキームに合わせる」へ戻した場合や不明な値は、既定として扱う。
+    act(() => handleConfigUpdated({ key: "accent_color_id", val: "unknown-accent" }));
+    expect(document.documentElement.dataset.accent).toBe("default");
   });
 
   it("未知の値はsystemと同じくOSのダーク配色に従う", () => {

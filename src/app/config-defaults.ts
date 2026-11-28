@@ -2,6 +2,8 @@
 export const DEFAULT_CONFIG: Readonly<Record<string, string>> = {
   theme_id: "system",
   color_scheme_id: "default",
+  // アクセント色はカラースキームとは独立。未選択の間はカラースキームが決める色を使う。
+  accent_color_id: "default",
   // HTTPで指定されたGETは、従来どおりHTTPSを先に試してから必要なときだけHTTPへ戻す。
   https_mode: "https_first",
   // 変更理由: 自動更新のON/OFFとは独立した間隔設定で、未変更時の既定間隔は20秒にする。

@@ -189,6 +189,13 @@ const ALL_SETTINGS_SECTIONS = [
         options: COLOR_SCHEME_OPTIONS,
       },
       {
+        kind: "string",
+        key: "accent_color_id",
+        title: "アクセント色",
+        description: "カラースキームとは別に、ボタンや選択中の表示に使う色を選びます。",
+        widget: "accent_palette",
+      },
+      {
         kind: "divider",
         id: "thread-filter",
         title: "フィルタ",
