@@ -71,6 +71,60 @@ describe("Imgur album resolver", () => {
   });
 });
 
+describe("Imgur API認可の既定値", () => {
+  it("設定のClient-IDとトークンが空文字（未設定の既定値）でも、公開用の既定Client-IDで取得する", async () => {
+    vi.resetModules();
+    vi.doMock("src/service-container", () => ({
+      container: { config: { get: () => "" } },
+    }));
+    try {
+      const { IMGUR_DEFAULT_CLIENT_ID, ImgurAlbumResolver: Resolver } =
+        await import("./imgur-album");
+      const fetch = vi.fn().mockResolvedValue({
+        status: 200,
+        body: JSON.stringify({ data: [{ link: "https://i.imgur.com/cicrbsg.jpeg" }] }),
+      });
+      const logError = vi.fn();
+      const resolver = new Resolver({ fetch, logError });
+
+      await expect(resolver.resolve(ALBUM_URL, THREAD_URL)).resolves.toEqual([
+        "https://i.imgur.com/cicrbsg.jpeg",
+      ]);
+      expect(fetch).toHaveBeenCalledWith("https://api.imgur.com/3/album/1m6jk1F/images", {
+        Authorization: `Client-ID ${IMGUR_DEFAULT_CLIENT_ID}`,
+      });
+      expect(logError).not.toHaveBeenCalled();
+    } finally {
+      vi.doUnmock("src/service-container");
+    }
+  });
+
+  it("動画の照会でも、空文字の設定は既定Client-IDへ落とす", async () => {
+    vi.resetModules();
+    vi.doMock("src/service-container", () => ({
+      container: { config: { get: () => "" } },
+    }));
+    try {
+      const { IMGUR_DEFAULT_CLIENT_ID, ImgurVideoResolver: Resolver } =
+        await import("./imgur-album");
+      const fetch = vi.fn().mockResolvedValue({
+        status: 200,
+        body: JSON.stringify({ data: { mp4: "https://i.imgur.com/TestImgurVideo.mp4" } }),
+      });
+      const resolver = new Resolver({ fetch });
+
+      await expect(resolver.resolve("https://imgur.com/TestImgurVideo")).resolves.toBe(
+        "https://i.imgur.com/TestImgurVideo.mp4",
+      );
+      expect(fetch).toHaveBeenCalledWith("https://api.imgur.com/3/image/TestImgurVideo", {
+        Authorization: `Client-ID ${IMGUR_DEFAULT_CLIENT_ID}`,
+      });
+    } finally {
+      vi.doUnmock("src/service-container");
+    }
+  });
+});
+
 describe("Imgur video resolver", () => {
   it("共有ページの動画メタデータから直接再生用MP4を取得してキャッシュする", async () => {
     const fetch = vi.fn().mockResolvedValue({
