@@ -494,9 +494,12 @@
   --sys-color-settings-active-bg: color-mix(in srgb, var(--ref-accent-base) 14%, transparent);
   --sys-color-status-active-bg: var(--ref-accent-base);
   --sys-color-status-active-fg: var(--ref-accent-fg);
-  /* レス番号とアンカーは文字として使う強調色なので、アクセントの文字用の色に揃える。 */
+  /* レス番号・リンク・IDの色の起点は文字として使う強調色なので、アクセントの文字用の色に揃える。
+     アンカー（>>1）と一覧のスレタイは table-link、連投バッヂの枠はIDの色を引き継ぐ。 */
   --sys-color-res-num: var(--sys-color-accent-text);
   --sys-color-res-reply-link: var(--sys-color-accent-text);
+  --sys-color-table-link: var(--sys-color-accent-text);
+  --sys-color-res-id-cool: var(--sys-color-accent-text);
 }
 
 /* ダークは文字・下線・枠に使う色を明るくする。別ウィンドウのシェルは自分でダーク配色を
@@ -518,9 +521,11 @@
   --sys-color-settings-active-bg: color-mix(in srgb, var(--ref-accent-base) 40%, transparent);
   --sys-color-status-active-bg: var(--ref-accent-base);
   --sys-color-status-active-fg: var(--ref-accent-fg);
-  /* レス番号とアンカーは文字として使う強調色なので、アクセントの文字用の色に揃える。 */
+  /* レス番号・リンク・IDの色の起点は文字として使う強調色なので、アクセントの文字用の色に揃える。 */
   --sys-color-res-num: var(--sys-color-accent-text);
   --sys-color-res-reply-link: var(--sys-color-accent-text);
+  --sys-color-table-link: var(--sys-color-accent-text);
+  --sys-color-res-id-cool: var(--sys-color-accent-text);
 }
 
 @media (prefers-reduced-motion: reduce) {

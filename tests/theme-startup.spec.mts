@@ -218,14 +218,22 @@ test("アクセント色を選ぶとレス番号とアンカーも同じ文字�
         accentText: style.getPropertyValue("--sys-color-accent-text").trim(),
         resNum: style.getPropertyValue("--sys-color-res-num").trim(),
         replyLink: style.getPropertyValue("--sys-color-res-reply-link").trim(),
+        // アンカー（>>1）・一覧のスレタイ・リンクが使う色。
+        tableLink: style.getPropertyValue("--sys-color-table-link").trim(),
+        // IDの色の起点。連投バッヂの枠はIDの色を引き継ぐ。
+        idCool: style.getPropertyValue("--sys-color-res-id-cool").trim(),
       };
     }, accent);
 
   const chosen = await readColors("rose");
   expect(chosen.resNum).toBe(chosen.accentText);
   expect(chosen.replyLink).toBe(chosen.accentText);
+  expect(chosen.tableLink).toBe(chosen.accentText);
+  expect(chosen.idCool).toBe(chosen.accentText);
   // 「カラースキームに合わせる」では、従来のリンク色のまま変えない。
   const scheme = await readColors("default");
   expect(scheme.resNum).toBe(scheme.accentText);
   expect(scheme.resNum).not.toBe(chosen.resNum);
+  expect(scheme.tableLink).not.toBe(chosen.tableLink);
+  expect(scheme.idCool).not.toBe(chosen.idCool);
 });
