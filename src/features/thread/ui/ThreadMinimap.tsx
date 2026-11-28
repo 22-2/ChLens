@@ -392,7 +392,8 @@ export const ThreadMinimap: React.FC<ThreadMinimapProps> = ({
 
       // フォントの文字中心は環境で数pxずれるため、パスで描いてホバー線と中心を厳密に合わせる。
       ctx.fillStyle = markerStyles.getPropertyValue(REPLY_HEAT_COLOR_TOKENS[heatLevel]).trim();
-      ctx.globalAlpha = heatLevel === "warm" ? 0.9 : 0.95;
+      // 返信が最も多い段階は透過させず、背景に溶けずに最も目立つようにする。
+      ctx.globalAlpha = heatLevel === "warm" ? 0.9 : heatLevel === "hot" ? 0.95 : 1;
       ctx.beginPath();
       ctx.moveTo(markerX - MINIMAP_MARKER_WIDTH, y);
       ctx.lineTo(markerX, y - MINIMAP_MARKER_HALF_HEIGHT);
