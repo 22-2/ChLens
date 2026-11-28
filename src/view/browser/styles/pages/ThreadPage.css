@@ -324,7 +324,7 @@
   scroll-margin-block: 80px;
 }
 
-/* 変更理由: 再生位置線（青）と見分け、ミニマップの既読線と同じ緑で対応させる。 */
+/* 変更理由: 既読位置の色を再生位置線とは別の意味トークンにして、ミニマップの既読線と対応させる。 */
 .thread-page__read-position {
   color: var(--sys-color-read-position);
 }

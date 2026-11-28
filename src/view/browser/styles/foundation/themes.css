@@ -127,8 +127,9 @@
   --sys-color-res-heat-hot: var(--ref-color-red-600);
   /* 変更理由: 返信が10件以上集まったレスを本文とミニマップで同じ紫で示し、ひと目で見つけられるようにする。 */
   --sys-color-res-heat-blaze: var(--ref-color-purple-700);
-  /* 既読位置は、ミニマップの表示範囲枠・再生位置線（青）や返信数の暖色と重ならない緑にする。 */
-  --sys-color-read-position: var(--ref-color-green-700);
+  /* 変更理由: 「ここから未読」は緑にすると他の強調色と並んで浮くため、アクセント色に戻す。
+     ミニマップでは表示範囲枠（面と枠）と違い、全幅の横線として描くので見分けられる。 */
+  --sys-color-read-position: var(--sys-color-accent);
   --sys-color-res-reply-link: var(--ref-color-blue-600);
   --sys-color-res-id-muted: var(--ref-color-neutral-600);
   --sys-color-res-id-cool: var(--ref-color-blue-600);
@@ -287,7 +288,7 @@
   --sys-color-res-heat-warm: var(--ref-color-dark-orange-700);
   --sys-color-res-heat-hot: var(--ref-color-dark-red-600);
   --sys-color-res-heat-blaze: var(--ref-color-dark-purple-300);
-  --sys-color-read-position: var(--ref-color-dark-green-700);
+  --sys-color-read-position: var(--sys-color-accent);
   --sys-color-res-reply-link: var(--ref-color-dark-blue-300);
   --sys-color-res-id-muted: var(--ref-color-dark-neutral-600);
   --sys-color-res-id-cool: var(--ref-color-dark-blue-300);

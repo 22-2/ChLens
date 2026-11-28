@@ -454,7 +454,7 @@ export const ThreadMinimap: React.FC<ThreadMinimapProps> = ({
     }
 
     if (readPositionY != null) {
-      // 表示範囲枠・再生位置線（青）と見分けるため、本文の既読線と同じ緑の意味トークンで描く。
+      // 本文の既読線と同じ意味トークンで描き、ミニマップと本文で既読位置の色を対応させる。
       ctx.beginPath();
       ctx.moveTo(0, readPositionY);
       ctx.lineTo(cssWidth, readPositionY);
