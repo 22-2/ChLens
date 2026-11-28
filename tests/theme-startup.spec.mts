@@ -205,3 +205,27 @@ test("保存済みのアクセント色を初期描画へ反映する", async ({
     await expect(page.locator("html")).toHaveAttribute("data-accent", "teal");
   });
 });
+
+test("アクセント色を選ぶとレス番号とアンカーも同じ文字色になる", async ({ page }) => {
+  await page.setContent('<div class="browser-shell" data-theme="dark"></div>');
+  await page.addStyleTag({ content: await readFile("debug/chrome/browser.css", "utf8") });
+  const readColors = (accent: string) =>
+    page.evaluate((nextAccent) => {
+      document.documentElement.dataset.theme = "dark";
+      document.documentElement.dataset.accent = nextAccent;
+      const style = getComputedStyle(document.querySelector(".browser-shell")!);
+      return {
+        accentText: style.getPropertyValue("--sys-color-accent-text").trim(),
+        resNum: style.getPropertyValue("--sys-color-res-num").trim(),
+        replyLink: style.getPropertyValue("--sys-color-res-reply-link").trim(),
+      };
+    }, accent);
+
+  const chosen = await readColors("rose");
+  expect(chosen.resNum).toBe(chosen.accentText);
+  expect(chosen.replyLink).toBe(chosen.accentText);
+  // 「カラースキームに合わせる」では、従来のリンク色のまま変えない。
+  const scheme = await readColors("default");
+  expect(scheme.resNum).toBe(scheme.accentText);
+  expect(scheme.resNum).not.toBe(chosen.resNum);
+});
