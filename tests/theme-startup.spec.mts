@@ -237,3 +237,22 @@ test("アクセント色を選ぶとレス番号とアンカーも同じ文字�
   expect(scheme.tableLink).not.toBe(chosen.tableLink);
   expect(scheme.idCool).not.toBe(chosen.idCool);
 });
+
+test("明るいアクセント色でも、暗い固定色の上に載せる文字は白のまま", async ({ page }) => {
+  await page.setContent('<div class="browser-shell" data-theme="dark"></div>');
+  await page.addStyleTag({ content: await readFile("debug/chrome/browser.css", "utf8") });
+  const colors = await page.evaluate(() => {
+    document.documentElement.dataset.theme = "dark";
+    document.documentElement.dataset.accent = "yellow";
+    const style = getComputedStyle(document.querySelector(".browser-shell")!);
+    return {
+      // アクセントの塗りの上の文字は、明るい黄に合わせて暗くなる。
+      accentFg: style.getPropertyValue("--sys-color-accent-fg").trim(),
+      // メディアビューアのボタンやサムネイルのバッジなど、暗い固定色の上の文字は変えない。
+      onDark: style.getPropertyValue("--sys-color-fg-on-dark").trim(),
+    };
+  });
+
+  expect(colors.accentFg).not.toBe("#fff");
+  expect(colors.onDark).toBe("#fff");
+});

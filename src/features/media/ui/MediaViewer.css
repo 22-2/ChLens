@@ -80,7 +80,7 @@
   min-width: 34px;
   border: 1px solid var(--sys-color-media-button-border);
   background: var(--sys-color-media-button-bg);
-  color: var(--sys-color-accent-fg);
+  color: var(--sys-color-fg-on-dark);
   border-radius: var(--sys-radius-md);
   cursor: pointer;
   font-size: var(--sys-font-size-sm);

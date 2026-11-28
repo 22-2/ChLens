@@ -351,7 +351,7 @@
   padding: var(--sys-space-1) var(--sys-space-2);
   border: 0;
   background: var(--sys-color-media-badge-bg);
-  color: var(--sys-color-accent-fg);
+  color: var(--sys-color-fg-on-dark);
   font-size: var(--sys-font-size-xs);
   text-align: left;
   cursor: pointer;

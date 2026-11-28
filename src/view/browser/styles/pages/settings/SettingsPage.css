@@ -445,7 +445,7 @@
 
 .browser-button.settings-page__site-action-button[data-variant="danger"]:hover:not(:disabled) {
   background: var(--sys-color-error);
-  color: var(--sys-color-accent-fg);
+  color: var(--sys-color-fg-on-dark);
 }
 
 .browser-button.settings-page__site-action-button[data-variant="danger"]:disabled {

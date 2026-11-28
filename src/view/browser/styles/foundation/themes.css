@@ -61,6 +61,9 @@
   --sys-color-accent-hover: var(--ref-color-blue-700);
   --sys-color-evidence: var(--ref-color-blue-700);
   --sys-color-accent-fg: var(--ref-color-neutral-0);
+  /* 暗い固定色（メディアの覆い・警告・エラーの塗り）の上に載せる文字色。
+     accent-fg はアクセント色に合わせて明暗が変わるので、アクセントの塗りの上以外には使わない。 */
+  --sys-color-fg-on-dark: var(--ref-color-neutral-0);
   /* 背景ではなく文字として使う強調色。ダークでは背景用の濃い青だと読みにくいため明るい青にする。 */
   --sys-color-accent-text: var(--ref-color-blue-600);
   /* アイコン操作の状態を、置き場所に依存せず共通化する。 */
@@ -226,6 +229,7 @@
   --sys-color-accent-hover: var(--ref-color-dark-blue-700);
   --sys-color-evidence: var(--ref-color-dark-blue-300);
   --sys-color-accent-fg: var(--ref-color-neutral-0);
+  --sys-color-fg-on-dark: var(--ref-color-neutral-0);
   --sys-color-accent-text: var(--ref-color-dark-blue-300);
   /* アイコン操作の状態を、置き場所に依存せず共通化する。 */
   --sys-color-icon-button-fg: var(--sys-color-text-muted);
