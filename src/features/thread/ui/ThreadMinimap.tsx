@@ -432,16 +432,22 @@ export const ThreadMinimap: React.FC<ThreadMinimapProps> = ({
       readPositionY,
     };
 
-    ctx.fillStyle = "rgba(26, 115, 232, 0.28)";
+    // 変更理由: 表示範囲枠とホバー線は固定の青ではなく、選択中のアクセント色で描く。
+    // 不透明度は globalAlpha で掛けるため、色の値はトークンのまま使える。
+    const accentColor = markerStyles.getPropertyValue("--sys-color-accent").trim();
+    ctx.fillStyle = accentColor;
+    ctx.globalAlpha = 0.28;
     ctx.fillRect(0, metrics.viewportTopPx, cssWidth, metrics.viewportHeightPx);
 
-    ctx.strokeStyle = "rgba(26, 115, 232, 0.82)";
+    ctx.strokeStyle = accentColor;
+    ctx.globalAlpha = 0.82;
     ctx.strokeRect(
       0.5,
       metrics.viewportTopPx + 0.5,
       cssWidth - 1,
       Math.max(metrics.viewportHeightPx - 1, 1),
     );
+    ctx.globalAlpha = 1;
 
     if (replayBoundary !== undefined && responseTotal > 0) {
       // レス順位を基準にし、未実測の高さが変わっても本文の再生境界と対応させる。
@@ -450,7 +456,7 @@ export const ThreadMinimap: React.FC<ThreadMinimapProps> = ({
       ctx.moveTo(0, y);
       ctx.lineTo(cssWidth, y);
       ctx.lineWidth = 2;
-      ctx.strokeStyle = markerStyles.getPropertyValue("--sys-color-accent").trim();
+      ctx.strokeStyle = accentColor;
       ctx.stroke();
     }
 
@@ -470,8 +476,10 @@ export const ThreadMinimap: React.FC<ThreadMinimapProps> = ({
       ctx.moveTo(0, hoverLineY + 0.5);
       ctx.lineTo(cssWidth, hoverLineY + 0.5);
       ctx.lineWidth = 1;
-      ctx.strokeStyle = "rgba(26, 115, 232, 0.95)";
+      ctx.strokeStyle = accentColor;
+      ctx.globalAlpha = 0.95;
       ctx.stroke();
+      ctx.globalAlpha = 1;
     }
 
     ctx.strokeStyle = "rgba(0, 0, 0, 0.12)";
