@@ -1,15 +1,51 @@
-/* アクセント色のパレット。色見本の色は themes.css の .accent-swatch が決める。 */
-.accent-color-control {
-  display: flex;
-  flex-wrap: wrap;
+/* アクセント色の選択。色見本の色は themes.css の .accent-swatch が決める。 */
+.accent-color-control__trigger {
+  display: inline-flex;
   align-items: center;
+  gap: var(--sys-space-4);
+  padding: var(--sys-space-3) var(--sys-space-6);
+  border: 1.5px solid var(--sys-color-input-border);
+  border-radius: var(--sys-radius-xl);
+  background: var(--sys-color-input-bg);
+  color: var(--sys-color-text);
+  font: inherit;
+  font-size: var(--sys-font-size-body);
+  cursor: pointer;
+}
+
+.accent-color-control__trigger:hover {
+  border-color: var(--sys-color-text-disabled);
+}
+
+.accent-color-control__trigger:focus-visible,
+.accent-color-control__trigger[aria-expanded="true"] {
+  outline: none;
+  border-color: var(--sys-color-focus-ring);
+  box-shadow: 0 0 0 4px var(--sys-color-selection);
+}
+
+.accent-color-control__panel {
+  /* 設定ページの切り抜きを避けて Portal へ出すため、他のポップアップと同じ重なり順にする。 */
+  z-index: var(--sys-z-popup-layer);
+  display: grid;
+  gap: var(--sys-space-6);
+  padding: var(--sys-space-6);
+  border: var(--sys-border-width-thin) solid var(--sys-color-border);
+  border-radius: var(--sys-radius-lg);
+  background: var(--sys-color-surface);
+  box-shadow: var(--sys-shadow-popup);
+}
+
+.accent-color-control__swatches {
+  display: grid;
+  grid-template-columns: repeat(6, var(--sys-space-10));
   gap: var(--sys-space-4);
 }
 
 .accent-color-control__default {
   padding: var(--sys-space-3) var(--sys-space-6);
   border: var(--sys-border-width-thin) solid var(--sys-color-input-border);
-  border-radius: var(--sys-radius-pill);
+  border-radius: var(--sys-radius-md);
   background: var(--sys-color-input-bg);
   color: var(--sys-color-text);
   font: inherit;
@@ -22,31 +58,37 @@
   box-shadow: 0 0 0 2px var(--sys-color-selection);
 }
 
-.accent-swatch {
+.accent-color-control__swatch {
   display: inline-flex;
+  flex: none;
   align-items: center;
   justify-content: center;
-  width: var(--sys-space-10);
-  height: var(--sys-space-10);
+  width: var(--sys-space-8);
+  height: var(--sys-space-8);
   padding: 0;
-  border: var(--sys-border-width-strong) solid transparent;
+  border: 0;
   border-radius: var(--sys-radius-pill);
   background: var(--sys-color-accent-swatch);
   color: var(--sys-color-accent-swatch-fg);
+}
+
+.accent-color-control__swatch--option {
+  width: var(--sys-space-10);
+  height: var(--sys-space-10);
   cursor: pointer;
 }
 
-.accent-swatch:hover {
+.accent-color-control__swatch--option:hover {
   box-shadow: 0 0 0 2px var(--sys-color-selection);
 }
 
-/* 選択中は枠の色が背景（面）に抜けて見えるよう、面の色で一周縁取る。 */
-.accent-swatch[aria-pressed="true"] {
-  border-color: var(--sys-color-surface);
+/* 選択中は面の色で縁取ったうえで、文字色の輪を重ねて見分ける。 */
+.accent-color-control__swatch--option[aria-pressed="true"] {
+  border: var(--sys-border-width-strong) solid var(--sys-color-surface);
   box-shadow: 0 0 0 2px var(--sys-color-text);
 }
 
-.accent-swatch:focus-visible,
+.accent-color-control__swatch--option:focus-visible,
 .accent-color-control__default:focus-visible {
   outline: 2px solid var(--sys-color-focus-ring);
   outline-offset: 2px;

@@ -333,16 +333,17 @@ export const SettingsPage: React.FC<{ tabId: string; page: SettingsPageType }> =
       }
 
       if (field.widget === "accent_palette") {
-        // 変更理由: 色は名前より見本で選ぶほうが分かりやすいため、ドロップダウンではなくパレットにする。
+        // 変更理由: 色は名前より見本で選ぶほうが分かりやすい。ただし18色を行に並べると
+        // 行が間延びするため、現在の色だけを出し、選ぶときにパレットをポップアップで開く。
         return (
           <SettingRow
             key={field.key}
+            htmlFor={id}
             label={field.title}
             description={field.description}
-            layout="stacked"
           >
             <AccentColorControl
-              ariaLabel={field.title}
+              id={id}
               value={toStringValue(value)}
               onValueChange={(nextValue) => updateFieldValue(sectionId, field.key, nextValue)}
             />
