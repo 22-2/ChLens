@@ -37,6 +37,13 @@ function readPrototypeMethod(name: "scrollIntoView" | "getBoundingClientRect"): 
   return Reflect.get(HTMLElement.prototype, name);
 }
 
+// 入力の発生時刻（timeStamp）と処理する時刻をずらせるよう、発生時刻を固定したイベントを作る。
+// jsdom の timeStamp は偽タイマーに従わないため、時刻に依存する判定は明示した値で確かめる。
+function withTimeStamp<T extends Event>(event: T, timeStamp: number): T {
+  Object.defineProperty(event, "timeStamp", { value: timeStamp });
+  return event;
+}
+
 describe("TabBar wheel switching", () => {
   beforeEach(() => {
     mocks.tabStore.state = {
@@ -514,25 +521,70 @@ describe("TabBar wheel switching", () => {
     const { container } = render(<TabBar />);
     const tabBar = container.querySelector(".tab-bar") as HTMLDivElement;
     const tab = container.querySelector('[data-tab-id="tab-2"]') as HTMLDivElement;
+    const releasedAt = 10_000;
+    const fireWheel = (deltaY: number, timeStamp: number) =>
+      fireEvent(
+        tabBar,
+        withTimeStamp(
+          new WheelEvent("wheel", { deltaY, bubbles: true, cancelable: true }),
+          timeStamp,
+        ),
+      );
 
-    fireEvent.mouseDown(tab, { button: 1 });
-    fireEvent.mouseUp(tab, { button: 1 });
+    fireEvent(
+      tab,
+      withTimeStamp(new MouseEvent("mousedown", { button: 1, bubbles: true }), releasedAt - 80),
+    );
+    fireEvent(
+      tab,
+      withTimeStamp(new MouseEvent("mouseup", { button: 1, bubbles: true }), releasedAt),
+    );
     // 閉じる操作で発行される CLOSE_TAB 以外の SELECT_TAB だけを数える。
-    fireEvent.wheel(tabBar, { deltaY: 5 });
-    fireEvent.wheel(tabBar, { deltaY: -5 });
-    vi.advanceTimersByTime(200);
-    fireEvent.wheel(tabBar, { deltaY: 40 });
+    fireWheel(5, releasedAt + 20);
+    fireWheel(-5, releasedAt + 40);
+    fireWheel(40, releasedAt + 200);
 
     expect(
       dispatchMock.mock.calls.filter(([action]) => action?.type === "SELECT_TAB"),
     ).toHaveLength(0);
 
-    vi.advanceTimersByTime(300);
-    fireEvent.wheel(tabBar, { deltaY: 40 });
+    vi.advanceTimersByTime(500);
+    fireWheel(40, releasedAt + 500);
 
     expect(
       dispatchMock.mock.calls.filter(([action]) => action?.type === "SELECT_TAB"),
     ).toHaveLength(1);
+  });
+
+  it("再描画で処理が遅れ、猶予を過ぎてから届いたぶれでもタブを切り替えない", () => {
+    const { container } = render(<TabBar />);
+    const tabBar = container.querySelector(".tab-bar") as HTMLDivElement;
+    const tab = container.querySelector('[data-tab-id="tab-2"]') as HTMLDivElement;
+    const releasedAt = 10_000;
+
+    fireEvent(
+      tab,
+      withTimeStamp(new MouseEvent("mousedown", { button: 1, bubbles: true }), releasedAt - 80),
+    );
+    fireEvent(
+      tab,
+      withTimeStamp(new MouseEvent("mouseup", { button: 1, bubbles: true }), releasedAt),
+    );
+    // 閉じた後の再描画でメインスレッドが詰まり、溜まったぶれが猶予より後にまとめて処理される。
+    vi.advanceTimersByTime(600);
+    for (const offset of [40, 90, 140]) {
+      fireEvent(
+        tabBar,
+        withTimeStamp(
+          new WheelEvent("wheel", { deltaY: 100, bubbles: true, cancelable: true }),
+          releasedAt + offset,
+        ),
+      );
+    }
+
+    expect(
+      dispatchMock.mock.calls.filter(([action]) => action?.type === "SELECT_TAB"),
+    ).toHaveLength(0);
   });
 
   it("左ボタンの操作ではホイール切り替えを妨げない", () => {
