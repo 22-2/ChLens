@@ -158,6 +158,43 @@ describe("Cache browser log branch", () => {
     expect(cache.resLength).toBe(5);
   });
 
+  it("取り込んだログを閲覧ログとして保存し、本文を読み戻せる", async () => {
+    const { default: Cache } = await import("src/core/storage/Cache");
+    const key = "https://ex.com/test/read.cgi/board/1/?read_crx_siki=abc";
+
+    await Cache.saveImportedLog({
+      key,
+      threadUrl: key,
+      title: "取り込みスレ",
+      boardUrl: "https://ex.com/board/",
+      responses: [{ num: 1, message: "取り込み本文" }],
+    });
+
+    const logs = await Cache.listLogs();
+    expect(logs).toHaveLength(1);
+    expect(logs[0]).toMatchObject({ threadUrl: key, title: "取り込みスレ", resLength: 1 });
+    await expect(Cache.getImportedLog(key)).resolves.toEqual({
+      title: "取り込みスレ",
+      responses: [{ num: 1, message: "取り込み本文" }],
+    });
+    // ログ検索は parsed.res の本文から見つけられる。
+    const found = await Cache.searchLogsPage("取り込み本文", 0, 10);
+    expect(found.logs.map((log) => log.threadUrl)).toEqual([key]);
+  });
+
+  it("同じキーで取り込み直すと上書きし、未保存のキーは null を返す", async () => {
+    const { default: Cache } = await import("src/core/storage/Cache");
+    const key = "https://ex.com/test/read.cgi/board/1/?read_crx_dat=abc";
+    const input = { key, threadUrl: key, title: "題", boardUrl: "" };
+
+    await Cache.saveImportedLog({ ...input, responses: [{ num: 1, message: "古い" }] });
+    await Cache.saveImportedLog({ ...input, responses: [{ num: 1, message: "新しい" }] });
+
+    expect(await Cache.listLogs()).toHaveLength(1);
+    expect((await Cache.getImportedLog(key))?.responses).toEqual([{ num: 1, message: "新しい" }]);
+    await expect(Cache.getImportedLog("https://ex.com/none")).resolves.toBeNull();
+  });
+
   it("本文のないdat落ち状態だけを保存しログ本文として扱わない", async () => {
     const { default: Cache } = await import("src/core/storage/Cache");
     const state = new Cache("https://ex.com/board/dat/1.dat");

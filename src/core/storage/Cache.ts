@@ -78,6 +78,25 @@ export interface LogArchiveRecord {
   kind: "thread";
 }
 
+/**
+ * ファイルから取り込んだログ。
+ * 変更理由: Sikiログやdatは通信で再取得できないため、本文ごとログとして保存し、
+ * ログ一覧から開き直せるようにする。本文の型は view 側（IRes）に依存させない。
+ */
+export interface ImportedLogInput {
+  /** 保存キー。実スレのdatパスと衝突しないよう、取り込み用のURLを渡す。 */
+  key: string;
+  threadUrl: string;
+  title: string;
+  boardUrl: string;
+  responses: readonly object[];
+}
+
+export interface ImportedLogContent {
+  title: string;
+  responses: unknown[];
+}
+
 export interface LogSearchPage {
   logs: LogSearchResult[];
   nextOffset: number;
@@ -410,6 +429,41 @@ export default class Cache {
       cache.kind = "thread";
       await cache.put();
     }
+  }
+
+  /**
+   * 取り込んだログを閲覧ログ(kind==="thread")として保存します。
+   * 同じキーなら上書きするため、同じファイルを取り込み直しても一覧に重複しない。
+   */
+  static async saveImportedLog(log: ImportedLogInput): Promise<void> {
+    const cache = new Cache(log.key);
+    // 本文は dat 文字列ではなく parsed へ置く。検索・バックアップは parsed.res を読む。
+    cache.parsed = { title: log.title, res: log.responses };
+    cache.resLength = log.responses.length;
+    cache.lastUpdated = Date.now();
+    cache.title = log.title;
+    cache.threadUrl = log.threadUrl;
+    cache.boardUrl = log.boardUrl;
+    cache.kind = "thread";
+    await cache.put();
+  }
+
+  /** 取り込み済みログの本文を読む。保存されていなければ null を返す。 */
+  static async getImportedLog(key: string): Promise<ImportedLogContent | null> {
+    const cache = new Cache(key);
+    try {
+      await cache.get();
+    } catch (error) {
+      // 未保存は通常の結果として扱い、保存先の障害だけを呼び出し側へ伝える。
+      if (error instanceof Error && error.message === "キャッシュが存在しません") return null;
+      throw error;
+    }
+
+    if (!isRecord(cache.parsed) || !Array.isArray(cache.parsed.res)) return null;
+    return {
+      title: typeof cache.parsed.title === "string" ? cache.parsed.title : (cache.title ?? ""),
+      responses: cache.parsed.res,
+    };
   }
 
   /**

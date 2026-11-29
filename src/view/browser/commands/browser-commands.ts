@@ -38,6 +38,7 @@ import {
   type CommandTarget,
   executeCommandRequest,
 } from "src/view/browser/commands/command-runtime";
+import { openLogFiles } from "src/view/browser/commands/open-log-files";
 import {
   getOpenUrlFromCommandId,
   getOpenUrlInNewTabFromCommandId,
@@ -67,17 +68,9 @@ import {
   parseInternalBrowserPage,
   parseInternalBrowserPageStrict,
 } from "src/view/browser/utils/link-routing";
-import {
-  parseLocalDatFiles,
-  registerLocalDatThread,
-  selectLocalDatFiles,
-} from "src/view/browser/utils/local-dat";
+import { localDatImportFormat } from "src/view/browser/utils/local-dat";
 import { getManualRefreshScopeKey, runManualRefresh } from "src/view/browser/utils/manual-refresh";
-import {
-  parseSikiLogFile,
-  registerSikiLogThread,
-  selectSikiLogFile,
-} from "src/view/browser/utils/siki-log";
+import { sikiLogImportFormat } from "src/view/browser/utils/siki-log";
 import {
   createBoardPage,
   createQuickAccessPage,
@@ -204,75 +197,6 @@ async function importOpenThreadTabs(context: BrowserCommandContext): Promise<voi
 
   getCommandToast(context).success(
     `${pagesToImport.length.toLocaleString("ja-JP")}件のスレタブを取り込みました`,
-  );
-}
-
-async function openSikiLogFile(context: BrowserCommandContext): Promise<void> {
-  const file = await selectSikiLogFile();
-  if (!file) {
-    return;
-  }
-
-  try {
-    const parsed = await parseSikiLogFile(file);
-    const page = registerSikiLogThread(parsed);
-    // 変更理由: Sikiログは通信で再取得できないため、選択直後に本文を登録してから
-    // 通常のスレッドタブ経路へ渡し、既存の検索・アンカー・ポップアップ表示を共有する。
-    context.dispatch(tabActions.openInNewTab(page));
-    getCommandToast(context).success(`Sikiログ「${parsed.title}」を開きました`);
-  } catch (error: unknown) {
-    // ファイル選択後の解析失敗は画面上でも知らせつつ、元のエラーをログへ残す。
-    logger.error("Sikiログを開けませんでした", {
-      fileName: file.name,
-      error,
-    });
-    getCommandToast(context).error(
-      error instanceof Error ? error.message : "Sikiログを開けませんでした",
-    );
-  }
-}
-
-async function openLocalDatFiles(context: BrowserCommandContext): Promise<void> {
-  const files = await selectLocalDatFiles();
-  if (files.length === 0) {
-    return;
-  }
-
-  const { parsed, failures } = await parseLocalDatFiles(files);
-  const toast = getCommandToast(context);
-
-  for (const thread of parsed) {
-    // 変更理由: datはファイルだけで再取得できないため、Sikiログと同じく本文を登録してから
-    // 通常のスレッドタブ経路へ渡し、検索・アンカー・NG表示を共有する。
-    context.dispatch(tabActions.openInNewTab(registerLocalDatThread(thread)));
-  }
-
-  for (const failure of failures) {
-    logger.error("datファイルを開けませんでした", {
-      fileName: failure.fileName,
-      error: failure.error,
-    });
-  }
-
-  if (parsed.length > 0) {
-    toast.success(
-      parsed.length === 1
-        ? `datファイル「${parsed[0]?.title}」を開きました`
-        : `datファイルを${parsed.length}件開きました`,
-    );
-  }
-
-  if (failures.length === 0) {
-    return;
-  }
-  const [firstFailure] = failures;
-  // 1件だけ選んだ場合は従来どおり原因をそのまま見せ、複数の場合はファイル名で失敗分を示す。
-  toast.error(
-    files.length === 1 && firstFailure.error instanceof Error
-      ? firstFailure.error.message
-      : `${failures.length}件のdatファイルを開けませんでした: ${failures
-          .map(({ fileName }) => fileName)
-          .join("、")}`,
   );
 }
 
@@ -417,22 +341,23 @@ const CORE_COMMAND_DEFINITIONS: readonly BrowserCommandDefinition[] = [
     id: "navigation.open-siki-log",
     label: "Sikiの掲示板ログファイルを開く",
     englishLabel: "Open Siki Board Log File",
-    description: "SikiのJSONログを読み込み、スレッドを新しいタブで開きます",
+    description:
+      "SikiのJSONログをログとして保存し、スレッドを新しいタブで開きます。複数のファイルをまとめて選べます",
     keywords: ["Siki", "ログ", "JSON", "過去ログ", "ファイル"],
     group: "navigation",
     icon: FileJson,
-    run: openSikiLogFile,
+    run: (context) => openLogFiles(context, sikiLogImportFormat),
   },
   {
     id: "navigation.open-local-dat",
     label: "ローカルのdatファイルを開く",
     englishLabel: "Open Local DAT File",
     description:
-      "ローカルに保存されたdatファイルを読み込み、スレッドを新しいタブで開きます。複数のファイルをまとめて選べます",
+      "ローカルに保存されたdatファイルをログとして保存し、スレッドを新しいタブで開きます。複数のファイルをまとめて選べます",
     keywords: ["dat", "ファイル", "ローカル", "過去ログ", "Shift_JIS", "複数"],
     group: "navigation",
     icon: FileJson,
-    run: openLocalDatFiles,
+    run: (context) => openLogFiles(context, localDatImportFormat),
   },
   {
     id: "navigation.import-open-thread-tabs",

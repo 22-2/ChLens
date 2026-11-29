@@ -1,9 +1,4 @@
-import { getImportedThread, isImportedThreadUrl } from "src/view/browser/utils/imported-thread";
-import {
-  parseLocalDatFiles,
-  parseLocalDatText,
-  registerLocalDatThread,
-} from "src/view/browser/utils/local-dat";
+import { parseLocalDatText } from "src/view/browser/utils/local-dat";
 import { describe, expect, it } from "vite-plus/test";
 
 describe("ローカルdat", () => {
@@ -36,37 +31,5 @@ describe("ローカルdat", () => {
 
   it("レスが一つも無いdatを拒否する", () => {
     expect(() => parseLocalDatText("", "empty.dat")).toThrow("表示できるレスがありません");
-  });
-
-  it("複数のdatを選択順に解析し、失敗したファイルがあっても残りを読み込む", async () => {
-    // datはShift_JISとして読まれるため、テストデータはどちらの文字コードでも同じ並びになるASCIIにする。
-    const createFile = (name: string, text: string): Pick<File, "name" | "arrayBuffer"> => ({
-      name,
-      arrayBuffer: async () => new TextEncoder().encode(text).buffer as ArrayBuffer,
-    });
-    const files = [
-      createFile("1.dat", "name<>sage<>2026/10/17 12:00:00.00 ID:x<>body<>first"),
-      createFile("broken.dat", ""),
-      createFile("3.dat", "name<>sage<>2026/10/17 12:00:00.00 ID:y<>body<>third"),
-    ];
-
-    const { parsed, failures } = await parseLocalDatFiles(files);
-
-    expect(parsed.map(({ title }) => title)).toEqual(["first", "third"]);
-    expect(failures.map(({ fileName }) => fileName)).toEqual(["broken.dat"]);
-  });
-
-  it("登録時に同じdatを別タブとして識別する", () => {
-    const parsed = parseLocalDatText(
-      "名無し<>sage<>2026/10/17(土) 12:00:00.00 ID:x<>本文<>題名",
-      "1.dat",
-    );
-
-    const firstPage = registerLocalDatThread(parsed);
-    const secondPage = registerLocalDatThread(parsed);
-
-    expect(firstPage.threadUrl).not.toBe(secondPage.threadUrl);
-    expect(isImportedThreadUrl(firstPage.threadUrl)).toBe(true);
-    expect(getImportedThread(firstPage.threadUrl)?.responses[0]?.message).toBe("本文");
   });
 });

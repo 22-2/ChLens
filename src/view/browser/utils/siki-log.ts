@@ -1,9 +1,12 @@
 import { createLogger } from "src/app/logger";
 import type { IRes } from "src/service-container/interfaces";
 import type { ThreadPage } from "src/view/browser/types";
-import { registerImportedThread } from "src/view/browser/utils/imported-thread";
-import { parseInternalBrowserPage } from "src/view/browser/utils/link-routing";
-import { selectLocalFile } from "src/view/browser/utils/local-file";
+import type { ParsedImportedLog } from "src/view/browser/utils/imported-thread";
+import {
+  getBoardUrlFromThreadUrl,
+  parseInternalBrowserPage,
+} from "src/view/browser/utils/link-routing";
+import type { LogImportFormat } from "src/view/browser/utils/log-import";
 
 const logger = createLogger("view/browser");
 
@@ -25,11 +28,7 @@ interface SikiLogDocument {
   thread_array?: unknown;
 }
 
-export interface ParsedSikiLog {
-  title: string;
-  threadUrl: string;
-  responses: IRes[];
-}
+export type ParsedSikiLog = ParsedImportedLog;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
@@ -157,6 +156,7 @@ export function parseSikiLogDocument(value: unknown, sourceName = "Sikiログ"):
   return {
     title,
     threadUrl: page.threadUrl,
+    boardUrl: getBoardUrlFromThreadUrl(page.threadUrl),
     responses,
   };
 }
@@ -173,10 +173,10 @@ export async function parseSikiLogFile(file: Pick<File, "name" | "text">): Promi
   return parseSikiLogDocument(value, file.name);
 }
 
-export function selectSikiLogFile(): Promise<File | null> {
-  return selectLocalFile(".json,application/json");
-}
-
-export function registerSikiLogThread(parsed: ParsedSikiLog): ThreadPage {
-  return registerImportedThread(SIKI_LOG_QUERY_KEY, parsed.threadUrl, parsed);
-}
+/** Sikiログの取り込み形式。複数選択・保存・表示は `importLogFiles` が共通で行う。 */
+export const sikiLogImportFormat: LogImportFormat = {
+  label: "Sikiログ",
+  accept: ".json,application/json",
+  queryKey: SIKI_LOG_QUERY_KEY,
+  parseFile: parseSikiLogFile,
+};

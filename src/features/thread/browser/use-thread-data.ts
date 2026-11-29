@@ -32,7 +32,8 @@ import {
   restoreRootSelection,
   type RootSelectionSnapshot,
 } from "src/view/browser/utils/dom-selection";
-import { getImportedThread, isImportedThreadUrl } from "src/view/browser/utils/imported-thread";
+import { isImportedThreadUrl } from "src/view/browser/utils/imported-thread";
+import { loadImportedThread } from "src/view/browser/utils/log-import";
 import {
   consumeManualRefresh,
   getManualRefreshScopeKey,
@@ -260,7 +261,14 @@ export function useThreadData(
       }
       titleUpdatedRef.current = false;
 
-      const importedThread = getImportedThread(page.threadUrl);
+      // 変更理由: 再起動後やログ一覧から開いた取り込みログはメモリに本文がないため、
+      // ログDBから読み戻す。読み込み中に別の取得が始まった場合は古い結果を反映しない。
+      const importedThread = isImportedThreadUrl(page.threadUrl)
+        ? await loadImportedThread(page.threadUrl)
+        : null;
+      if (!isCurrentRequest()) {
+        return;
+      }
       if (importedThread) {
         // 変更理由: ファイルから読んだスレには再取得先の通信がないため、登録済み本文を使い、
         // 通常スレと同じ検索・NG・アンカー処理へそのまま流す。

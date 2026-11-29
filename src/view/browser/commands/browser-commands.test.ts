@@ -31,10 +31,9 @@ const browserCommandMocks = vi.hoisted(() => {
     encodeThreadAsToonMock: vi.fn(),
     estimateToonTokenCountMock: vi.fn<() => number>(),
     getThreadMock: vi.fn(),
-    parseSikiLogFileMock: vi.fn(),
-    registerSikiLogThreadMock: vi.fn(),
+    importLogFilesMock: vi.fn(),
     requestThreadResJumpMock: vi.fn(),
-    selectSikiLogFileMock: vi.fn(),
+    selectLogImportFilesMock: vi.fn(),
     removeTabsMock,
     queryTabsMock,
     toastErrorMock: vi.fn(),
@@ -53,10 +52,9 @@ const {
   encodeThreadAsToonMock,
   estimateToonTokenCountMock,
   getThreadMock,
-  parseSikiLogFileMock,
-  registerSikiLogThreadMock,
+  importLogFilesMock,
   requestThreadResJumpMock,
-  selectSikiLogFileMock,
+  selectLogImportFilesMock,
   removeTabsMock,
   queryTabsMock,
   toastErrorMock,
@@ -84,13 +82,12 @@ vi.mock("src/view/browser/utils/thread-toon", () => ({
   estimateToonTokenCount: browserCommandMocks.estimateToonTokenCountMock,
 }));
 
-vi.mock("src/view/browser/utils/siki-log", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("src/view/browser/utils/siki-log")>();
+vi.mock("src/view/browser/utils/log-import", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("src/view/browser/utils/log-import")>();
   return {
     ...actual,
-    parseSikiLogFile: browserCommandMocks.parseSikiLogFileMock,
-    registerSikiLogThread: browserCommandMocks.registerSikiLogThreadMock,
-    selectSikiLogFile: browserCommandMocks.selectSikiLogFileMock,
+    importLogFiles: browserCommandMocks.importLogFilesMock,
+    selectLogImportFiles: browserCommandMocks.selectLogImportFilesMock,
   };
 });
 
@@ -155,17 +152,8 @@ describe("browser commands", () => {
     askBoardTitleByUrlMock.mockResolvedValue("Software");
     encodeThreadAsToonMock.mockReturnValue("title: Thread");
     estimateToonTokenCountMock.mockReturnValue(1234);
-    selectSikiLogFileMock.mockResolvedValue(null);
-    parseSikiLogFileMock.mockResolvedValue({
-      title: "Sikiスレッド",
-      threadUrl: "https://example.com/test/read.cgi/board/123/",
-      responses: [],
-    });
-    registerSikiLogThreadMock.mockReturnValue({
-      type: "thread",
-      title: "Sikiスレッド",
-      threadUrl: "https://example.com/test/read.cgi/board/123/?read_crx_siki=1",
-    });
+    selectLogImportFilesMock.mockResolvedValue([]);
+    importLogFilesMock.mockResolvedValue({ imported: [], failures: [], saveFailures: [] });
     getThreadMock.mockResolvedValue({
       url: "https://egg.5ch.net/test/read.cgi/software/123/",
       title: "Thread",
@@ -198,10 +186,9 @@ describe("browser commands", () => {
     encodeThreadAsToonMock.mockReset();
     estimateToonTokenCountMock.mockReset();
     getThreadMock.mockReset();
-    parseSikiLogFileMock.mockReset();
-    registerSikiLogThreadMock.mockReset();
+    importLogFilesMock.mockReset();
     requestThreadResJumpMock.mockReset();
-    selectSikiLogFileMock.mockReset();
+    selectLogImportFilesMock.mockReset();
     removeTabsMock.mockReset();
     queryTabsMock.mockReset();
     toastErrorMock.mockReset();
@@ -227,26 +214,84 @@ describe("browser commands", () => {
 
   it("Sikiログを選択すると本文を新しいタブで開く", async () => {
     const { context, dispatch } = createContext({ type: "boardList", title: "ホーム" });
-    const file = {
-      name: "thread.json",
-      text: vi.fn<() => Promise<string>>(),
-    } as unknown as File;
+    const file = { name: "thread.json" } as unknown as File;
     const page = {
       type: "thread" as const,
       title: "Sikiスレッド",
       threadUrl: "https://example.com/test/read.cgi/board/123/?read_crx_siki=1",
     };
-    selectSikiLogFileMock.mockResolvedValue(file);
-    registerSikiLogThreadMock.mockReturnValue(page);
+    selectLogImportFilesMock.mockResolvedValue([file]);
+    importLogFilesMock.mockResolvedValue({
+      imported: [{ page, title: "Sikiスレッド" }],
+      failures: [],
+      saveFailures: [],
+    });
 
     await expect(executeBrowserCommand("navigation.open-siki-log", context)).resolves.toBe(true);
 
-    expect(parseSikiLogFileMock).toHaveBeenCalledWith(file);
-    expect(registerSikiLogThreadMock).toHaveBeenCalledWith(
-      expect.objectContaining({ title: "Sikiスレッド" }),
+    expect(importLogFilesMock).toHaveBeenCalledWith(
+      expect.objectContaining({ label: "Sikiログ" }),
+      [file],
     );
     expect(dispatch).toHaveBeenCalledWith({ type: "OPEN_IN_NEW_TAB", page });
     expect(toastSuccessMock).toHaveBeenCalledWith("Sikiログ「Sikiスレッド」を開きました");
+  });
+
+  it("datも同じ取り込み処理で複数ファイルを開き、失敗分だけ知らせる", async () => {
+    const { context, dispatch } = createContext({ type: "boardList", title: "ホーム" });
+    const files = [{ name: "1.dat" }, { name: "broken.dat" }, { name: "3.dat" }] as File[];
+    const pages = ["1", "3"].map((key) => ({
+      type: "thread" as const,
+      title: `スレ${key}`,
+      threadUrl: `https://local-dat.invalid/local/dat/${key}.dat?read_crx_dat=${key}`,
+    }));
+    selectLogImportFilesMock.mockResolvedValue(files);
+    importLogFilesMock.mockResolvedValue({
+      imported: pages.map((page) => ({ page, title: page.title })),
+      failures: [{ fileName: "broken.dat", error: new Error("壊れています") }],
+      saveFailures: [],
+    });
+
+    await expect(executeBrowserCommand("navigation.open-local-dat", context)).resolves.toBe(true);
+
+    expect(importLogFilesMock).toHaveBeenCalledWith(
+      expect.objectContaining({ label: "datファイル" }),
+      files,
+    );
+    expect(dispatch).toHaveBeenCalledTimes(2);
+    expect(toastSuccessMock).toHaveBeenCalledWith("datファイルを2件開きました");
+    expect(toastErrorMock).toHaveBeenCalledWith("1件のdatファイルを開けませんでした: broken.dat");
+  });
+
+  it("ログへの保存に失敗しても開き、保存できなかったことを知らせる", async () => {
+    const { context, dispatch } = createContext({ type: "boardList", title: "ホーム" });
+    const page = {
+      type: "thread" as const,
+      title: "Sikiスレッド",
+      threadUrl: "https://example.com/test/read.cgi/board/123/?read_crx_siki=1",
+    };
+    selectLogImportFilesMock.mockResolvedValue([{ name: "thread.json" }]);
+    importLogFilesMock.mockResolvedValue({
+      imported: [{ page, title: "Sikiスレッド" }],
+      failures: [],
+      saveFailures: [{ fileName: "thread.json", error: new Error("保存先エラー") }],
+    });
+
+    await executeBrowserCommand("navigation.open-siki-log", context);
+
+    expect(dispatch).toHaveBeenCalledWith({ type: "OPEN_IN_NEW_TAB", page });
+    expect(toastErrorMock).toHaveBeenCalledWith(
+      "Sikiログは開きましたが、ログへ保存できませんでした: thread.json",
+    );
+  });
+
+  it("ファイルを選ばなければ何もしない", async () => {
+    const { context, dispatch } = createContext({ type: "boardList", title: "ホーム" });
+
+    await executeBrowserCommand("navigation.open-local-dat", context);
+
+    expect(importLogFilesMock).not.toHaveBeenCalled();
+    expect(dispatch).not.toHaveBeenCalled();
   });
 
   it("閉じたタブがないと再オープンを無効化し、履歴があれば既存actionを送る", async () => {

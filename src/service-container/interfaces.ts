@@ -85,6 +85,8 @@ export type IThreadLogService = Pick<
   | "deleteLogs"
   | "getLogArchiveRecords"
   | "replaceLogArchiveRecords"
+  | "saveImportedLog"
+  | "getImportedLog"
 >;
 
 /** 投稿済みImgur画像の削除機能。ビューから機能実装を直接参照しないための境界。 */

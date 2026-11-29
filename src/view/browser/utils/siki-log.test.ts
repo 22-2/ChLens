@@ -1,5 +1,4 @@
-import { getImportedThread, isImportedThreadUrl } from "src/view/browser/utils/imported-thread";
-import { parseSikiLogDocument, registerSikiLogThread } from "src/view/browser/utils/siki-log";
+import { parseSikiLogDocument } from "src/view/browser/utils/siki-log";
 import { describe, expect, it } from "vite-plus/test";
 
 describe("Sikiログ", () => {
@@ -47,20 +46,6 @@ describe("Sikiログ", () => {
       { num: 7000, message: "一" },
       { num: 7002, message: "三" },
     ]);
-  });
-
-  it("登録時に同一URLの別ログを別タブとして識別する", () => {
-    const parsed = parseSikiLogDocument({
-      location: "https://example.com/test/read.cgi/board/100/",
-      thread_array: [{ body: "本文" }],
-    });
-
-    const firstPage = registerSikiLogThread(parsed);
-    const secondPage = registerSikiLogThread(parsed);
-
-    expect(firstPage.threadUrl).not.toBe(secondPage.threadUrl);
-    expect(isImportedThreadUrl(firstPage.threadUrl)).toBe(true);
-    expect(getImportedThread(firstPage.threadUrl)?.responses[0]?.message).toBe("本文");
   });
 
   it("locationまたは本文がないJSONを拒否する", () => {

@@ -48,6 +48,8 @@ export function setupBrowserViewServices(): void {
     deleteLogs: () => Cache.deleteLogs(),
     getLogArchiveRecords: () => Cache.getLogArchiveRecords(),
     replaceLogArchiveRecords: (...args) => Cache.replaceLogArchiveRecords(...args),
+    saveImportedLog: (...args) => Cache.saveImportedLog(...args),
+    getImportedLog: (...args) => Cache.getImportedLog(...args),
   };
   container.imgurImages = {
     getDeletableImageUrls: async (imageUrls) => {
