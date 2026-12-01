@@ -3,6 +3,7 @@ import { NgStatusProvider, useNgStatus } from "src/features/ng/browser/use-ng-st
 import { useThreadVirtualList } from "src/features/thread/browser/use-thread-virtual-list";
 import * as heightEstimate from "src/features/thread/domain/res-height-estimate";
 import type { IRes } from "src/service-container/interfaces";
+import { requestScrollToEnd } from "src/view/browser/utils/scroll-to-end-request";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 const mocks = vi.hoisted(() => ({
@@ -80,6 +81,28 @@ describe("TanStack Virtualを使ったレス一覧", () => {
 
     expect(scrollToOffset).toHaveBeenCalledWith(item.start - 10);
     expect(scrollToIndex).not.toHaveBeenCalled();
+  });
+  it("最下部への移動の依頼を、実測で高さが変わっても着く仮想リストの移動で受ける", () => {
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+    const panel = document.createElement("div");
+    scrollContainerRef.current = panel;
+    const { result, unmount } = setup();
+    const scrollToEnd = vi.spyOn(result.current.list.virtualizer, "scrollToEnd");
+
+    expect(requestScrollToEnd(panel, window)).toBe(true);
+    expect(scrollToEnd).toHaveBeenCalledOnce();
+
+    // アンマウント後は受け取らず、呼び出し側が直接移動できるようにする。
+    unmount();
+    expect(requestScrollToEnd(panel, window)).toBe(false);
+    expect(scrollToEnd).toHaveBeenCalledOnce();
   });
   it("固定ヘッダーの高さをジャンプ先の上余白に反映する", () => {
     vi.stubGlobal(

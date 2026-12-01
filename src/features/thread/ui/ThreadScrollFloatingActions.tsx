@@ -20,6 +20,7 @@ import {
   useFilterToolbarOpen,
   useFilterToolbarPinned,
 } from "src/view/browser/utils/filter-toolbar-open-state";
+import { requestScrollToEnd } from "src/view/browser/utils/scroll-to-end-request";
 
 interface ThreadScrollFloatingActionsProps {
   rootRef: RefObject<HTMLDivElement | null>;
@@ -269,6 +270,9 @@ export const ThreadScrollFloatingActions: React.FC<ThreadScrollFloatingActionsPr
     if (!scrollContainer) {
       return;
     }
+
+    // 仮想リストが受け取れるなら、実測で高さが変わっても最下部へ着くよう移動を任せる。
+    if (requestScrollToEnd(scrollContainer, viewWindow)) return;
 
     // スクロール位置を即時に確定させ、既存の自動更新境界判定も同じフレームで追従させる。
     scrollContainer.scrollTo({ top: scrollContainer.scrollHeight, behavior: "auto" });

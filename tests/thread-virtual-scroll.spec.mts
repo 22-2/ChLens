@@ -1,3 +1,5 @@
+import type { Page } from "@playwright/test";
+
 import { expect, test } from "./fixtures.mjs";
 import {
   expectViewportAnchor,
@@ -17,6 +19,18 @@ const MAX_RENDERED_RESPONSES = 80;
 const WHEEL_STEPS = 30;
 const WHEEL_DELTA = 120;
 const ACTIVE_PANEL = '.content-area__tab-panel[data-active="true"]';
+
+/** 実測による全体の高さの変化が収まった後も、表示中のタブが最下部に着いていることを確かめる。 */
+async function expectAtBottom(page: Page) {
+  await waitForScrollSettled(page);
+  await expect
+    .poll(() =>
+      page
+        .locator(ACTIVE_PANEL)
+        .evaluate((panel) => panel.scrollHeight - panel.scrollTop - panel.clientHeight),
+    )
+    .toBeLessThanOrEqual(2);
+}
 
 test.describe("大きなスレッドのスクロール位置", () => {
   test("別のタブへ切り替えて戻ると、同じレスが同じずれ量で表示される", async ({
@@ -206,6 +220,53 @@ test.describe("大きなスレッドのスクロール位置", () => {
       page.locator(ACTIVE_PANEL).locator('.thread-page__responses [data-res-num="805"]'),
     ).toBeInViewport();
     expect((await readViewportAnchor(page))?.resNum).toBe(805);
+  });
+
+  // 変更理由: スレを開いた直後は大半のレスが未計測で、全体の高さは推定値になっている。
+  // その推定値の末尾へ一度だけ移動すると、最下部のレスを実測した後に全体が伸びて、
+  // 最下部の少し手前で止まっていた。実測で高さが変わっても最下部へ着くことを確かめる。
+  test("スレを開いた直後に下へジャンプしても、最下部まで移動する", async ({
+    page,
+    extensionId,
+    localBoard,
+  }) => {
+    const thread = localBoard.addLargeThread(RESPONSE_COUNT);
+    await openThreadFromBoard(page, extensionId, localBoard.boardUrl, thread.title);
+    await waitForThreadLoaded(page, thread.threadUrl, RESPONSE_COUNT);
+
+    await page.getByRole("button", { name: "下へジャンプ" }).click();
+
+    await expectAtBottom(page);
+    await expect(
+      page
+        .locator(ACTIVE_PANEL)
+        .locator(`.thread-page__responses [data-res-num="${RESPONSE_COUNT}"]`),
+    ).toBeInViewport();
+  });
+
+  test("スレを開いた直後に下向きのマウスジェスチャーをしても、最下部まで移動する", async ({
+    page,
+    extensionId,
+    localBoard,
+  }) => {
+    const thread = localBoard.addLargeThread(RESPONSE_COUNT);
+    await openThreadFromBoard(page, extensionId, localBoard.boardUrl, thread.title);
+    await waitForThreadLoaded(page, thread.threadUrl, RESPONSE_COUNT);
+
+    const box = (await page.locator(ACTIVE_PANEL).boundingBox())!;
+    const startX = box.x + box.width / 2;
+    const startY = box.y + box.height / 3;
+    await page.mouse.move(startX, startY);
+    await page.mouse.down({ button: "right" });
+    await page.mouse.move(startX, startY + 120, { steps: 6 });
+    await page.mouse.up({ button: "right" });
+
+    await expectAtBottom(page);
+    await expect(
+      page
+        .locator(ACTIVE_PANEL)
+        .locator(`.thread-page__responses [data-res-num="${RESPONSE_COUNT}"]`),
+    ).toBeInViewport();
   });
 
   test("自動更新の新着は、最下部では追従し、途中まで読んでいる位置は動かさない", async ({

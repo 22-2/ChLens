@@ -28,6 +28,7 @@ import { useLatestRef } from "src/view/browser/hooks/use-latest-ref";
 import { useViewSurface } from "src/view/browser/hooks/use-view-surface";
 import { resolveNgDisplayMode } from "src/view/browser/utils/ng-display-mode";
 import { SCROLL_LAYOUT_CORRECTION_EVENT } from "src/view/browser/utils/scroll-layout-correction";
+import { SCROLL_TO_END_REQUEST_EVENT } from "src/view/browser/utils/scroll-to-end-request";
 
 export type VirtualKey = string | number;
 
@@ -320,6 +321,22 @@ export function useThreadVirtualList({
     // 位置がすでに合っているとscrollイベントは出ず、仮想リストの内部の位置が古いまま残るため、読み直させる。
     container.dispatchEvent(new Event("scroll"));
   }, [isActive, scrollContainerRef, virtualizer]);
+
+  // 変更理由: 下へジャンプやジェスチャーが `scrollHeight` へ直接移動すると、未計測のレスの
+  // 推定高さが実測で伸びた分だけ、最下部の手前で止まっていた。仮想リストの scrollToEnd は
+  // 実測で高さが変わるたびに目標を最下部へ取り直すので、移動はこちらで受けて実行する。
+  useEffect(() => {
+    const container = scrollContainerRef.current;
+    if (!container) return;
+    const handleScrollToEndRequest = (event: Event) => {
+      virtualizer.scrollToEnd();
+      // 受け取ったことを伝え、呼び出し側が重ねて直接移動しないようにする。
+      event.preventDefault();
+    };
+    container.addEventListener(SCROLL_TO_END_REQUEST_EVENT, handleScrollToEndRequest);
+    return () =>
+      container.removeEventListener(SCROLL_TO_END_REQUEST_EVENT, handleScrollToEndRequest);
+  }, [scrollContainerRef, virtualizer]);
 
   const previousKeyCountRef = useRef(keys.length);
   useLayoutEffect(() => {

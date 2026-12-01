@@ -6,6 +6,7 @@ import { useManualPauseStore } from "src/features/auto-refresh/browser/manual-pa
 import { ThreadScrollFloatingActions } from "src/features/thread/ui/ThreadScrollFloatingActions";
 import { container } from "src/service-container/index";
 import { registerFilterToggle } from "src/view/browser/extension/page-actions";
+import { SCROLL_TO_END_REQUEST_EVENT } from "src/view/browser/utils/scroll-to-end-request";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 function createRect(): DOMRect {
@@ -170,6 +171,18 @@ describe("ThreadScrollFloatingActions", () => {
 
     fireEvent.click(button);
     expect(scrollTo).toHaveBeenCalledWith({ top: 500, behavior: "auto" });
+  });
+
+  it("仮想リストが最下部への移動を受け取ったら、直接は移動しない", () => {
+    scrollTop = 0;
+    const { panel, scrollTo } = renderActions();
+    const handler = vi.fn((event: Event) => event.preventDefault());
+    panel.addEventListener(SCROLL_TO_END_REQUEST_EVENT, handler);
+
+    fireEvent.click(screen.getByRole("button", { name: "下へジャンプ" }));
+
+    expect(handler).toHaveBeenCalledOnce();
+    expect(scrollTo).not.toHaveBeenCalled();
   });
 
   it("スクロール位置が変わっても操作ボタンの場所を維持する", () => {

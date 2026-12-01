@@ -7,6 +7,7 @@ import {
   summarizeVerticalGesture,
 } from "src/view/browser/utils/gesture";
 import { SCROLL_JUMP_EVENT } from "src/view/browser/utils/scroll-jump-event";
+import { requestScrollToEnd } from "src/view/browser/utils/scroll-to-end-request";
 
 export function useMouseGesture(
   rootRef: RefObject<HTMLDivElement | null>,
@@ -201,7 +202,11 @@ export function useMouseGesture(
       if (completedGesture === "Up") {
         scrollContainer.scrollTop = 0;
       } else if (completedGesture === "Down") {
-        scrollContainer.scrollTop = scrollContainer.scrollHeight;
+        // 仮想リストが受け取れるなら、実測で高さが変わっても最下部へ着くよう移動を任せる。
+        // 受け取る側がないページだけ、従来どおり直接移動する。
+        if (!requestScrollToEnd(scrollContainer, surfaceWindow)) {
+          scrollContainer.scrollTop = scrollContainer.scrollHeight;
+        }
       }
       // scrollイベントは次のフレームまで届かないため、移動したことを同期で知らせる。
       scrollContainer.dispatchEvent(new surfaceGlobal.Event(SCROLL_JUMP_EVENT));
