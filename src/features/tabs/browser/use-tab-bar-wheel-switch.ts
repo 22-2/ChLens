@@ -9,6 +9,10 @@ const TAB_SWITCH_WHEEL_BASE_COOLDOWN_MS = 150;
 // 中ボタン操作の前後だけは切り替えを無視する。通常のホイール回転には影響しない。
 const MIDDLE_BUTTON_MASK = 4;
 const MIDDLE_BUTTON_WHEEL_GUARD_MS = 350;
+// 変更理由: フリースピン（高速回転）式のホイールは、中クリックで弾かれると離した後も
+// 惰性で回り続け、固定の猶予（350ms）を過ぎてから選択タブが連続で動いていた。
+// 猶予内に始まったホイール入力は一続きのぶれとして扱い、入力がこの時間途切れるまで無視し続ける。
+const MIDDLE_BUTTON_WHEEL_QUIET_GAP_MS = 200;
 // 入力が起きてから処理されるまでにこれ以上かかったホイールは、遅れて届いたものとして記録する。
 const DELAYED_WHEEL_LOG_THRESHOLD_MS = 100;
 
@@ -29,6 +33,12 @@ export function useTabBarWheelSwitch(
   const lastWheelSwitchAtRef = useRef(0);
   // 中ボタンを最後に押した、または離した入力の発生時刻（Event.timeStamp）。
   const lastMiddleButtonAtRef = useRef(Number.NEGATIVE_INFINITY);
+  // 中ボタン由来として無視している一続きのホイール入力。最後に無視した入力の発生時刻と件数を持つ。
+  const suppressedWheelBurstRef = useRef<{
+    startedAt: number;
+    lastAt: number;
+    count: number;
+  } | null>(null);
 
   // ホイールは一覧のスクロールに使わず、選択タブを前後に切り替えるためだけに使う。
   // 一覧のスクロールはスクロールバーで行う。
@@ -43,19 +53,41 @@ export function useTabBarWheelSwitch(
       // 一瞬置いてから選択タブが連続で動いていた。入力が起きた時刻どうしで比べ、
       // 処理の遅れに左右されないようにする。
       const sinceMiddleButtonMs = e.timeStamp - lastMiddleButtonAtRef.current;
-      if (
+      const burst = suppressedWheelBurstRef.current;
+      const isNearMiddleButton =
         (e.buttons & MIDDLE_BUTTON_MASK) !== 0 ||
-        sinceMiddleButtonMs < MIDDLE_BUTTON_WHEEL_GUARD_MS
-      ) {
-        recordDebugEvent("tabs", "中ボタン操作の前後のホイールを無視しました", {
-          deltaX: e.deltaX,
-          deltaY: e.deltaY,
-          deltaMode: e.deltaMode,
-          buttons: e.buttons,
-          sinceMiddleButtonMs: Math.round(sinceMiddleButtonMs),
-          dispatchDelayMs: getDispatchDelayMs(e),
-        });
+        sinceMiddleButtonMs < MIDDLE_BUTTON_WHEEL_GUARD_MS;
+      const continuesBurst =
+        burst !== null && e.timeStamp - burst.lastAt < MIDDLE_BUTTON_WHEEL_QUIET_GAP_MS;
+      if (isNearMiddleButton || continuesBurst) {
+        if (burst === null) {
+          suppressedWheelBurstRef.current = {
+            startedAt: e.timeStamp,
+            lastAt: e.timeStamp,
+            count: 1,
+          };
+          // 惰性の回転では入力が多数届くため、記録は一続きの始まりと終わりだけにする。
+          recordDebugEvent("tabs", "中ボタン操作の前後のホイールを無視し始めました", {
+            deltaX: e.deltaX,
+            deltaY: e.deltaY,
+            deltaMode: e.deltaMode,
+            buttons: e.buttons,
+            sinceMiddleButtonMs: Math.round(sinceMiddleButtonMs),
+            dispatchDelayMs: getDispatchDelayMs(e),
+          });
+        } else {
+          burst.lastAt = Math.max(burst.lastAt, e.timeStamp);
+          burst.count += 1;
+        }
         return;
+      }
+      if (burst !== null) {
+        suppressedWheelBurstRef.current = null;
+        recordDebugEvent("tabs", "中ボタン操作の前後のホイールの無視を終えました", {
+          count: burst.count,
+          durationMs: Math.round(burst.lastAt - burst.startedAt),
+          quietGapMs: Math.round(e.timeStamp - burst.lastAt),
+        });
       }
       const normalizedWheel = normalizeWheel(e);
       const wheelDistance = normalizedWheel.pixelX + normalizedWheel.pixelY;

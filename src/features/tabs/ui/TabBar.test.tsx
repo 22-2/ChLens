@@ -556,6 +556,43 @@ describe("TabBar wheel switching", () => {
     ).toHaveLength(1);
   });
 
+  it("中クリック後に惰性で回り続けるホイールは止まるまで無視し、止まった後は切り替える", () => {
+    const { container } = render(<TabBar />);
+    const tabBar = container.querySelector(".tab-bar") as HTMLDivElement;
+    const tab = container.querySelector('[data-tab-id="tab-2"]') as HTMLDivElement;
+    const releasedAt = 10_000;
+    const fireWheel = (timeStamp: number) =>
+      fireEvent(
+        tabBar,
+        withTimeStamp(
+          new WheelEvent("wheel", { deltaY: 100, bubbles: true, cancelable: true }),
+          timeStamp,
+        ),
+      );
+    const countSelectTab = () =>
+      dispatchMock.mock.calls.filter(([action]) => action?.type === "SELECT_TAB").length;
+
+    fireEvent(
+      tab,
+      withTimeStamp(new MouseEvent("mousedown", { button: 1, bubbles: true }), releasedAt - 80),
+    );
+    fireEvent(
+      tab,
+      withTimeStamp(new MouseEvent("mouseup", { button: 1, bubbles: true }), releasedAt),
+    );
+    // 猶予（350ms）内に始まり、途切れずに猶予を大きく越えて続く回転。
+    for (let offset = 100; offset <= 1_000; offset += 150) {
+      vi.advanceTimersByTime(150);
+      fireWheel(releasedAt + offset);
+    }
+    expect(countSelectTab()).toBe(0);
+
+    // 回転が止まって間が空いた後の入力は、通常のホイール操作として切り替える。
+    vi.advanceTimersByTime(400);
+    fireWheel(releasedAt + 1_350);
+    expect(countSelectTab()).toBe(1);
+  });
+
   it("再描画で処理が遅れ、猶予を過ぎてから届いたぶれでもタブを切り替えない", () => {
     const { container } = render(<TabBar />);
     const tabBar = container.querySelector(".tab-bar") as HTMLDivElement;
