@@ -1,4 +1,4 @@
-import { matchesSearchQuery } from "src/view/browser/utils/search-normalize";
+import { normalizeSearchText } from "src/view/browser/utils/search-normalize";
 
 export type HistorySearchNode =
   | { kind: "term"; field: "title" | "content"; text: string }
@@ -123,6 +123,42 @@ export function historyPositiveContentTerms(
   ];
 }
 
+/** 比較用のタイトルと板名を事前に正規化し、入力ごとの全件再正規化を避ける。 */
+export function createHistorySearchMatcher(
+  node: HistorySearchNode | null,
+): (title: string, boardTitle: string, contentMatches: ReadonlySet<string> | null) => boolean {
+  type Test = (
+    title: string,
+    boardTitle: string,
+    content: ReadonlySet<string> | null,
+  ) => boolean | null;
+  const compile = (part: HistorySearchNode): Test => {
+    if (part.kind === "term") {
+      if (part.field === "content")
+        return (_title, _board, content) => content?.has(part.text) ?? null;
+      const needle = normalizeSearchText(part.text.trim());
+      return (title, board) => title.includes(needle) || board.includes(needle);
+    }
+    if (part.kind === "not") {
+      const test = compile(part.operand);
+      return (title, board, content) => {
+        const value = test(title, board, content);
+        return value === null ? null : !value;
+      };
+    }
+    const tests = part.operands.map(compile);
+    return (title, board, content) => {
+      const values = tests.map((test) => test(title, board, content));
+      if (part.kind === "and")
+        return values.includes(false) ? false : values.includes(null) ? null : true;
+      return values.includes(true) ? true : values.includes(null) ? null : false;
+    };
+  };
+  if (!node) return () => true;
+  const test = compile(node);
+  return (title, board, content) => test(title, board, content) === true;
+}
+
 /** 本文未保存の条件は不明とし、否定しても「含まない」と断定しない。 */
 export function matchesHistorySearch(
   node: HistorySearchNode | null,
@@ -130,19 +166,9 @@ export function matchesHistorySearch(
   boardTitle: string,
   contentMatches: ReadonlySet<string> | null,
 ): boolean {
-  const evaluate = (part: HistorySearchNode): boolean | null => {
-    if (part.kind === "term") {
-      if (part.field === "content") return contentMatches?.has(part.text) ?? null;
-      return [title, boardTitle].some((value) => matchesSearchQuery(value, part.text));
-    }
-    if (part.kind === "not") {
-      const value = evaluate(part.operand);
-      return value === null ? null : !value;
-    }
-    const values = part.operands.map(evaluate);
-    if (part.kind === "and")
-      return values.includes(false) ? false : values.includes(null) ? null : true;
-    return values.includes(true) ? true : values.includes(null) ? null : false;
-  };
-  return node === null || evaluate(node) === true;
+  return createHistorySearchMatcher(node)(
+    normalizeSearchText(title),
+    normalizeSearchText(boardTitle),
+    contentMatches,
+  );
 }

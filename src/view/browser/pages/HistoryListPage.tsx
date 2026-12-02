@@ -15,18 +15,18 @@ import { ContextMenu } from "src/view/browser/ui/ContextMenu";
 import { Spinner } from "src/view/browser/ui/Spinner";
 import { formatCompactDateTime, normalizeLegacyTimestamp } from "src/view/browser/utils/date-time";
 import {
-  historyContentTerms,
-  historyPositiveContentTerms,
-  matchesHistorySearch,
-  parseHistorySearchQuery,
-} from "src/view/browser/utils/history-search-query";
-import {
   addHistoryResponsePreview,
   type HistoryResponsePreview,
 } from "src/view/browser/utils/history-response-previews";
+import {
+  createHistorySearchMatcher,
+  historyContentTerms,
+  historyPositiveContentTerms,
+  parseHistorySearchQuery,
+} from "src/view/browser/utils/history-search-query";
 import { parseInternalBrowserPage } from "src/view/browser/utils/link-routing";
 import { findSearchMatchRanges } from "src/view/browser/utils/search-highlight";
-import { matchesSearchQuery } from "src/view/browser/utils/search-normalize";
+import { matchesSearchQuery, normalizeSearchText } from "src/view/browser/utils/search-normalize";
 
 const logger = createLogger("view/browser");
 
@@ -326,6 +326,12 @@ export const HistoryListPage: React.FC<HistoryListPageProps> = ({
       ? `content:"${query.replaceAll('"', "")}"`
       : query;
   });
+  // 入力欄は即時に更新し、全件走査は入力が落ち着いてから実行する。
+  const [appliedQuery, setAppliedQuery] = useState(searchQuery);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setAppliedQuery(searchQuery), 150);
+    return () => window.clearTimeout(timer);
+  }, [searchQuery]);
   const [sortState, setSortState] = useState<SortState>(() => {
     const column = persistedViewState.sortColumn;
     return {
@@ -573,7 +579,7 @@ export const HistoryListPage: React.FC<HistoryListPageProps> = ({
     };
   }, [logRevision, refreshKey]);
 
-  const queryNode = useMemo(() => parseHistorySearchQuery(searchQuery), [searchQuery]);
+  const queryNode = useMemo(() => parseHistorySearchQuery(appliedQuery), [appliedQuery]);
   const contentTerms = useMemo(() => historyContentTerms(queryNode), [queryNode]);
   const positiveContentTerms = useMemo(
     () => new Set(historyPositiveContentTerms(queryNode)),
@@ -717,7 +723,7 @@ export const HistoryListPage: React.FC<HistoryListPageProps> = ({
   }, []);
 
   const shouldLoadCompleteDataset =
-    searchQuery.trim().length > 0 || sortState.column !== null || logs.length > 0;
+    appliedQuery.trim().length > 0 || sortState.column !== null || logs.length > 0;
 
   useEffect(() => {
     // 変更理由: 検索やソートは未読込ページが残っていると結果が欠けるため、
@@ -747,7 +753,8 @@ export const HistoryListPage: React.FC<HistoryListPageProps> = ({
     });
   }, []);
 
-  const filtered = useMemo(() => {
+  const indexedEntries = useMemo(() => {
+    // 検索のたびに履歴とログを結合・URL正規化し直さず、一覧が変わったときだけ作り直す。
     // 履歴の全ページを読んでからログだけの行を加え、後続ページとの重複を防ぐ。
     const byKey = new Map(
       entries.map((entry) => [threadKey(entry.url), { ...entry, hasHistory: true }]),
@@ -770,10 +777,19 @@ export const HistoryListPage: React.FC<HistoryListPageProps> = ({
         });
       }
     }
-    const rows = [...byKey.values()].flatMap((entry) => {
-      const body = bodyResults?.get(threadKey(entry.url));
-      if (!matchesHistorySearch(queryNode, entry.title, entry.boardTitle, body?.terms ?? null))
-        return [];
+    return [...byKey.entries()].map(([key, entry]) => ({
+      key,
+      entry,
+      title: normalizeSearchText(entry.title),
+      boardTitle: normalizeSearchText(entry.boardTitle),
+    }));
+  }, [entries, hasMore, loading, logs]);
+
+  const matchesQuery = useMemo(() => createHistorySearchMatcher(queryNode), [queryNode]);
+  const filtered = useMemo(() => {
+    const rows = indexedEntries.flatMap(({ key, entry, title, boardTitle }) => {
+      const body = bodyResults?.get(key);
+      if (!matchesQuery(title, boardTitle, body?.terms ?? null)) return [];
       // 条件はスレ単位で評価し、肯定の本文条件に一致したレスごとに一行を作る。
       if (body?.previews.length) {
         return body.previews.map(({ preview, previewQuery }) => ({
@@ -810,7 +826,7 @@ export const HistoryListPage: React.FC<HistoryListPageProps> = ({
     });
 
     return sorted;
-  }, [bodyResults, entries, hasMore, loading, logs, queryNode, sortState]);
+  }, [bodyResults, indexedEntries, matchesQuery, sortState]);
 
   const openEntry = useCallback(
     (entry: HistoryEntry) => {
@@ -915,7 +931,10 @@ export const HistoryListPage: React.FC<HistoryListPageProps> = ({
           onClose={closeFilterToolbar}
           hitCount={filtered.length}
           loading={
-            bodyLoading || logsLoading || (shouldLoadCompleteDataset && (loadingMore || hasMore))
+            searchQuery !== appliedQuery ||
+            bodyLoading ||
+            logsLoading ||
+            (shouldLoadCompleteDataset && (loadingMore || hasMore))
           }
           placeholder={"タイトル・板を検索（本文は content:）"}
         />

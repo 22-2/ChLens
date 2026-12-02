@@ -346,6 +346,25 @@ describe("HistoryListPage", () => {
     expect(screen.getAllByText(/スレ1/)).toHaveLength(1);
   });
 
+  it("連続入力中は直前の結果を保ち、入力が止まってから絞り込む", async () => {
+    historyGet.mockResolvedValue([
+      createHistoryItem("https://example.com/test/read.cgi/board/1/", "猫のスレ", "板", 100),
+      createHistoryItem("https://example.com/test/read.cgi/board/2/", "犬のスレ", "板", 90),
+    ]);
+    render(<HistoryListPage tabId="tab-1" isActive refreshKey={0} />);
+    await screen.findByText("犬のスレ");
+    act(() => {
+      void toggleFilter(window, "tab-1");
+    });
+    const input = screen.getByPlaceholderText("タイトル・板を検索（本文は content:）");
+    fireEvent.change(input, { target: { value: "猫" } });
+    fireEvent.change(input, { target: { value: "猫の" } });
+    expect(input).toHaveValue("猫の");
+    expect(screen.getByText("犬のスレ")).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText("犬のスレ")).not.toBeInTheDocument());
+    expect(screen.getByText("猫のスレ")).toBeInTheDocument();
+  });
+
   it("履歴フィルターバーをメニューイベントで開閉できる", async () => {
     historyGet.mockResolvedValueOnce([
       createHistoryItem(
