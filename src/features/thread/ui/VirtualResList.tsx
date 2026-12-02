@@ -1,6 +1,7 @@
 import type { ReactVirtualizer } from "@tanstack/react-virtual";
 import { type ReactNode, useCallback, useLayoutEffect, useRef } from "react";
 import type { VirtualKey } from "src/features/thread/browser/use-thread-virtual-list";
+import { CONTENT_RESIZE_EVENT } from "src/view/browser/utils/content-resize-event";
 
 interface VirtualResListProps {
   virtualizer: ReactVirtualizer<HTMLElement, HTMLElement>;
@@ -36,6 +37,20 @@ export function VirtualResList({
     },
     [virtualizer],
   );
+
+  // レス内の部品が表示を切り替えた直後に測り直し、伸びた分を描画前に後続レスへ反映する。
+  // ResizeObserverの通知を待つと、伸びたレスと後続のレスが重なったフレームが生じる。
+  useLayoutEffect(() => {
+    const list = listRef.current;
+    if (!list) return;
+    const handleContentResize = (event: Event) => {
+      const item = (event.target as HTMLElement).closest<HTMLElement>(".virtual-res-list__item");
+      if (!item) return;
+      virtualizer.resizeItem(virtualizer.indexFromElement(item), item.offsetHeight);
+    };
+    list.addEventListener(CONTENT_RESIZE_EVENT, handleContentResize);
+    return () => list.removeEventListener(CONTENT_RESIZE_EVENT, handleContentResize);
+  }, [virtualizer]);
 
   useLayoutEffect(() => {
     if (highlightKey === null) return;
