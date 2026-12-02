@@ -1,0 +1,15 @@
+{
+  "location": "https://example.com/test/read.cgi/boardalpha/1700000002/",
+  "title": "アルファ板の二つ目のスレ",
+  "fetchtime": 1700002000000,
+  "thread_array": [
+    {
+      "num": 1,
+      "id": "id0001",
+      "mname": "名無しさん",
+      "mail": "",
+      "timestamp": 1700000000000,
+      "body": "別のスレの本文です"
+    }
+  ]
+}

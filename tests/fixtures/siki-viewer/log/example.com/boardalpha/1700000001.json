@@ -1,0 +1,31 @@
+{
+  "location": "https://example.com/test/read.cgi/boardalpha/1700000001/",
+  "title": "アルファ板の最初のスレ",
+  "fetchtime": 1700001000000,
+  "thread_array": [
+    {
+      "num": 1,
+      "id": "id0001",
+      "mname": "名無しさん",
+      "mail": "",
+      "timestamp": 1700000000000,
+      "body": "アルファ一番目の本文"
+    },
+    {
+      "num": 2,
+      "id": "id0002",
+      "mname": "名無しさん",
+      "mail": "sage",
+      "timestamp": 1700000060000,
+      "body": "アルファ二番目の本文"
+    },
+    {
+      "num": 3,
+      "id": "id0003",
+      "mname": "名無しさん",
+      "mail": "",
+      "timestamp": 1700000120000,
+      "body": "アルファ三番目の本文"
+    }
+  ]
+}

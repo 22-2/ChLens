@@ -688,6 +688,10 @@ export default defineConfig(async ({ mode, command }) => {
       __CHLENS_TAURI_BUILD__: JSON.stringify(command !== "build" || platform === "tauri"),
       __CHLENS_TAURI_ANDROID_BUILD__: JSON.stringify(isTauriAndroidBuild),
       __CHLENS_WEB_BUILD__: JSON.stringify(platform === "web"),
+      // 閲覧専用ビルド（ログを同梱し、書き込み・取得を使わない）。Tauriビルドで VIEWER=true のときだけ有効にする。
+      __CHLENS_VIEWER_BUILD__: JSON.stringify(
+        platform === "tauri" && process.env.VIEWER === "true",
+      ),
       __CHLENS_DEMO_BUILD__: JSON.stringify(platform === "web" && process.env.WEB_DEMO === "true"),
       __CHLENS_WEB_BASE__: JSON.stringify(platform === "web" ? webBase : "/"),
       __CHLENS_WEB_PROXY_URL__: JSON.stringify(platform === "web" ? webProxyUrl : ""),

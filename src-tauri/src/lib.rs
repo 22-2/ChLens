@@ -12,6 +12,7 @@ mod monitor_preview;
 mod overlay_attachment;
 #[cfg(desktop)]
 mod preview_image;
+mod viewer_seed;
 mod write_cookies;
 mod write_transport;
 
@@ -127,6 +128,28 @@ fn start_mobile() {
   run().expect("ChLensの起動に失敗しました");
 }
 
+/// 同梱リソースにログ入りDBがあれば、tauri-plugin-sql が開く場所へ初回だけコピーする。
+/// 通常ビルドには同梱DBがないので、何もしない。
+fn seed_viewer_db(
+  app: &tauri::App,
+  data_override: Option<&std::path::Path>,
+) -> Result<(), Box<dyn std::error::Error>> {
+  let bundled = app.path().resolve(
+    viewer_seed::BUNDLED_DB_RESOURCE,
+    tauri::path::BaseDirectory::Resource,
+  )?;
+  // tauri-plugin-sql は相対パスの接続を設定フォルダーへ結合する。差し替え時は差し替え先を使う。
+  let directory = match data_override {
+    Some(root) => root.to_path_buf(),
+    None => app.path().app_config_dir()?,
+  };
+  let destination = directory.join(viewer_seed::VIEWER_DB_FILE_NAME);
+  if viewer_seed::seed_if_missing(&bundled, &destination)? {
+    log::info!("同梱のログDBを {} へコピーしました", destination.display());
+  }
+  Ok(())
+}
+
 pub fn run() -> Result<(), Box<dyn std::error::Error>> {
   // WebView2の保存先は最初のWebViewを作る前に決まるため、Builderより先に差し替える。
   let data_override = data_dir::prepare_override().map_err(|error| {
@@ -216,6 +239,10 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
       if let Some(root) = &data_override {
         log::warn!("E2E用の保存先を使います: {}", root.display());
       }
+
+      // 閲覧専用ビルドだけが同梱するログ入りDBを、初回起動で設定フォルダーへ写す。
+      // 変更理由: フロントエンドがDBを開くより前に済ませる必要があるため、窓を作る前のここで行う。
+      seed_viewer_db(app, data_override.as_deref())?;
 
       // 投稿認証はWebViewと別のRust Clientが扱うため、データディレクトリ確定後に保存Cookieを復元する。
       let cookie_dir = match &data_override {

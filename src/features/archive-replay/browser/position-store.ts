@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { isViewerBuild } from "src/app/build-flags";
 import { create } from "zustand";
 
 import { normalizeArchiveReplayThreadUrl, parseArchiveReplayTimestamp } from "../domain";
@@ -65,7 +66,8 @@ export function getArchiveReplayThreadCapabilities(
   threadUrl: string,
 ): ArchiveReplayThreadCapabilities {
   const isReadOnly = isArchiveReplayThread(position, tabId, threadUrl);
-  const canInteractWithLiveThread = !isReadOnly;
+  // 閲覧専用ビルドは、通常のスレでも通信・書き込みを伴う操作を出さない。
+  const canInteractWithLiveThread = !isReadOnly && !isViewerBuild;
 
   return {
     isReadOnly,
