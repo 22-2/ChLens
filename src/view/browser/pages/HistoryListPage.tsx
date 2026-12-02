@@ -20,6 +20,10 @@ import {
   matchesHistorySearch,
   parseHistorySearchQuery,
 } from "src/view/browser/utils/history-search-query";
+import {
+  addHistoryResponsePreview,
+  type HistoryResponsePreview,
+} from "src/view/browser/utils/history-response-previews";
 import { parseInternalBrowserPage } from "src/view/browser/utils/link-routing";
 import { findSearchMatchRanges } from "src/view/browser/utils/search-highlight";
 import { matchesSearchQuery } from "src/view/browser/utils/search-normalize";
@@ -297,7 +301,12 @@ export const HistoryListPage: React.FC<HistoryListPageProps> = ({
   const [logError, setLogError] = useState<string | null>(null);
   const [bodyResults, setBodyResults] = useState<Map<
     string,
-    { terms: Set<string>; preview: LogSearchPreview | null; previewQuery: string }
+    {
+      terms: Set<string>;
+      preview: LogSearchPreview | null;
+      previewQuery: string;
+      previews: HistoryResponsePreview[];
+    }
   > | null>(null);
   const [bodyLoading, setBodyLoading] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -589,7 +598,12 @@ export const HistoryListPage: React.FC<HistoryListPageProps> = ({
         try {
           const results = new Map<
             string,
-            { terms: Set<string>; preview: LogSearchPreview | null; previewQuery: string }
+            {
+              terms: Set<string>;
+              preview: LogSearchPreview | null;
+              previewQuery: string;
+              previews: HistoryResponsePreview[];
+            }
           >();
           let offset = 0;
           while (true) {
@@ -602,11 +616,14 @@ export const HistoryListPage: React.FC<HistoryListPageProps> = ({
                 terms: new Set<string>(),
                 preview: null,
                 previewQuery: "",
+                previews: [],
               };
               for (const response of log.responses) {
                 for (const term of contentTerms) {
                   if (!matchesSearchQuery(response.text, term)) continue;
                   result.terms.add(term);
+                  if (positiveContentTerms.has(term))
+                    addHistoryResponsePreview(result.previews, response, term);
                   if (!result.preview && positiveContentTerms.has(term)) {
                     const match = findSearchMatchRanges(response.text, term)[0];
                     const start = Math.max(0, (match?.start ?? 0) - 64);
@@ -757,6 +774,14 @@ export const HistoryListPage: React.FC<HistoryListPageProps> = ({
       const body = bodyResults?.get(threadKey(entry.url));
       if (!matchesHistorySearch(queryNode, entry.title, entry.boardTitle, body?.terms ?? null))
         return [];
+      // 条件はスレ単位で評価し、肯定の本文条件に一致したレスごとに一行を作る。
+      if (body?.previews.length) {
+        return body.previews.map(({ preview, previewQuery }) => ({
+          ...entry,
+          preview,
+          previewQuery,
+        }));
+      }
       return [{ ...entry, preview: body?.preview, previewQuery: body?.previewQuery }];
     });
 
@@ -902,7 +927,7 @@ export const HistoryListPage: React.FC<HistoryListPageProps> = ({
           columns={contentTerms.length ? [...COLUMNS, PREVIEW_COLUMN] : COLUMNS}
           rows={filtered}
           highlightQuery=""
-          getRowKey={(row) => row.url}
+          getRowKey={(row) => `${row.url}#${row.preview?.responseNumber ?? "thread"}`}
           getRowTooltip={(row) => row.title}
           onRowClick={openEntry}
           onRowMiddleClick={openEntryInNewTab}

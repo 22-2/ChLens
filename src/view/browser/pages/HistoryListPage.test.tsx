@@ -242,8 +242,42 @@ describe("HistoryListPage", () => {
       target: { value: "ゲーム content:猫 content:犬" },
     });
     expect(await screen.findByText("レス1")).toBeInTheDocument();
-    expect(screen.getByText("ゲーム")).toBeInTheDocument();
+    expect(screen.getAllByText("ゲーム")).toHaveLength(2);
     expect(screen.queryByText("未保存ゲーム")).not.toBeInTheDocument();
+  });
+
+  it("本文検索では一致したレスごとに一行を表示し、同じレスの複数一致はまとめる", async () => {
+    const url = "https://example.com/test/read.cgi/board/1/";
+    historyGet.mockResolvedValue([createHistoryItem(url, "対象スレ", "板", 100)]);
+    listLogs.mockResolvedValue([
+      { url: "shared", threadUrl: url, title: "対象スレ", boardTitle: "板" },
+    ]);
+    scanLogResponsesPage.mockResolvedValue({
+      logs: [
+        {
+          threadUrl: url,
+          responses: [
+            { number: 1, text: "猫と猫" },
+            { number: 2, text: "猫と犬" },
+            { number: 3, text: "鳥" },
+          ],
+        },
+      ],
+      nextOffset: 1,
+      hasMore: false,
+    });
+    render(<HistoryListPage tabId="tab-1" isActive refreshKey={0} />);
+    await screen.findByText("対象スレ");
+    act(() => {
+      void toggleFilter(window, "tab-1");
+    });
+    fireEvent.change(screen.getByPlaceholderText("タイトル・板を検索（本文は content:）"), {
+      target: { value: "content:猫" },
+    });
+    expect(await screen.findByText("レス1")).toBeInTheDocument();
+    expect(screen.getByText("レス2")).toBeInTheDocument();
+    expect(screen.queryByText("レス3")).not.toBeInTheDocument();
+    expect(screen.getAllByText("対象スレ")).toHaveLength(2);
   });
 
   it("本文が保存されていないログを否定検索で一致させない", async () => {
