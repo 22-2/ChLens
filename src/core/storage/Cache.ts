@@ -89,7 +89,11 @@ export interface ImportedLogInput {
   threadUrl: string;
   title: string;
   boardUrl: string;
+  /** 板の表示名。分からなければ省略する。 */
+  boardTitle?: string;
   responses: readonly object[];
+  /** 元のアプリが本文を取得した時刻（ミリ秒）。 */
+  lastUpdated?: number;
 }
 
 export interface ImportedLogContent {
@@ -440,10 +444,11 @@ export default class Cache {
     // 本文は dat 文字列ではなく parsed へ置く。検索・バックアップは parsed.res を読む。
     cache.parsed = { title: log.title, res: log.responses };
     cache.resLength = log.responses.length;
-    cache.lastUpdated = Date.now();
+    cache.lastUpdated = log.lastUpdated ?? Date.now();
     cache.title = log.title;
     cache.threadUrl = log.threadUrl;
     cache.boardUrl = log.boardUrl;
+    cache.boardTitle = log.boardTitle ?? null;
     cache.kind = "thread";
     await cache.put();
   }

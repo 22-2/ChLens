@@ -1,6 +1,5 @@
 import { createLogger } from "src/app/logger";
 import type { IRes } from "src/service-container/interfaces";
-import type { ThreadPage } from "src/view/browser/types";
 import type { ParsedImportedLog } from "src/view/browser/utils/imported-thread";
 import {
   getBoardUrlFromThreadUrl,
@@ -23,6 +22,7 @@ interface SikiLogEntry {
 }
 
 interface SikiLogDocument {
+  fetchtime?: unknown;
   location?: unknown;
   title?: unknown;
   thread_array?: unknown;
@@ -95,15 +95,65 @@ function formatSikiTimestamp(value: unknown): string {
   return `${values.year}/${values.month}/${values.day}(${values.weekday}) ${values.hour}:${values.minute}:${values.second}`;
 }
 
-function getThreadPage(location: string): ThreadPage {
-  const page = parseInternalBrowserPage(location);
-  if (!page || page.type !== "thread") {
-    throw new Error("SikiログのlocationからスレッドURLを判定できません");
-  }
-  return page;
+/** `parseSikiLogDocument` の動作を切り替える。 */
+export interface ParseSikiLogOptions {
+  /**
+   * アプリが対応していない掲示板（あにまん掲示板やふたばなど）のlocationも、
+   * そのURLをスレッドURLとして受け入れる。フォルダの一括取り込みで、対応外の掲示板の
+   * ログも閲覧できるようにするための指定。省略時はスレッドURLを判定できないログを拒否する。
+   */
+  allowUnknownLocation?: boolean;
 }
 
-export function parseSikiLogDocument(value: unknown, sourceName = "Sikiログ"): ParsedSikiLog {
+interface SikiThreadLocation {
+  title?: string;
+  threadUrl: string;
+  boardUrl: string;
+}
+
+/** 末尾のパス要素（スレッドの識別子）を除いた親のURL。対応外の掲示板の板URLとして使う。 */
+function getParentUrl(url: URL): string {
+  const segments = url.pathname.split("/").filter(Boolean);
+  segments.pop();
+  // ふたばのように `/<板>/res/<スレ>.htm` の形なら、スレを束ねる `res` も板のパスに含めない。
+  if (segments.at(-1) === "res") segments.pop();
+  return `${url.origin}/${segments.map((segment) => `${segment}/`).join("")}`;
+}
+
+function getUnknownSiteLocation(location: string): SikiThreadLocation | null {
+  let url: URL;
+  try {
+    url = new URL(location);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== "http:" && url.protocol !== "https:") return null;
+  url.hash = "";
+  return { threadUrl: url.href, boardUrl: getParentUrl(url) };
+}
+
+function getThreadLocation(location: string, options: ParseSikiLogOptions): SikiThreadLocation {
+  const page = parseInternalBrowserPage(location);
+  if (page?.type === "thread") {
+    return {
+      title: page.title,
+      threadUrl: page.threadUrl,
+      boardUrl: getBoardUrlFromThreadUrl(page.threadUrl),
+    };
+  }
+
+  const unknown = options.allowUnknownLocation ? getUnknownSiteLocation(location) : null;
+  if (!unknown) {
+    throw new Error("SikiログのlocationからスレッドURLを判定できません");
+  }
+  return unknown;
+}
+
+export function parseSikiLogDocument(
+  value: unknown,
+  sourceName = "Sikiログ",
+  options: ParseSikiLogOptions = {},
+): ParsedSikiLog {
   if (!isRecord(value)) {
     throw new Error(`${sourceName}のJSONルートがオブジェクトではありません`);
   }
@@ -119,7 +169,7 @@ export function parseSikiLogDocument(value: unknown, sourceName = "Sikiログ"):
     throw new Error(`${sourceName}にthread_arrayがありません`);
   }
 
-  const page = getThreadPage(location);
+  const page = getThreadLocation(location, options);
   const responses: IRes[] = [];
   let nextFallbackNumber = 1;
 
@@ -152,12 +202,14 @@ export function parseSikiLogDocument(value: unknown, sourceName = "Sikiログ"):
     throw new Error(`${sourceName}に表示できる本文がありません`);
   }
 
-  const title = getNonEmptyString(document.title) ?? page.title;
+  const title = getNonEmptyString(document.title) ?? page.title ?? page.threadUrl;
+  const fetchedAt = getPositiveInteger(document.fetchtime);
   return {
     title,
     threadUrl: page.threadUrl,
-    boardUrl: getBoardUrlFromThreadUrl(page.threadUrl),
+    boardUrl: page.boardUrl,
     responses,
+    ...(fetchedAt ? { fetchedAt } : {}),
   };
 }
 

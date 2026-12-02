@@ -7,6 +7,7 @@ import {
   Eye,
   FileJson,
   Filter,
+  FolderInput,
   Hash,
   History,
   Import,
@@ -38,6 +39,7 @@ import {
   type CommandTarget,
   executeCommandRequest,
 } from "src/view/browser/commands/command-runtime";
+import { importSikiLogFolder } from "src/view/browser/commands/import-siki-folder";
 import { openLogFiles } from "src/view/browser/commands/open-log-files";
 import {
   getOpenUrlFromCommandId,
@@ -347,6 +349,17 @@ const CORE_COMMAND_DEFINITIONS: readonly BrowserCommandDefinition[] = [
     group: "navigation",
     icon: FileJson,
     run: (context) => openLogFiles(context, sikiLogImportFormat),
+  },
+  {
+    id: "navigation.import-siki-log-folder",
+    label: "Sikiのlogフォルダをまとめて取り込む",
+    englishLabel: "Import Siki Log Folder",
+    description:
+      "Sikiのlogフォルダ内のスレッドログと既読位置をログへ保存します。同じスレの版違いはレスが多い版を残します",
+    keywords: ["Siki", "ログ", "フォルダ", "一括", "既読", "過去ログ", "取り込み"],
+    group: "navigation",
+    icon: FolderInput,
+    run: (context) => importSikiLogFolder(context),
   },
   {
     id: "navigation.open-local-dat",
