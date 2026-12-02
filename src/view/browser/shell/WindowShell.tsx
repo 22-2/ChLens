@@ -1,5 +1,5 @@
 import { History } from "lucide-react";
-import React, { useCallback, useEffect, useRef } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { createLogger } from "src/app/logger";
 import { isTauriAndroidBuild, isTauriRuntime } from "src/app/platform/runtime";
 import { useArchiveReplayPositionStore } from "src/features/archive-replay/browser/position-store";
@@ -177,6 +177,32 @@ const PaneColumnInner: React.FC<{ isActive: boolean }> = ({ isActive }) => {
     keepAutoRefresh: viewTab.autoRefreshEnabled,
     dispatch,
   });
+
+  const [pendingThreadSearch, setPendingThreadSearch] = useState<{
+    tabId: string;
+    searchType: "next" | "related";
+  } | null>(null);
+  const { window: viewWindow } = useViewSurface();
+  useEffect(() => {
+    const handleSearch = (event: Event) => {
+      const detail = (
+        event as CustomEvent<{ tabId: string; paneId: string; searchType: "next" | "related" }>
+      ).detail;
+      if (detail.paneId === paneId) setPendingThreadSearch(detail);
+    };
+    viewWindow.addEventListener("chlens:tab-thread-search", handleSearch);
+    return () => viewWindow.removeEventListener("chlens:tab-thread-search", handleSearch);
+  }, [paneId, viewWindow]);
+  useEffect(() => {
+    if (!pendingThreadSearch || pendingThreadSearch.tabId !== viewTab.id || !isActive) return;
+    setPendingThreadSearch(null);
+    // タブ選択後のページで検索し、別タブの候補を開かないようにする。
+    const search =
+      pendingThreadSearch.searchType === "next" ? searchNextThread : searchRelatedThreads;
+    void search().catch((error: unknown) =>
+      logger.error("タブからのスレ検索に失敗しました", error),
+    );
+  }, [isActive, pendingThreadSearch, searchNextThread, searchRelatedThreads, viewTab.id]);
 
   // 変更理由: 水平・垂直どちらの配置でもペイン内容は同一にするため、TabBar 以外の
   // 本体部分を共通化して二重管理を防ぐ。

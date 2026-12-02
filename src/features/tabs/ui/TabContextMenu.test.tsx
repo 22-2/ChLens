@@ -116,6 +116,27 @@ describe("TabContextMenu", () => {
     });
   });
 
+  it.each([
+    ["次スレ候補を検索", "next"],
+    ["関連スレを検索", "related"],
+  ])("%sを対象タブで開始する", (label, searchType) => {
+    const listener = vi.fn();
+    window.addEventListener("chlens:tab-thread-search", listener);
+    render(<TabContextMenu tab={threadTab} position={{ x: 10, y: 10 }} onClose={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: label }));
+    expect(listener.mock.calls[0][0].detail).toEqual({
+      tabId: threadTab.id,
+      paneId: "pane-1",
+      searchType,
+    });
+    expect(dispatchMock).toHaveBeenCalledWith({
+      type: "SELECT_TAB",
+      tabId: threadTab.id,
+      paneId: "pane-1",
+    });
+    window.removeEventListener("chlens:tab-thread-search", listener);
+  });
+
   it("分割中のタブからペインの統合を指示できる", () => {
     extraPanes.push({ id: "pane-2", tabs: [], activeTabId: "" });
     render(<TabContextMenu tab={threadTab} position={{ x: 10, y: 10 }} onClose={vi.fn()} />);
