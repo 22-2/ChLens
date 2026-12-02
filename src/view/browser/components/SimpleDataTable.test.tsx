@@ -147,4 +147,54 @@ describe("SimpleDataTable", () => {
     expect(divider).toHaveAttribute("aria-expanded", "true");
     expect(screen.getByText("スレ1")).toBeInTheDocument();
   });
+
+  describe("行数が多いとき", () => {
+    const manyRows: TestRow[] = Array.from({ length: 2000 }, (_, index) => ({
+      id: `row-${index}`,
+      title: `大量のスレ${index}`,
+      boardTitle: "板A",
+      resCount: index,
+    }));
+
+    it("見えている範囲の行だけを描画し、残りは空きの行で埋める", () => {
+      // jsdom は寸法を持たないため、スクロール領域の高さを与えて見える範囲を決められるようにする。
+      const offsetHeight = vi
+        .spyOn(HTMLElement.prototype, "offsetHeight", "get")
+        .mockReturnValue(400);
+      const offsetWidth = vi
+        .spyOn(HTMLElement.prototype, "offsetWidth", "get")
+        .mockReturnValue(800);
+      const { container: view } = render(
+        // 表を縦にスクロールする親があるときだけ、その親を基準に範囲を決める。
+        <div style={{ overflowY: "auto", height: "400px" }}>
+          <SimpleDataTable columns={columns} rows={manyRows} getRowKey={(row) => row.id} />
+        </div>,
+      );
+
+      const renderedRows = view.querySelectorAll("tr.simple-data-table__row");
+      expect(renderedRows.length).toBeGreaterThan(0);
+      expect(renderedRows.length).toBeLessThan(100);
+      expect(screen.getByText("大量のスレ0")).toBeInTheDocument();
+      expect(screen.queryByText("大量のスレ1999")).toBeNull();
+      // 描画していない行の高さは、下の空きの行が受け持つ。
+      expect(view.querySelector("tr.simple-data-table__spacer")).not.toBeNull();
+      offsetHeight.mockRestore();
+      offsetWidth.mockRestore();
+    });
+
+    it("行数が少なければ従来どおり全行を描画する", () => {
+      const { container: view } = render(
+        <div style={{ overflowY: "auto", height: "400px" }}>
+          <SimpleDataTable
+            columns={columns}
+            rows={manyRows.slice(0, 50)}
+            getRowKey={(row) => row.id}
+          />
+        </div>,
+      );
+
+      expect(view.querySelectorAll("tr.simple-data-table__row")).toHaveLength(50);
+      expect(view.querySelector("tr.simple-data-table__spacer")).toBeNull();
+    });
+  });
 });
