@@ -1,5 +1,5 @@
 import { getThreadRecordKey, normalizeReadStateUrl } from "packages/chlib/src/index";
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { platform } from "src/app";
 import { createLogger } from "src/app/logger";
 import type { LogRecord, LogSearchPreview } from "src/core/storage/Cache";
@@ -15,9 +15,13 @@ import { ContextMenu } from "src/view/browser/ui/ContextMenu";
 import { Spinner } from "src/view/browser/ui/Spinner";
 import { formatCompactDateTime, normalizeLegacyTimestamp } from "src/view/browser/utils/date-time";
 import {
-  addHistoryResponsePreview,
-  type HistoryResponsePreview,
-} from "src/view/browser/utils/history-response-previews";
+  addScannedLogResults,
+  type BodyMatchResult,
+  createEmptyBodyMatch,
+  findCandidateLogUrls,
+  type ScannedLog,
+} from "src/view/browser/utils/history-body-search";
+import { type HistoryResponsePreview } from "src/view/browser/utils/history-response-previews";
 import {
   createHistorySearchMatcher,
   historyContentTerms,
@@ -25,12 +29,12 @@ import {
   parseHistorySearchQuery,
 } from "src/view/browser/utils/history-search-query";
 import { parseInternalBrowserPage } from "src/view/browser/utils/link-routing";
-import { findSearchMatchRanges } from "src/view/browser/utils/search-highlight";
-import { matchesSearchQuery, normalizeSearchText } from "src/view/browser/utils/search-normalize";
+import { normalizeSearchText } from "src/view/browser/utils/search-normalize";
 
 const logger = createLogger("view/browser");
 
 const PAGE_SIZE = 500;
+const BODY_SCAN_CHUNK_SIZE = 50;
 const LOAD_MORE_THRESHOLD = 12;
 
 /**
@@ -579,6 +583,9 @@ export const HistoryListPage: React.FC<HistoryListPageProps> = ({
     };
   }, [logRevision, refreshKey]);
 
+  const logsRef = useRef(logs);
+  logsRef.current = logs;
+
   const queryNode = useMemo(() => parseHistorySearchQuery(appliedQuery), [appliedQuery]);
   const contentTerms = useMemo(() => historyContentTerms(queryNode), [queryNode]);
   const positiveContentTerms = useMemo(
@@ -602,50 +609,41 @@ export const HistoryListPage: React.FC<HistoryListPageProps> = ({
     const timer = window.setTimeout(() => {
       void (async () => {
         try {
-          const results = new Map<
-            string,
-            {
-              terms: Set<string>;
-              preview: LogSearchPreview | null;
-              previewQuery: string;
-              previews: HistoryResponsePreview[];
+          const results = new Map<string, BodyMatchResult>();
+          const addLogResults = (scanned: readonly ScannedLog[]) =>
+            addScannedLogResults(results, scanned, threadKey, contentTerms, positiveContentTerms);
+
+          // 検索語を含むログを保存先で先に絞れるときは、そのログだけ本文を読む（findCandidateLogUrls）。
+          // 語を含まないログは一致なしと分かるので、読まずに空の結果を入れる（判定は変わらない）。
+          const candidateUrls = await findCandidateLogUrls(contentTerms);
+          if (cancelled) return;
+          if (candidateUrls) {
+            const candidates = logsRef.current.filter((log) => candidateUrls.has(log.url));
+            for (let index = 0; index < candidates.length; index += BODY_SCAN_CHUNK_SIZE) {
+              const scanned = await container.threadLog.scanLogResponsesOf(
+                candidates.slice(index, index + BODY_SCAN_CHUNK_SIZE),
+              );
+              if (cancelled) return;
+              addLogResults(scanned);
             }
-          >();
-          let offset = 0;
-          while (true) {
-            const page = await container.threadLog.scanLogResponsesPage(offset, 50);
-            if (cancelled) return;
-            for (const log of page.logs) {
-              if (log.responses === null) continue;
+            for (const log of logsRef.current) {
               const key = threadKey(log.threadUrl);
-              const result = results.get(key) ?? {
-                terms: new Set<string>(),
-                preview: null,
-                previewQuery: "",
-                previews: [],
-              };
-              for (const response of log.responses) {
-                for (const term of contentTerms) {
-                  if (!matchesSearchQuery(response.text, term)) continue;
-                  result.terms.add(term);
-                  if (positiveContentTerms.has(term))
-                    addHistoryResponsePreview(result.previews, response, term);
-                  if (!result.preview && positiveContentTerms.has(term)) {
-                    const match = findSearchMatchRanges(response.text, term)[0];
-                    const start = Math.max(0, (match?.start ?? 0) - 64);
-                    const end = Math.min(response.text.length, (match?.end ?? 0) + 112);
-                    result.preview = {
-                      responseNumber: response.number,
-                      text: `${start > 0 ? "…" : ""}${response.text.slice(start, end)}${end < response.text.length ? "…" : ""}`,
-                    };
-                    result.previewQuery = term;
-                  }
-                }
+              if (!results.has(key)) {
+                results.set(key, createEmptyBodyMatch());
               }
-              results.set(key, result);
             }
-            offset = page.nextOffset;
-            if (!page.hasMore) break;
+          } else {
+            let offset = 0;
+            while (true) {
+              const page = await container.threadLog.scanLogResponsesPage(
+                offset,
+                BODY_SCAN_CHUNK_SIZE,
+              );
+              if (cancelled) return;
+              addLogResults(page.logs);
+              offset = page.nextOffset;
+              if (!page.hasMore) break;
+            }
           }
           setBodyResults(results);
         } catch (error) {
@@ -660,7 +658,7 @@ export const HistoryListPage: React.FC<HistoryListPageProps> = ({
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [contentTerms, positiveContentTerms, logRevision, refreshKey]);
+  }, [contentTerms, positiveContentTerms, logRevision, refreshKey, logs]);
 
   useEffect(() => {
     const handleReadStateUpdated = ({

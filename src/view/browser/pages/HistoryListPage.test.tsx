@@ -117,6 +117,8 @@ describe("HistoryListPage", () => {
   const readStateGetAll = vi.fn<ReadStateService["getAll"]>();
   const listLogs = vi.fn();
   const scanLogResponsesPage = vi.fn();
+  const scanLogResponsesOf = vi.fn();
+  const findLogUrlsByNormalizedText = vi.fn();
 
   afterEach(() => {
     cleanup();
@@ -131,6 +133,9 @@ describe("HistoryListPage", () => {
     readStateGetAll.mockReset();
     listLogs.mockReset().mockResolvedValue([]);
     scanLogResponsesPage.mockReset().mockResolvedValue({ logs: [], nextOffset: 0, hasMore: false });
+    scanLogResponsesOf.mockReset().mockResolvedValue([]);
+    // 既定は絞り込みに対応しない保存先（通常のデータベース）で、全ログを調べる。
+    findLogUrlsByNormalizedText.mockReset().mockResolvedValue(null);
     virtualizedTableState.onEndReached = undefined;
     messageListeners = new Map();
 
@@ -153,6 +158,8 @@ describe("HistoryListPage", () => {
     container.threadLog = {
       listLogs,
       scanLogResponsesPage,
+      scanLogResponsesOf,
+      findLogUrlsByNormalizedText,
     } as unknown as typeof container.threadLog;
 
     container.message = {
@@ -244,6 +251,73 @@ describe("HistoryListPage", () => {
     expect(await screen.findByText("レス1")).toBeInTheDocument();
     expect(screen.getAllByText("ゲーム")).toHaveLength(2);
     expect(screen.queryByText("未保存ゲーム")).not.toBeInTheDocument();
+  });
+
+  describe("本文に語を含むログを保存先で先に絞れるとき", () => {
+    const catUrl = "https://example.com/test/read.cgi/board/1/";
+    const dogUrl = "https://example.com/test/read.cgi/board/2/";
+
+    function renderWithTwoLogs() {
+      historyGet.mockResolvedValue([]);
+      listLogs.mockResolvedValue([
+        { url: "cat-key", threadUrl: catUrl, title: "猫のスレ", boardTitle: "板" },
+        { url: "dog-key", threadUrl: dogUrl, title: "犬のスレ", boardTitle: "板" },
+      ]);
+      // 「猫」を含むのは猫のスレだけ。
+      findLogUrlsByNormalizedText.mockResolvedValue(["cat-key"]);
+      scanLogResponsesOf.mockResolvedValue([
+        { threadUrl: catUrl, responses: [{ number: 1, text: "猫がいます" }] },
+      ]);
+      render(<HistoryListPage tabId="tab-1" isActive refreshKey={0} />);
+    }
+
+    async function search(query: string) {
+      act(() => {
+        void toggleFilter(window, "tab-1");
+      });
+      fireEvent.change(screen.getByPlaceholderText("タイトル・板を検索（本文は content:）"), {
+        target: { value: query },
+      });
+    }
+
+    it("語を含むログの本文だけを読み、含まないログは読まずに一致なしにする", async () => {
+      renderWithTwoLogs();
+      await screen.findByText("猫のスレ");
+      await search("content:猫");
+
+      expect(await screen.findByText("レス1")).toBeInTheDocument();
+      expect(screen.queryByText("犬のスレ")).not.toBeInTheDocument();
+      // 検索語は、保存先の全文と同じ正規化（全角半角・大小文字・かな）をしてから渡す。
+      expect(findLogUrlsByNormalizedText).toHaveBeenCalledWith(["猫"]);
+      expect(scanLogResponsesOf).toHaveBeenCalledWith([
+        expect.objectContaining({ url: "cat-key", threadUrl: catUrl }),
+      ]);
+      expect(scanLogResponsesPage).not.toHaveBeenCalled();
+    });
+
+    it("否定検索では、語を含まないログが一致し、含むログは除外される", async () => {
+      renderWithTwoLogs();
+      await screen.findByText("猫のスレ");
+      await search("!content:猫");
+
+      expect(await screen.findByText("犬のスレ")).toBeInTheDocument();
+      await waitFor(() => expect(screen.queryByText("猫のスレ")).not.toBeInTheDocument());
+    });
+
+    it("絞り込みに失敗したら、全ログを調べる検索へ戻す", async () => {
+      renderWithTwoLogs();
+      findLogUrlsByNormalizedText.mockRejectedValue(new Error("保存先の障害"));
+      scanLogResponsesPage.mockResolvedValue({
+        logs: [{ threadUrl: catUrl, responses: [{ number: 1, text: "猫がいます" }] }],
+        nextOffset: 2,
+        hasMore: false,
+      });
+      await screen.findByText("猫のスレ");
+      await search("content:猫");
+
+      expect(await screen.findByText("レス1")).toBeInTheDocument();
+      expect(scanLogResponsesPage).toHaveBeenCalled();
+    });
   });
 
   it("本文検索では一致したレスごとに一行を表示し、同じレスの複数一致はまとめる", async () => {

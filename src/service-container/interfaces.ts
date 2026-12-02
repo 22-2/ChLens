@@ -80,6 +80,8 @@ export type IThreadLogService = Pick<
   typeof Cache,
   | "listLogs"
   | "scanLogResponsesPage"
+  | "scanLogResponsesOf"
+  | "findLogUrlsByNormalizedText"
   | "searchLogsPage"
   | "deleteLog"
   | "deleteLogs"

@@ -45,6 +45,8 @@ export function setupBrowserViewServices(): void {
   container.threadLog = {
     listLogs: (...args) => Cache.listLogs(...args),
     scanLogResponsesPage: (...args) => Cache.scanLogResponsesPage(...args),
+    scanLogResponsesOf: (...args) => Cache.scanLogResponsesOf(...args),
+    findLogUrlsByNormalizedText: (...args) => Cache.findLogUrlsByNormalizedText(...args),
     searchLogsPage: (...args) => Cache.searchLogsPage(...args),
     deleteLog: (url) => Cache.deleteLog(url),
     deleteLogs: () => Cache.deleteLogs(),

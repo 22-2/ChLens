@@ -92,7 +92,10 @@ export interface ImportedLogInput {
   /** 板の表示名。分からなければ省略する。 */
   boardTitle?: string;
   responses: readonly object[];
-  /** 元のアプリが本文を取得した時刻（ミリ秒）。 */
+  /**
+   * ログ一覧の並び順に使う更新時刻（ミリ秒）。省略時は保存した時刻。
+   * 元のアプリが本文を取得した時刻を渡すと、大量に取り込んでも一覧が取得日時順になる。
+   */
   lastUpdated?: number;
 }
 
@@ -340,7 +343,24 @@ export default class Cache {
   /** 検索条件をスレ単位で評価できるよう、本文だけを小分けに読み出す。 */
   static async scanLogResponsesPage(offset: number, limit: number): Promise<LogResponsesPage> {
     const records = await Cache.listLogs(offset, limit);
-    const logs = await Promise.all(
+    const logs = await Cache.scanLogResponses(records);
+    return { logs, nextOffset: offset + records.length, hasMore: records.length === limit };
+  }
+
+  /**
+   * 指定したログだけの本文を読み出す。
+   * 変更理由: 本文に語を含むログを先に絞れる場合、残りの本文を読まずに済ませるため。
+   */
+  static async scanLogResponsesOf(
+    records: ReadonlyArray<{ url: string; threadUrl: string }>,
+  ): Promise<LogResponsesPage["logs"]> {
+    return Cache.scanLogResponses(records);
+  }
+
+  private static scanLogResponses(
+    records: ReadonlyArray<{ url: string; threadUrl: string }>,
+  ): Promise<LogResponsesPage["logs"]> {
+    return Promise.all(
       records.map(async (record) => {
         const cache = new Cache(record.url);
         await cache.get();
@@ -359,7 +379,17 @@ export default class Cache {
         };
       }),
     );
-    return { logs, nextOffset: offset + records.length, hasMore: records.length === limit };
+  }
+
+  /**
+   * 検索用に正規化済みの語のどれかを本文に含むログのキー（`LogRecord.url`）を返す。
+   * 本文検索用のテーブルを持たない保存先（通常のデータベース）では null を返し、
+   * 呼び出し側は全ログを調べる。語を含まないログは、読まなくても一致しないと分かる。
+   */
+  static async findLogUrlsByNormalizedText(needles: readonly string[]): Promise<string[] | null> {
+    if (!isTauriRuntime()) return null;
+    const { tauriViewerRepository } = await getTauriRepositories();
+    return tauriViewerRepository.findLogUrlsByNormalizedText(needles);
   }
 
   /**
