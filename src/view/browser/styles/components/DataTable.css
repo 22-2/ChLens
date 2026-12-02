@@ -13,7 +13,9 @@
   min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
-  scrollbar-gutter: stable;
+  /* 検索で一覧が短く（空に）なったとき、スクロールバー用の空きを残さず右端まで表を広げる。
+     スレ一覧（.thread-list-view）と同じ扱いにそろえる。 */
+  scrollbar-gutter: auto;
 }
 
 .simple-data-table__loading {
