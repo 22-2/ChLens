@@ -357,6 +357,12 @@ export function createTauriCommentOverlayPlatform({
       wantedVisible = true;
       const overlay = await getCommentOverlayWindow();
       await overlay.unminimize();
+      // 復元と表示の間に窓の位置が変わっても、追従先の領域を表示前に再適用する。
+      if (managePlacement && (targetId || processTarget)) {
+        if (attachmentTimer) clearTimeout(attachmentTimer);
+        lastBounds = "";
+        await followTarget(++revision);
+      }
       if (!targetHidden) await overlay.show();
       await publishWindowVisibility(true);
     },

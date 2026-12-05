@@ -348,6 +348,28 @@ describe("TauriコメントOverlay window platform", () => {
     expect(tauriMocks.window.setSize).toHaveBeenLastCalledWith({ width: 640, height: 128 });
   });
 
+  it("復元後に位置が変わっても表示開始時に追従先の領域を再適用する", async () => {
+    vi.useFakeTimers();
+    localStorage.setItem(
+      COMMENT_OVERLAY_ATTACHMENT_STORAGE_KEY,
+      JSON.stringify({ processPath: "C:/Apps/player.exe", title: "動画" }),
+    );
+    tauriMocks.invoke.mockImplementation(async (command: string) =>
+      command === "list_comment_overlay_windows"
+        ? [{ id: "30:40", title: "動画", processPath: "C:/Apps/player.exe" }]
+        : { x: 400, y: 200, width: 1200, height: 800 },
+    );
+    const platform = createTauriCommentOverlayPlatform();
+    await platform.restorePlacement!();
+    tauriMocks.window.setPosition.mockClear();
+    tauriMocks.window.setSize.mockClear();
+
+    await platform.show();
+    expect(tauriMocks.window.setPosition).toHaveBeenCalledWith({ x: 400, y: 200 });
+    expect(tauriMocks.window.setSize).toHaveBeenCalledWith({ width: 1200, height: 800 });
+    await platform.attachment!.setFollowing!(false);
+  });
+
   it("追従先アプリがない間は隠して待ち、起動・再起動後の窓へ自動で追従する", async () => {
     vi.useFakeTimers();
     tauriMocks.window.show.mockClear();
