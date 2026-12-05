@@ -28,7 +28,8 @@ export const OverlayPlacementPanel: React.FC<OverlayPlacementPanelProps> = ({ pl
   const { attachment } = platform;
   const modeName = useId();
   const [mode, setMode] = useState<PlacementMode>(() =>
-    attachment?.getState().targetId != null || attachment?.getState().processPath
+    (attachment?.getState().following ??
+    (attachment?.getState().targetId != null || !!attachment?.getState().processPath))
       ? "follow"
       : "manual",
   );
@@ -80,7 +81,11 @@ export const OverlayPlacementPanel: React.FC<OverlayPlacementPanelProps> = ({ pl
       await platform.restorePlacement?.();
       if (!disposed) {
         const state = attachment?.getState();
-        setMode(state?.targetId != null || state?.processPath ? "follow" : "manual");
+        setMode(
+          (state?.following ?? (state?.targetId != null || !!state?.processPath))
+            ? "follow"
+            : "manual",
+        );
       }
       return Promise.all([platform.getMonitors(), platform.getGeometry(), hostMonitorRequest]);
     })()
@@ -146,17 +151,18 @@ export const OverlayPlacementPanel: React.FC<OverlayPlacementPanelProps> = ({ pl
   const handleModeChange = useCallback(
     (nextMode: PlacementMode) => {
       if (nextMode === mode) return;
-      if (nextMode === "follow" || !attachment) {
-        void applyPendingGeometry();
-        // 追従先を選ぶまでは現在の位置のまま動かさない。
+      if (!attachment) {
         setMode(nextMode);
         return;
       }
       // 範囲指定へ戻すときは先に追従を解除し、解除前の追従で範囲が上書きされないようにする。
       setIsModeChanging(true);
-      void attachment
-        .setTarget(null)
-        .then(() => setMode("manual"))
+      void (async () => {
+        await applyPendingGeometry();
+        if (attachment.setFollowing) await attachment.setFollowing(nextMode === "follow");
+        else if (nextMode === "manual") await attachment.setTarget(null);
+        setMode(nextMode);
+      })()
         .catch((error: unknown) => {
           logger.error("コメントOverlayの追従解除に失敗しました:", error);
         })

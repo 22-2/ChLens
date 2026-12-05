@@ -3,6 +3,16 @@ import { createLogger } from "src/app/logger";
 const logger = createLogger("comment-overlay");
 
 export const COMMENT_OVERLAY_ATTACHMENT_STORAGE_KEY = "chlens:comment-overlay-attachment";
+const COMMENT_OVERLAY_MODE_STORAGE_KEY = "chlens:comment-overlay-placement-mode";
+
+export function loadOverlayFollowMode(hasTarget: boolean): boolean {
+  const mode = globalThis.localStorage.getItem(COMMENT_OVERLAY_MODE_STORAGE_KEY);
+  return mode === "follow" || (mode !== "manual" && hasTarget);
+}
+
+export function saveOverlayFollowMode(follow: boolean): void {
+  globalThis.localStorage.setItem(COMMENT_OVERLAY_MODE_STORAGE_KEY, follow ? "follow" : "manual");
+}
 
 export interface StoredOverlayAttachment {
   processPath: string;

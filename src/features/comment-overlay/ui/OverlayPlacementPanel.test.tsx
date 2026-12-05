@@ -76,16 +76,29 @@ describe("OverlayPlacementPanel", () => {
     expect(screen.queryByLabelText("追従先ウィンドウ")).toBeNull();
   });
 
-  it("追従モードへ切り替えただけでは追従先を設定しない", () => {
+  it("追従モードへ切り替えただけでは追従先を設定しない", async () => {
     const { platform, setTarget } = createPlatform(null);
     render(<OverlayPlacementPanel platform={platform} />);
 
     expect(screen.getByRole("radio", { name: "範囲を指定" })).toBeChecked();
     fireEvent.click(screen.getByRole("radio", { name: "ウィンドウに追従" }));
 
-    expect(screen.getByLabelText("追従先ウィンドウ")).toHaveValue("");
+    expect(await screen.findByLabelText("追従先ウィンドウ")).toHaveValue("");
     expect(screen.queryByRole("checkbox", { name: /縦横比を固定/ })).toBeNull();
     expect(setTarget).not.toHaveBeenCalled();
+  });
+
+  it("配置方法の切り替えをplatformへ保存する", async () => {
+    const { platform } = createPlatform(null);
+    const setFollowing = vi.fn().mockResolvedValue(undefined);
+    platform.attachment!.setFollowing = setFollowing;
+    render(<OverlayPlacementPanel platform={platform} />);
+
+    fireEvent.click(screen.getByRole("radio", { name: "ウィンドウに追従" }));
+    await screen.findByLabelText("追従先ウィンドウ");
+    fireEvent.click(screen.getByRole("radio", { name: "範囲を指定" }));
+    await waitFor(() => expect(setFollowing).toHaveBeenLastCalledWith(false));
+    expect(setFollowing).toHaveBeenCalledWith(true);
   });
 
   it("最初はOverlayの位置ではなく、ChLensのあるモニターをプレビューする", async () => {
