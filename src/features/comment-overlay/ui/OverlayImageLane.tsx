@@ -26,13 +26,6 @@ interface OverlayImage {
   asciiArtText?: string;
 }
 
-/** CSS animationの完了後に先頭だけを除き、次の画像へ進める。 */
-export function removeCompletedOverlayImage(
-  queue: readonly OverlayImage[],
-): readonly OverlayImage[] {
-  return queue.slice(1);
-}
-
 interface OverlayImageLaneProps {
   comments: readonly CommentCandidate[];
   stageWidth: number;
@@ -75,7 +68,8 @@ export function OverlayImageLane({
           });
         }
       }
-      for (const [index, url] of (comment.imageUrls ?? []).slice(0, 3).entries()) {
+      // レス内の画像はすべて待ち行列へ入れ、4枚目以降を黙って捨てない。
+      for (const [index, url] of (comment.imageUrls ?? []).entries()) {
         const key = `${identity}:${index}:${url}`;
         if (seenImages.current.has(key)) continue;
         seenImages.current.add(key);
@@ -91,7 +85,13 @@ export function OverlayImageLane({
     if (additions.length === 0) return;
     // 親から増えたコメント画像を、表示中の画像を保ったまま待ち行列へ取り込む。
     // oxlint-disable-next-line react/set-state-in-effect -- 外部の実況入力を待ち行列へ同期する。
-    setQueue((current) => [...current, ...additions].slice(-MAX_IMAGE_QUEUE_SIZE));
+    setQueue((current) => {
+      const next = [...current, ...additions];
+      // あふれた場合も再生中の先頭を保持し、途中で画像が消えないよう待機分だけを間引く。
+      return next.length > MAX_IMAGE_QUEUE_SIZE
+        ? [next[0], ...next.slice(-(MAX_IMAGE_QUEUE_SIZE - 1))]
+        : next;
+    });
   }, [comments]);
 
   const activeImage = queue[0];
@@ -137,12 +137,20 @@ export function OverlayImageLane({
         bottom: `${COMMENT_OVERLAY_IMAGE_BOTTOM_PADDING * imageScale}px`,
         height: `${imageHeight}px`,
       }}
-      onAnimationEnd={() => setQueue(removeCompletedOverlayImage)}
+      onAnimationEnd={(event) => {
+        const target = event.target;
+        // 子要素や古い画像のアニメーション終了で、別の画像まで消費しない。
+        if (target !== event.currentTarget.firstElementChild) return;
+        if (event.currentTarget.firstElementChild?.getAttribute("data-image-key") !== activeKey)
+          return;
+        setQueue((current) => (current[0]?.key === activeKey ? current.slice(1) : current));
+      }}
     >
       {isFailedAsciiArt ? (
         <pre
           className="comment-overlay-image-lane__fallback"
           data-testid="comment-overlay-aa-fallback"
+          data-image-key={activeImage.key}
           style={imageStyle}
           onContextMenu={(event) => {
             event.preventDefault();

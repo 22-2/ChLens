@@ -121,6 +121,23 @@ describe("CommentOverlayController", () => {
     expect(eventBus.events).toHaveLength(2);
   });
 
+  it("1レスに含まれる複数の画像URLをすべてOverlayへ送る", async () => {
+    const eventBus = new MemoryCommentOverlayEventBus();
+    const controller = new CommentOverlayController({
+      eventBus,
+      platform: createBrowserCommentOverlayPlatform(),
+    });
+    const threadUrl = "https://example.test/thread/1";
+    const urls = ["https://example.test/a.png", "https://example.test/b.jpg"];
+    await controller.start(threadUrl, [response(1, "既存レス")]);
+    controller.syncThread(threadUrl, [response(2, `${urls[0]}<br>${urls[1]}`)]);
+    await waitForPublishedEvents();
+    expect(eventBus.events[1]).toMatchObject({
+      type: "batch",
+      batch: { comments: [{ responseNumber: 2, imageUrls: urls }] },
+    });
+  });
+
   it("対象外のスレッドを同期しても実況対象を切り替えない", async () => {
     const eventBus = new MemoryCommentOverlayEventBus();
     const controller = new CommentOverlayController({

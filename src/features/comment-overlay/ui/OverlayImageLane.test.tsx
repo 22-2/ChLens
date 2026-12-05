@@ -10,7 +10,6 @@ import {
   COMMENT_OVERLAY_IMAGE_LOAD_TIMEOUT_MILLISECONDS,
   COMMENT_OVERLAY_IMAGE_TRAVEL_SECONDS,
   OverlayImageLane,
-  removeCompletedOverlayImage,
 } from "./OverlayImageLane";
 
 // 変更理由: 既定値を安全側（外部リンク確認・画像の手動取得）へ変えたため、
@@ -114,7 +113,12 @@ describe("OverlayImageLane", () => {
       responseNumber: 2,
       text: "複数画像",
       author: "名無し",
-      imageUrls: ["https://example.test/first.png", "https://example.test/second.png"],
+      imageUrls: [
+        "https://example.test/first.png",
+        "https://example.test/second.png",
+        "https://example.test/third.png",
+        "https://example.test/fourth.png",
+      ],
     };
 
     render(
@@ -129,13 +133,23 @@ describe("OverlayImageLane", () => {
 
     const firstImage = screen.getByTestId("comment-overlay-image");
     expect(firstImage).toHaveAttribute("src", "https://example.test/first.png");
-    const queue = [
-      { key: "first", url: "https://example.test/first.png" },
-      { key: "second", url: "https://example.test/second.png" },
-    ];
-    const nextQueue = removeCompletedOverlayImage(queue);
-    expect(nextQueue[0]?.url).toBe("https://example.test/second.png");
-    expect(removeCompletedOverlayImage(nextQueue)).toEqual([]);
+    for (const url of comment.imageUrls!) {
+      const image = screen.getByTestId("comment-overlay-image");
+      expect(image).toHaveAttribute("src", url);
+      Object.defineProperties(image, {
+        naturalWidth: { configurable: true, value: 640 },
+        naturalHeight: { configurable: true, value: 480 },
+      });
+      fireEvent.load(image);
+      expect(image).toHaveStyle({ animationPlayState: "running", visibility: "visible" });
+      fireEvent(
+        image,
+        new Event("AnimationEvent" in window ? "animationend" : "webkitAnimationEnd", {
+          bubbles: true,
+        }),
+      );
+    }
+    expect(screen.queryByTestId("comment-overlay-image")).not.toBeInTheDocument();
   });
 
   it("取得に失敗した画像は流さず、次の画像へ進む", () => {
@@ -161,6 +175,41 @@ describe("OverlayImageLane", () => {
       "src",
       "https://example.test/next.png",
     );
+  });
+
+  it("待ち行列が上限を超えても再生中の画像を消さない", () => {
+    const comment: CommentCandidate = {
+      responseNumber: 7,
+      text: "画像",
+      author: "名無し",
+      imageUrls: ["https://example.test/current.png"],
+    };
+    const { rerender } = render(
+      <OverlayImageLane
+        comments={[comment]}
+        stageWidth={800}
+        imageScale={0.3}
+        imageOpacity={1}
+        playing
+      />,
+    );
+    const image = screen.getByTestId("comment-overlay-image");
+    const additional: CommentCandidate = {
+      ...comment,
+      responseNumber: 8,
+      imageUrls: Array.from({ length: 64 }, (_, index) => `https://example.test/${index}.png`),
+    };
+    rerender(
+      <OverlayImageLane
+        comments={[comment, additional]}
+        stageWidth={800}
+        imageScale={0.3}
+        imageOpacity={1}
+        playing
+      />,
+    );
+    expect(screen.getByTestId("comment-overlay-image")).toBe(image);
+    expect(image).toHaveAttribute("src", "https://example.test/current.png");
   });
 
   it("取得が終わらない画像は一定時間後に飛ばし、レーンを止めない", () => {
