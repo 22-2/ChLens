@@ -187,7 +187,8 @@ export const OverlayPlacementPanel: React.FC<OverlayPlacementPanelProps> = ({ pl
 
   return (
     <div className="overlay-placement">
-      {platform.setAlwaysOnTop && (
+      {/* 追従時の重なり順は追従先に合わせるため、手動配置の設定だけを表示する。 */}
+      {platform.setAlwaysOnTop && !isFollowing && (
         <label className="overlay-control-panel__aspect-ratio">
           <input
             type="checkbox"

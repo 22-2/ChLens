@@ -158,7 +158,22 @@ describe("TauriコメントOverlay window platform", () => {
     const platform = createTauriCommentOverlayPlatform();
     await platform.setAlwaysOnTop!(true);
     await platform.setAlwaysOnTop!(false);
-    expect(tauriMocks.window.setAlwaysOnTop.mock.calls).toEqual([[true], [false]]);
+    expect(tauriMocks.window.setAlwaysOnTop.mock.calls.slice(-2)).toEqual([[true], [false]]);
+  });
+
+  it("追従中は最前面を解除し、範囲指定へ戻すと設定を復元する", async () => {
+    vi.useFakeTimers();
+    tauriMocks.invoke.mockImplementation(async (command: string) =>
+      command === "list_comment_overlay_windows"
+        ? [{ id: "10:20", title: "動画", processPath: "C:/player.exe" }]
+        : { x: 0, y: 0, width: 800, height: 600 },
+    );
+    const platform = createTauriCommentOverlayPlatform();
+    await platform.setAlwaysOnTop!(true);
+    await platform.attachment!.setTarget("10:20");
+    expect(tauriMocks.window.setAlwaysOnTop).toHaveBeenLastCalledWith(false);
+    await platform.attachment!.setTarget(null);
+    expect(tauriMocks.window.setAlwaysOnTop).toHaveBeenLastCalledWith(true);
   });
 
   it("調整中の枠は、実況停止中なら一時表示して終了時に隠す", async () => {
