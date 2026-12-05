@@ -108,7 +108,8 @@ describe("OverlayImageLane", () => {
     );
   });
 
-  it("同じコメントの複数画像を順番に表示し、退出時に次の画像へ進む", () => {
+  it("前の画像が流れている間に、同じレスの次の画像を順番に流す", () => {
+    vi.useFakeTimers();
     const comment: CommentCandidate = {
       responseNumber: 2,
       text: "複数画像",
@@ -133,8 +134,8 @@ describe("OverlayImageLane", () => {
 
     const firstImage = screen.getByTestId("comment-overlay-image");
     expect(firstImage).toHaveAttribute("src", "https://example.test/first.png");
-    for (const url of comment.imageUrls!) {
-      const image = screen.getByTestId("comment-overlay-image");
+    for (const [index, url] of comment.imageUrls!.entries()) {
+      const image = screen.getAllByTestId("comment-overlay-image")[index];
       expect(image).toHaveAttribute("src", url);
       Object.defineProperties(image, {
         naturalWidth: { configurable: true, value: 640 },
@@ -142,6 +143,15 @@ describe("OverlayImageLane", () => {
       });
       fireEvent.load(image);
       expect(image).toHaveStyle({ animationPlayState: "running", visibility: "visible" });
+      if (index < comment.imageUrls!.length - 1) {
+        act(() => {
+          vi.advanceTimersByTime(1_000);
+        });
+        expect(screen.getAllByTestId("comment-overlay-image")).toHaveLength(index + 2);
+        expect(firstImage).toBeInTheDocument();
+      }
+    }
+    for (const image of screen.getAllByTestId("comment-overlay-image")) {
       fireEvent(
         image,
         new Event("AnimationEvent" in window ? "animationend" : "webkitAnimationEnd", {
@@ -153,6 +163,7 @@ describe("OverlayImageLane", () => {
   });
 
   it("取得に失敗した画像は流さず、次の画像へ進む", () => {
+    vi.useFakeTimers();
     render(
       <OverlayImageLane
         comments={[
@@ -171,6 +182,9 @@ describe("OverlayImageLane", () => {
     );
 
     fireEvent.error(screen.getByTestId("comment-overlay-image"));
+    act(() => {
+      vi.advanceTimersByTime(0);
+    });
     expect(screen.getByTestId("comment-overlay-image")).toHaveAttribute(
       "src",
       "https://example.test/next.png",
@@ -234,10 +248,105 @@ describe("OverlayImageLane", () => {
     act(() => {
       vi.advanceTimersByTime(COMMENT_OVERLAY_IMAGE_LOAD_TIMEOUT_MILLISECONDS);
     });
+    act(() => {
+      vi.advanceTimersByTime(0);
+    });
     expect(screen.getByTestId("comment-overlay-image")).toHaveAttribute(
       "src",
       "https://example.test/next.png",
     );
+  });
+
+  it("一時停止中は次の画像を開始せず、再開後に順番に流す", () => {
+    vi.useFakeTimers();
+    const comments: CommentCandidate[] = [
+      {
+        responseNumber: 9,
+        text: "画像",
+        author: "名無し",
+        imageUrls: ["https://example.test/a.png", "https://example.test/b.png"],
+      },
+    ];
+    const { rerender } = render(
+      <OverlayImageLane
+        comments={comments}
+        stageWidth={800}
+        imageScale={0.3}
+        imageOpacity={1}
+        playing
+      />,
+    );
+    const image = screen.getByTestId("comment-overlay-image");
+    Object.defineProperties(image, { naturalWidth: { value: 100 }, naturalHeight: { value: 100 } });
+    fireEvent.load(image);
+    rerender(
+      <OverlayImageLane
+        comments={comments}
+        stageWidth={800}
+        imageScale={0.3}
+        imageOpacity={1}
+        playing={false}
+      />,
+    );
+    act(() => {
+      vi.advanceTimersByTime(10_000);
+    });
+    expect(screen.getAllByTestId("comment-overlay-image")).toHaveLength(1);
+    expect(image).toHaveStyle({ animationPlayState: "paused" });
+    rerender(
+      <OverlayImageLane
+        comments={comments}
+        stageWidth={800}
+        imageScale={0.3}
+        imageOpacity={1}
+        playing
+      />,
+    );
+    act(() => {
+      vi.advanceTimersByTime(1_000);
+    });
+    expect(screen.getAllByTestId("comment-overlay-image")).toHaveLength(2);
+  });
+
+  it("前の画像が十分に進んだ後に到着した画像は追加の間隔を待たない", () => {
+    vi.useFakeTimers();
+    const first: CommentCandidate = {
+      responseNumber: 10,
+      text: "画像",
+      author: "名無し",
+      imageUrls: ["https://example.test/a.png"],
+    };
+    const { rerender } = render(
+      <OverlayImageLane
+        comments={[first]}
+        stageWidth={800}
+        imageScale={0.3}
+        imageOpacity={1}
+        playing
+      />,
+    );
+    const image = screen.getByTestId("comment-overlay-image");
+    Object.defineProperties(image, { naturalWidth: { value: 100 }, naturalHeight: { value: 100 } });
+    fireEvent.load(image);
+    act(() => {
+      vi.advanceTimersByTime(2_000);
+    });
+    rerender(
+      <OverlayImageLane
+        comments={[
+          first,
+          { ...first, responseNumber: 11, imageUrls: ["https://example.test/b.png"] },
+        ]}
+        stageWidth={800}
+        imageScale={0.3}
+        imageOpacity={1}
+        playing
+      />,
+    );
+    act(() => {
+      vi.advanceTimersByTime(0);
+    });
+    expect(screen.getAllByTestId("comment-overlay-image")).toHaveLength(2);
   });
 
   it("AA画像を空白と改行を含む代替テキスト付きで読み込み、失敗時に本文へ戻す", () => {

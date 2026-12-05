@@ -33,12 +33,18 @@ test("同じレスの画像を実際の取得とアニメーションで順番�
     await page.goto(
       `${server.resolvedUrls!.local[0]}tests/browser/fixtures/comment-overlay-images.html`,
     );
-    const image = page.getByTestId("comment-overlay-image");
-    await expect(image).toHaveAttribute("src", "https://example.test/one.png");
-    await expect(image).toHaveCSS("visibility", "visible");
-    await expect(image).toHaveAttribute("src", "https://example.test/two.png", { timeout: 12_000 });
-    await expect(image).toHaveCSS("visibility", "visible");
-    await expect(image).toHaveCount(0, { timeout: 12_000 });
+    const images = page.getByTestId("comment-overlay-image");
+    await expect(images.first()).toHaveAttribute("src", "https://example.test/one.png");
+    await expect(images.first()).toHaveCSS("visibility", "visible");
+    await expect(images).toHaveCount(2, { timeout: 5_000 });
+    await expect(images.nth(1)).toHaveAttribute("src", "https://example.test/two.png");
+    await expect(images.nth(1)).toHaveCSS("visibility", "visible");
+    const first = await images.first().boundingBox();
+    const second = await images.nth(1).boundingBox();
+    expect(first).not.toBeNull();
+    expect(second).not.toBeNull();
+    expect(first!.x + first!.width).toBeLessThanOrEqual(second!.x + 2);
+    await expect(images).toHaveCount(0, { timeout: 12_000 });
   } finally {
     await server.close();
   }
