@@ -669,6 +669,27 @@
   cursor: pointer;
 }
 
+/* プレーヤーとサムネイルが離れていても、展開中の動画を見分けられるようにする。 */
+.res__thumb--video[aria-pressed="true"]::before {
+  content: "プレビュー中";
+  position: absolute;
+  inset: 50% auto auto 50%;
+  z-index: var(--sys-z-local-raised);
+  transform: translate(-50%, -50%);
+  white-space: nowrap;
+  border-radius: var(--sys-radius-pill);
+  padding: var(--sys-space-1) var(--sys-space-4);
+  background: var(--sys-color-media-badge-bg);
+  color: var(--sys-color-fg-on-dark);
+  font-size: var(--sys-font-size-xs);
+  font-weight: 700;
+  pointer-events: none;
+}
+
+.res__thumb--video[aria-pressed="true"] .res__thumb-play {
+  display: none;
+}
+
 .res__thumb--post {
   background: var(--sys-color-link-card-bg);
 }
