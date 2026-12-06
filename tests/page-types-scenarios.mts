@@ -69,12 +69,16 @@ export async function verifyBuiltInPages(page: Page): Promise<void> {
     ["bookmarkList", "ブックマークリスト", "bookmark", false],
     ["historyList", "閲覧履歴", "history", true],
     ["writeHistoryList", "書き込み履歴", "pen-line", true],
-    ["logList", "ログ検索", "scroll-text", true],
   ] as const) {
     await page.getByTitle("メニュー", { exact: true }).click();
     await page.getByRole("button", { name: title, exact: true }).click();
     await verifyPage(type, title, icon, ".thread-list-page", refreshable, true);
   }
+  // 旧ログ検索コマンドは閲覧履歴に統合されているため、移行後の遷移先を確認する。
+  await page.keyboard.press("ControlOrMeta+Shift+P");
+  await page.getByPlaceholder("コマンドを検索...").fill("ログ検索を開く");
+  await page.getByRole("option", { name: /ログ検索を開く/u }).click();
+  await verifyPage("historyList", "閲覧履歴", "history", ".thread-list-page", true, true);
   await page.getByTitle("メニュー", { exact: true }).click();
   await page.locator('.nav-bar__menu-action[title="設定を開く"]').click();
   await verifyPage("settings", "設定", "settings", ".settings-page__shell", false, false);
