@@ -269,6 +269,50 @@ test.describe("大きなスレッドのスクロール位置", () => {
     ).toBeInViewport();
   });
 
+  test("押下時にメニューイベントが発生しても右クリックとジェスチャーを使える", async ({
+    page,
+    extensionId,
+    localBoard,
+  }) => {
+    const thread = localBoard.addLargeThread(RESPONSE_COUNT);
+    await openThreadFromBoard(page, extensionId, localBoard.boardUrl, thread.title);
+    await waitForThreadLoaded(page, thread.threadUrl, RESPONSE_COUNT);
+    const response = page.locator(ACTIVE_PANEL).locator('[data-res-num="1"]');
+    // Linuxのイベント順序を再現し、実際のレスメニューと仮想リストへの接続を確かめる。
+    await response.evaluate((element) => {
+      const options = {
+        bubbles: true,
+        cancelable: true,
+        button: 2,
+        buttons: 2,
+        clientX: 100,
+        clientY: 100,
+      };
+      element.dispatchEvent(new MouseEvent("mousedown", options));
+      element.dispatchEvent(new MouseEvent("contextmenu", options));
+      element.dispatchEvent(new MouseEvent("mouseup", { ...options, buttons: 0 }));
+    });
+    await expect(page.locator(".context-menu")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await response.evaluate((element) => {
+      const options = {
+        bubbles: true,
+        cancelable: true,
+        button: 2,
+        buttons: 2,
+        clientX: 100,
+        clientY: 100,
+      };
+      element.dispatchEvent(new MouseEvent("mousedown", options));
+      element.dispatchEvent(new MouseEvent("contextmenu", options));
+      element.dispatchEvent(new MouseEvent("mousemove", { ...options, clientY: 140 }));
+      element.dispatchEvent(new MouseEvent("mousemove", { ...options, clientY: 200 }));
+      element.dispatchEvent(new MouseEvent("mouseup", { ...options, buttons: 0, clientY: 200 }));
+    });
+    await expectAtBottom(page);
+    await expect(page.locator(".context-menu")).toHaveCount(0);
+  });
+
   test("自動更新の新着は、最下部では追従し、途中まで読んでいる位置は動かさない", async ({
     page,
     extensionId,

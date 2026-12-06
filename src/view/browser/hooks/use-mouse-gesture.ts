@@ -52,6 +52,7 @@ export function useMouseGesture(
     let context: CanvasRenderingContext2D | null = null;
     let label: HTMLDivElement | null = null;
     let suppressTimerId: number | null = null;
+    let deferredMenu: { target: Element; event: MouseEvent } | null = null;
 
     const isWithinHost = (target: EventTarget | null): boolean =>
       target instanceof surfaceGlobal.Node && host.contains(target);
@@ -119,6 +120,7 @@ export function useMouseGesture(
       gestureCandidate = false;
       points = [];
       detectedGesture = null;
+      deferredMenu = null;
       if (canvas) {
         canvas.style.display = "none";
       }
@@ -137,6 +139,7 @@ export function useMouseGesture(
     const handleMouseDown = (e: MouseEvent): void => {
       if (e.button !== 2 || !isWithinHost(e.target)) return;
 
+      deferredMenu = null;
       gestureCandidate = true;
       isDrawing = false;
       points = [{ x: e.clientX, y: e.clientY }];
@@ -179,9 +182,15 @@ export function useMouseGesture(
       if (e.button !== 2 || !gestureCandidate) return;
 
       if (!isDrawing) {
+        const menu = deferredMenu;
         gestureCandidate = false;
         points = [];
         detectedGesture = null;
+        deferredMenu = null;
+        if (menu?.target.isConnected) {
+          // Linuxでは押下時のメニューを保留し、ドラッグしなかった場合だけ元のレスへ届ける。
+          menu.target.dispatchEvent(new surfaceGlobal.MouseEvent("contextmenu", menu.event));
+        }
         return;
       }
 
@@ -227,6 +236,21 @@ export function useMouseGesture(
       }
 
       if (gestureCandidate && targetWithinHost) {
+        const target = e.target instanceof surfaceGlobal.Element ? e.target : null;
+        // LinuxのChromiumは押下時にcontextmenuを発火する。レスのメニューだけを
+        // 解放まで保留し、リンク等のブラウザ標準メニューは合成イベントで代用しない。
+        if (
+          (e.buttons & 2) !== 0 &&
+          target?.closest("[data-res-num]") &&
+          !target.closest(
+            "a:not(.anchor_id), .res__link, .res__thumb, .res__media-embed, input, textarea, select",
+          )
+        ) {
+          e.preventDefault();
+          e.stopPropagation();
+          deferredMenu = { target, event: e };
+          return;
+        }
         gestureCandidate = false;
         points = [];
         detectedGesture = null;
