@@ -11,6 +11,7 @@ import { usePopupResCardShared } from "src/features/popup/browser/popup-res-card
 import { useIsRepeatedReply } from "src/features/popup/browser/repeated-reply-context";
 import { ResBody } from "src/features/thread/ui/ResBody";
 import type { IRes } from "src/service-container";
+import { ResDate } from "src/view/browser/components/ResDate";
 import { useResLongPress } from "src/view/browser/hooks/use-res-long-press";
 import { useViewSurface } from "src/view/browser/hooks/use-view-surface";
 import { getEventTargetElement } from "src/view/browser/utils/dom";
@@ -208,7 +209,7 @@ export const PopupResCard: React.FC<StaticResCardProps> = React.memo(
               {idCount >= 2 && `(${idCount})`}
             </span>
           )}
-          <span className="res__date">{res.date ?? res.other}</span>
+          <ResDate rawDate={res.date ?? res.other ?? ""} />
           {repCount > 0 && onRepClick && (
             <span
               className={repClassName}

@@ -13,6 +13,7 @@ import type { ThreadFindField } from "src/features/thread/domain/thread-find";
 import { ResBody } from "src/features/thread/ui/ResBody";
 import { ResReplyPreview } from "src/features/thread/ui/ResReplyPreview";
 import type { IRes } from "src/service-container";
+import { ResDate } from "src/view/browser/components/ResDate";
 import { useResLongPress } from "src/view/browser/hooks/use-res-long-press";
 import { useViewSurface } from "src/view/browser/hooks/use-view-surface";
 import { getEventTargetElement } from "src/view/browser/utils/dom";
@@ -288,7 +289,7 @@ export const ResItem: React.FC<ResItemProps> = React.memo(
               再非表示
             </button>
           ) : null}
-          <span className="res__date">{res.date ?? res.other}</span>
+          <ResDate rawDate={res.date ?? res.other ?? ""} />
           {repCount > 0 && (
             <span
               className={repClassName}

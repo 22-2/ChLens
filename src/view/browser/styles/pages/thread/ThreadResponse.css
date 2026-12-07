@@ -151,9 +151,12 @@
   vertical-align: middle;
 }
 
+/* 年を省いた日付は一行に収め、タップで全文へ切り替えられることを示す。 */
 .res__date {
   color: var(--sys-color-table-muted);
   font-size: var(--sys-font-size-sm);
+  white-space: nowrap;
+  cursor: pointer;
 }
 
 .res__body {
