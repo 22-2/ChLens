@@ -36,6 +36,19 @@ export function openDetachedMediaViewer(
   detachHandlers.get(scopeId)?.();
 }
 
+/**
+ * 表示中のビューアを閉じ、閉じたかどうかを返す。
+ * Androidの戻る操作はビューアが開いている間、履歴を移動する前にこれで閉じる。
+ */
+export function closeOpenMediaViewer(): boolean {
+  const { viewer, viewerScopeId, closeViewer } = useMediaViewerStore.getState();
+  if (!viewer || viewerScopeId === null) {
+    return false;
+  }
+  closeViewer(viewerScopeId);
+  return true;
+}
+
 interface MediaViewerStoreState {
   viewer: ViewerState | null;
   viewerScopeId: string | null;

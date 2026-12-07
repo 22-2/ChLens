@@ -7,6 +7,7 @@ import { openArchiveReplayWindow as openArchiveReplayNativeWindow } from "src/fe
 import { AutoScrollStateProvider } from "src/features/auto-refresh/browser/use-auto-scroll-state";
 import { AutoRefreshStatusItem } from "src/features/auto-refresh/ui/AutoRefreshStatusItem";
 import { CommentOverlayStatusItem } from "src/features/comment-overlay/ui/CommentOverlayStatusItem";
+import { closeOpenMediaViewer } from "src/features/media/browser/use-media-viewer-store";
 import { useNextThreadSearch } from "src/features/next-thread/browser/use-next-thread-search";
 import { NextThreadSearchDialog } from "src/features/next-thread/ui/NextThreadSearchDialog";
 import { NgStatusProvider } from "src/features/ng/browser/use-ng-status";
@@ -132,6 +133,8 @@ const PaneColumnInner: React.FC<{ isActive: boolean }> = ({ isActive }) => {
             document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
             return;
           }
+          // 画像ビューアは全画面で開くため、戻る操作ではスレの履歴を動かさずビューアだけを閉じる。
+          if (closeOpenMediaViewer()) return;
           // 入力中のパレットを先に閉じ、戻る操作でタブ移動やアプリ終了が起きないようにする。
           const palette = commandPaletteStore.getState();
           if (palette.opened && palette.owner === window) {

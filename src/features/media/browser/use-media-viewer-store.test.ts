@@ -1,6 +1,31 @@
 import { beforeEach, describe, expect, it } from "vite-plus/test";
 
-import { useMediaViewerStore } from "./use-media-viewer-store";
+import { closeOpenMediaViewer, useMediaViewerStore } from "./use-media-viewer-store";
+
+describe("closeOpenMediaViewer", () => {
+  beforeEach(() => {
+    useMediaViewerStore.setState({
+      viewer: null,
+      viewerScopeId: null,
+      viewerScale: 1,
+      isLoading: false,
+    });
+  });
+
+  it("開いているビューアを閉じ、閉じたことを返す", () => {
+    useMediaViewerStore
+      .getState()
+      .openMediaFromUrl("https://example.com/image.jpg", undefined, "thread-a");
+
+    expect(closeOpenMediaViewer()).toBe(true);
+    expect(useMediaViewerStore.getState().viewer).toBeNull();
+  });
+
+  it("ビューアが開いていなければ何もせず、閉じなかったことを返す", () => {
+    expect(closeOpenMediaViewer()).toBe(false);
+    expect(useMediaViewerStore.getState().viewer).toBeNull();
+  });
+});
 
 describe("useMediaViewerStore", () => {
   beforeEach(() => {
