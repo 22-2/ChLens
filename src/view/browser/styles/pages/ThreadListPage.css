@@ -129,17 +129,9 @@
 
 .browser-shell[data-android="true"] .thread-list-view .thread-list__title {
   grid-column: 1 / -1;
-  color: var(--sys-color-text);
-  font-size: var(--sys-font-size-lg);
+  font-size: var(--sys-font-size-body);
   white-space: normal;
   overflow-wrap: anywhere;
-}
-
-.browser-shell[data-android="true"]
-  .thread-list-view
-  .thread-list__row--visited
-  .thread-list__title {
-  color: var(--sys-color-text-muted);
 }
 
 .browser-shell[data-android="true"] .thread-list-view .thread-list__title-text {
