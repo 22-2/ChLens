@@ -74,6 +74,15 @@
   height: var(--android-touch-target);
 }
 
+/* 列見出しは並び替えの操作そのものなので、指で押せる高さと読みやすい文字の大きさにする。 */
+.browser-shell[data-android="true"] .simple-data-table__th,
+.browser-shell[data-android="true"] .thread-list__th {
+  height: var(--android-touch-target);
+  padding-top: 0;
+  padding-bottom: 0;
+  font-size: var(--sys-font-size-body);
+}
+
 /* スマホのフィルタは常時表示で閉じられないため、効かない閉じるボタンを出さない。 */
 .browser-shell[data-android="true"] .thread-page__toolbar-close {
   display: none;
