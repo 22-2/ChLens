@@ -14,6 +14,7 @@
   },
   "permissions": [
     "bookmarks",
+    "clipboardRead",
     "cookies",
     "tabs",
     "storage",

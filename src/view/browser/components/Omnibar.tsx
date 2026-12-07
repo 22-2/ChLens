@@ -24,6 +24,7 @@ interface OmnibarProps {
   isOpen: boolean;
   isLoading: boolean;
   suggestions: OmnibarSuggestion[];
+  clipboardSuggestion: OmnibarSuggestion | null;
   commandSuggestions: ResolvedBrowserCommand[];
   totalSuggestionCount: number;
   mode: OmnibarInputMode;
@@ -73,6 +74,7 @@ export const Omnibar: React.FC<OmnibarProps> = ({
   isOpen,
   isLoading,
   suggestions,
+  clipboardSuggestion,
   commandSuggestions,
   totalSuggestionCount,
   mode,
@@ -136,7 +138,10 @@ export const Omnibar: React.FC<OmnibarProps> = ({
       list.scrollTop += selectedRect.bottom - visibleBottom;
   }, [activeSuggestionIndex, isOpen, mode]);
   const visibleCount =
-    mode === "command" ? commandSuggestions.length : suggestions.length + availableModes.length;
+    mode === "command"
+      ? commandSuggestions.length
+      : suggestions.length + availableModes.length + (clipboardSuggestion ? 1 : 0);
+  const clipboardCount = clipboardSuggestion ? 1 : 0;
   return (
     <div
       className={`nav-bar__url${trailingAction ? " nav-bar__url--has-action" : ""}`}
@@ -182,6 +187,21 @@ export const Omnibar: React.FC<OmnibarProps> = ({
             role="listbox"
             aria-label={mode === "command" ? "コマンド候補" : "候補"}
           >
+            {clipboardSuggestion ? (
+              <button
+                type="button"
+                className={`nav-bar__omnibar-item nav-bar__omnibar-item--navigation${activeSuggestionIndex === 0 ? " nav-bar__omnibar-item--active" : ""}`}
+                role="option"
+                aria-selected={activeSuggestionIndex === 0}
+                onMouseDown={(event) => event.preventDefault()}
+                onMouseEnter={() => onSuggestionHover(0)}
+                onClick={() => onSuggestionSelect(clipboardSuggestion)}
+              >
+                <SourceIcons sources={clipboardSuggestion.sources} />
+                <span className="nav-bar__omnibar-title">クリップボードのURLを開く</span>
+                <span className="nav-bar__omnibar-url">{clipboardSuggestion.url}</span>
+              </button>
+            ) : null}
             {availableModes.length > 0 ? (
               <div className="nav-bar__omnibar-section" role="presentation">
                 モード
@@ -193,14 +213,14 @@ export const Omnibar: React.FC<OmnibarProps> = ({
                 <button
                   key={item.id}
                   type="button"
-                  className={`nav-bar__omnibar-item nav-bar__omnibar-item--command${activeSuggestionIndex === index ? " nav-bar__omnibar-item--active" : ""}`}
+                  className={`nav-bar__omnibar-item nav-bar__omnibar-item--command${activeSuggestionIndex === index + clipboardCount ? " nav-bar__omnibar-item--active" : ""}`}
                   role="option"
-                  aria-selected={activeSuggestionIndex === index}
+                  aria-selected={activeSuggestionIndex === index + clipboardCount}
                   aria-label={`${item.label} モード`}
                   onMouseDown={(event) => event.preventDefault()}
                   onMouseEnter={() => {
                     keyboardScrollRef.current = false;
-                    onSuggestionHover(index);
+                    onSuggestionHover(index + clipboardCount);
                   }}
                   onClick={() => onEnterMode(item.id)}
                 >
@@ -226,19 +246,21 @@ export const Omnibar: React.FC<OmnibarProps> = ({
                     }::${suggestion.writtenRes ?? ""}::${index}`}
                     type="button"
                     className={`nav-bar__omnibar-item nav-bar__omnibar-item--navigation${
-                      index + availableModes.length === activeSuggestionIndex
+                      index + availableModes.length + clipboardCount === activeSuggestionIndex
                         ? " nav-bar__omnibar-item--active"
                         : ""
                     }`}
                     role="option"
-                    aria-selected={index + availableModes.length === activeSuggestionIndex}
+                    aria-selected={
+                      index + availableModes.length + clipboardCount === activeSuggestionIndex
+                    }
                     onMouseDown={(e) => {
                       // blur が先に発火して候補クリックが失われるのを防ぐ。
                       if (e.button === 0) e.preventDefault();
                     }}
                     onMouseEnter={() => {
                       keyboardScrollRef.current = false;
-                      onSuggestionHover(index + availableModes.length);
+                      onSuggestionHover(index + availableModes.length + clipboardCount);
                     }}
                     onClick={() => onSuggestionSelect(suggestion)}
                     onContextMenu={(event) => {

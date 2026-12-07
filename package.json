@@ -88,6 +88,7 @@
     "@tanstack/react-virtual": "^3.14.19",
     "@tauri-apps/api": "2.12.4",
     "@tauri-apps/cli": "2.12.3",
+    "@tauri-apps/plugin-clipboard-manager": "^2.5.0",
     "@tauri-apps/plugin-http": "2.8.3",
     "@tauri-apps/plugin-opener": "~2.7.3",
     "@tauri-apps/plugin-sql": "2.6.0",

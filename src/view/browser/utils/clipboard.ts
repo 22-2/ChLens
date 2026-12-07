@@ -1,4 +1,5 @@
 import { createLogger } from "src/app/logger";
+import { isTauriRuntime } from "src/app/platform/runtime";
 import type { IToastService } from "src/service-container/interfaces";
 
 const logger = createLogger("view/browser");
@@ -12,6 +13,15 @@ const logger = createLogger("view/browser");
 export interface ClipboardSurface {
   window: Window;
   document: Document;
+}
+
+/** TauriではWebViewの制限を避け、ブラウザではその窓のClipboard APIを使う。 */
+export async function readClipboardText(surface: ClipboardSurface): Promise<string> {
+  if (isTauriRuntime()) {
+    const { readText } = await import("@tauri-apps/plugin-clipboard-manager");
+    return readText();
+  }
+  return surface.window.navigator.clipboard.readText();
 }
 
 export async function copyText(text: string, surface?: ClipboardSurface): Promise<void> {

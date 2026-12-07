@@ -36,6 +36,7 @@ import {
 } from "src/view/browser/commands/command-palette-store";
 import { registerFilterToggle } from "src/view/browser/extension/page-actions";
 import { NavigationBar } from "src/view/browser/shell/NavigationBar";
+import * as clipboard from "src/view/browser/utils/clipboard";
 import {
   setFilterToolbarOpen,
   setFilterToolbarPinned,
@@ -181,6 +182,67 @@ describe("NavigationBar", () => {
     expect(menu).toHaveAttribute("aria-expanded", "true");
     expect(screen.getByRole("button", { name: "設定を開く" })).toBeInTheDocument();
     android.mockRestore();
+  });
+
+  it("ホームの先頭にクリップボードのスレURLを表示して開く", async () => {
+    const url = "https://example.com/test/read.cgi/board/1234567890/";
+    const read = vi.spyOn(clipboard, "readClipboardText").mockResolvedValue(url);
+    try {
+      render(<NavigationBar />);
+      openUrlBar();
+      const option = await screen.findByRole("option", { name: /クリップボードのURLを開く/ });
+      const list = screen.getByRole("listbox", { name: "候補" });
+      expect(within(list).getAllByRole("option")[0]).toBe(option);
+      fireEvent.click(option);
+      expect(dispatchMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: expect.any(String),
+          page: expect.objectContaining({
+            type: "thread",
+            threadUrl: expect.stringContaining("1234567890"),
+          }),
+        }),
+      );
+    } finally {
+      read.mockRestore();
+    }
+  });
+
+  it("クリップボードがURLでない場合はホームに候補を表示しない", async () => {
+    const read = vi.spyOn(clipboard, "readClipboardText").mockResolvedValue("URLではない文字列");
+    try {
+      render(<NavigationBar />);
+      openUrlBar();
+      await waitFor(() => expect(read).toHaveBeenCalled());
+      expect(
+        screen.queryByRole("option", { name: /クリップボードのURLを開く/ }),
+      ).not.toBeInTheDocument();
+    } finally {
+      read.mockRestore();
+    }
+  });
+
+  it("クリップボードの候補を矢印キーで選んで開ける", async () => {
+    const read = vi
+      .spyOn(clipboard, "readClipboardText")
+      .mockResolvedValue("https://example.com/test/read.cgi/board/1234567890/");
+    try {
+      render(<NavigationBar />);
+      openUrlBar();
+      const input = await screen.findByPlaceholderText("URLを入力");
+      const option = await screen.findByRole("option", { name: /クリップボードのURLを開く/ });
+      fireEvent.keyDown(input, { key: "ArrowDown" });
+      fireEvent.keyDown(input, { key: "ArrowUp" });
+      expect(option).toHaveAttribute("aria-selected", "true");
+      fireEvent.keyDown(input, { key: "Enter" });
+      expect(dispatchMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          page: expect.objectContaining({ type: "thread" }),
+        }),
+      );
+    } finally {
+      read.mockRestore();
+    }
   });
 
   it("Androidのパレット候補はキーボード表示時も下部の操作バーを避ける", async () => {

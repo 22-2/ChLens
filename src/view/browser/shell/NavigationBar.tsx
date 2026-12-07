@@ -55,12 +55,14 @@ import { canGoBack, canGoForward, getCurrentPage } from "src/view/browser/types"
 import { Button } from "src/view/browser/ui/Button";
 import { ContextMenu, type ContextMenuItem } from "src/view/browser/ui/ContextMenu";
 import { Dialog } from "src/view/browser/ui/Dialog";
+import { readClipboardText } from "src/view/browser/utils/clipboard";
 import { getEventTargetElement } from "src/view/browser/utils/dom";
 import {
   useFilterToolbarOpen,
   useFilterToolbarPinned,
 } from "src/view/browser/utils/filter-toolbar-open-state";
 import { isPageFilterable } from "src/view/browser/utils/filterable-pages";
+import { parseOmnibarBrowserPage } from "src/view/browser/utils/link-routing";
 import {
   getManualRefreshScopeKey,
   runManualRefresh,
@@ -227,6 +229,19 @@ export const NavigationBar: React.FC<NavigationBarProps> = ({
     dispatch,
     urlInputRef,
   });
+  const loadClipboardSuggestion = useCallback(async () => {
+    const text = (await readClipboardText(viewSurface)).trim();
+    // クリップボード全体がHTTP URLで、アプリで開ける板・スレだけを候補にする。
+    if (!/^https?:\/\/\S+$/i.test(text) || !parseOmnibarBrowserPage(text)) return null;
+    return {
+      url: text,
+      title: text,
+      boardTitle: "",
+      score: Number.POSITIVE_INFINITY,
+      isBookmark: false,
+      sources: ["direct" as const],
+    };
+  }, [viewSurface]);
 
   const suggestionContextMenuItems = useOmnibarSuggestionMenuItems({
     suggestionMenuState,
@@ -314,6 +329,7 @@ export const NavigationBar: React.FC<NavigationBarProps> = ({
     enterMode,
     returnToRoot,
     availableModes,
+    clipboardSuggestion,
   } = useOmnibar({
     displayUrl,
     maxSuggestions: OMNIBAR_MAX_SUGGESTIONS,
@@ -327,6 +343,7 @@ export const NavigationBar: React.FC<NavigationBarProps> = ({
       void executeCommand(command);
     },
     getDirectInputSuggestion,
+    loadClipboardSuggestion,
   });
 
   const paletteState = useCommandPaletteFocus({
@@ -650,6 +667,7 @@ export const NavigationBar: React.FC<NavigationBarProps> = ({
       isOpen={isOmnibarOpen}
       isLoading={isOmnibarLoading}
       suggestions={omnibarSuggestions}
+      clipboardSuggestion={clipboardSuggestion}
       commandSuggestions={omnibarCommandSuggestions}
       totalSuggestionCount={totalSuggestionCount}
       mode={omnibarMode}

@@ -51,6 +51,7 @@ interface UseOmnibarOptions {
   commands?: readonly ResolvedBrowserCommand[];
   recentCommandIds?: readonly string[];
   onSelectCommand?: (command: ResolvedBrowserCommand) => void;
+  loadClipboardSuggestion?: () => Promise<OmnibarSuggestion | null>;
   getDirectInputSuggestion?: (
     inputValue: string,
     displayUrl: string,
@@ -77,6 +78,7 @@ interface UseOmnibarResult {
   enterMode: (mode: OmnibarSearchMode) => void;
   returnToRoot: () => void;
   availableModes: typeof OMNIBAR_MODES;
+  clipboardSuggestion: OmnibarSuggestion | null;
 }
 
 /** 候補の選択位置を、現在の候補の中で有効な位置へ寄せる。 */
@@ -112,6 +114,7 @@ export function useOmnibar({
   recentCommandIds = [],
   onSelectCommand = () => undefined,
   getDirectInputSuggestion,
+  loadClipboardSuggestion,
 }: UseOmnibarOptions): UseOmnibarResult {
   const [inputValue, setInputValue] = useState(displayUrl);
   const [isFocused, setIsFocused] = useState(false);
@@ -121,6 +124,7 @@ export function useOmnibar({
   const [activeSuggestionIndex, setActiveSuggestionIndex] = useState(0);
   const [writeEntries, setWriteEntries] = useState<OmnibarSuggestion[]>([]);
   const [isWriteLoading, setIsWriteLoading] = useState(false);
+  const [clipboardEntry, setClipboardEntry] = useState<OmnibarSuggestion | null>(null);
   // 入力文字とは独立してモードを保持し、ルートへ戻る操作を可能にする。
   const [mode, setMode] = useState<OmnibarInputMode>("navigation");
   // フォーカス直後は現在のURLを選択状態で見せるだけで、候補の絞り込みには使わない。
@@ -134,6 +138,23 @@ export function useOmnibar({
     displayUrlRef.current = displayUrl;
   }, [displayUrl]);
   const searchQuery = isInputPristine ? "" : inputValue;
+  const clipboardSuggestion = mode === "navigation" && !searchQuery.trim() ? clipboardEntry : null;
+  const clipboardCount = clipboardSuggestion ? 1 : 0;
+  useEffect(() => {
+    if (!isFocused || mode !== "navigation" || !loadClipboardSuggestion) return;
+    let cancelled = false;
+    void loadClipboardSuggestion()
+      .then((entry) => {
+        if (!cancelled) setClipboardEntry(entry);
+      })
+      .catch((error: unknown) => {
+        if (!cancelled) setClipboardEntry(null);
+        logger.warn("クリップボードの読み取りに失敗しました", error);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isFocused, mode, loadClipboardSuggestion]);
   const availableModes = useMemo(
     () =>
       mode === "navigation"
@@ -300,10 +321,12 @@ export function useOmnibar({
   const totalSuggestionCount =
     mode === "command"
       ? allCommandSuggestions.length
-      : allSuggestions.length + availableModes.length;
+      : allSuggestions.length + availableModes.length + clipboardCount;
 
   const activeSuggestionCount =
-    mode === "command" ? commandSuggestions.length : suggestions.length + availableModes.length;
+    mode === "command"
+      ? commandSuggestions.length
+      : suggestions.length + availableModes.length + clipboardCount;
 
   // 候補が減ったときや無効なコマンドを選んでいるときは、描画中に有効な候補へ寄せる。
   // 結果が現在値と同じなら更新しないため、描画中の更新は繰り返されない。
@@ -345,8 +368,8 @@ export function useOmnibar({
     setInputValue("");
     // ルートの検索語は消えるため、絞り込み前の一覧で戻り先を探す。
     const modeIndex = OMNIBAR_MODES.findIndex((item) => item.id === mode);
-    setActiveSuggestionIndex(Math.max(0, modeIndex));
-  }, [mode]);
+    setActiveSuggestionIndex(Math.max(0, modeIndex) + (clipboardEntry ? 1 : 0));
+  }, [mode, clipboardEntry]);
 
   const handleSelectSuggestion = useCallback(
     (suggestion: OmnibarSuggestion) => {
@@ -426,13 +449,19 @@ export function useOmnibar({
           return;
         }
 
-        if (activeSuggestionIndex < availableModes.length) {
+        if (clipboardSuggestion && activeSuggestionIndex === 0) {
           e.preventDefault();
-          enterMode(availableModes[activeSuggestionIndex].id);
+          handleSelectSuggestion(clipboardSuggestion);
+          return;
+        }
+        if (activeSuggestionIndex < availableModes.length + clipboardCount) {
+          e.preventDefault();
+          enterMode(availableModes[activeSuggestionIndex - clipboardCount].id);
           return;
         }
         const selected =
-          suggestions[activeSuggestionIndex - availableModes.length] ?? suggestions[0];
+          suggestions[activeSuggestionIndex - availableModes.length - clipboardCount] ??
+          suggestions[0];
         if (selected) {
           e.preventDefault();
           handleSelectSuggestion(selected);
@@ -473,6 +502,8 @@ export function useOmnibar({
       availableModes,
       returnToRoot,
       commandSuggestions,
+      clipboardCount,
+      clipboardSuggestion,
       displayUrl,
       handleSelectCommand,
       handleSelectSuggestion,
@@ -508,6 +539,7 @@ export function useOmnibar({
 
   const handleBlur = useCallback(() => {
     setIsFocused(false);
+    setClipboardEntry(null);
     setMode("navigation");
     setIsOmnibarLoaded(false);
     setActiveSuggestionIndex(0);
@@ -541,5 +573,6 @@ export function useOmnibar({
     enterMode,
     returnToRoot,
     availableModes,
+    clipboardSuggestion,
   };
 }
