@@ -1,11 +1,12 @@
 import "@testing-library/jest-dom/vitest";
 
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import React from "react";
 import { useManualPauseStore } from "src/features/auto-refresh/browser/manual-pause-store";
 import { ThreadScrollFloatingActions } from "src/features/thread/ui/ThreadScrollFloatingActions";
 import { container } from "src/service-container/index";
 import { registerFilterToggle } from "src/view/browser/extension/page-actions";
+import { setFilterToolbarPinned } from "src/view/browser/utils/filter-toolbar-open-state";
 import { SCROLL_TO_END_REQUEST_EVENT } from "src/view/browser/utils/scroll-to-end-request";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
@@ -132,6 +133,20 @@ describe("ThreadScrollFloatingActions", () => {
     expect(toolbar.children[1]).toBe(filter);
     fireEvent.click(filter);
     expect(toggle).toHaveBeenCalledOnce();
+    dispose();
+  });
+
+  it("常時表示のスレでも、フィルタボタンでスレ上端と画面上端の切り替えを届ける", () => {
+    const toggle = vi.fn();
+    const dispose = registerFilterToggle(window, "test-tab", toggle);
+    act(() => setFilterToolbarPinned("test-tab", true));
+    renderActions();
+
+    const filter = screen.getByRole("button", { name: "フィルターを開閉" });
+    fireEvent.click(filter);
+
+    expect(toggle).toHaveBeenCalledOnce();
+    act(() => setFilterToolbarPinned("test-tab", false));
     dispose();
   });
 

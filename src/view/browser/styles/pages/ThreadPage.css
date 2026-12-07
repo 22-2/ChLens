@@ -53,6 +53,16 @@
   z-index: calc(var(--sys-z-minimap) + 1);
 }
 
+/*
+ * 変更理由: フィルタバーを画面上端へ移したときは、タイトルバーの上に重ねて表示する。
+ * 左右の位置と幅は本文ペインに合わせて JavaScript が与える（fixed はペインの境界を越えるため）。
+ */
+.thread-page__filter-bar--viewport {
+  position: fixed;
+  top: 0;
+  z-index: calc(var(--sys-z-minimap) + 1);
+}
+
 .thread-page__responses {
   padding: 0 0 var(--sys-space-10);
 }

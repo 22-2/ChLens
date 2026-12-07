@@ -60,6 +60,7 @@ import { useMouseGesture } from "src/view/browser/hooks/use-mouse-gesture";
 import { useUrlHandlers } from "src/view/browser/hooks/use-url-handlers";
 import { PendingNextThreadDialog } from "src/view/browser/pages/thread/PendingNextThreadDialog";
 import { ReadPositionLine } from "src/view/browser/pages/thread/ReadPositionLine";
+import { ThreadFilterBarSlot } from "src/view/browser/pages/thread/ThreadFilterBarSlot";
 import { ThreadFooter } from "src/view/browser/pages/thread/ThreadFooter";
 import { ThreadLoadStatus } from "src/view/browser/pages/thread/ThreadLoadStatus";
 import { ThreadPageNotices } from "src/view/browser/pages/thread/ThreadPageNotices";
@@ -285,6 +286,7 @@ export const ThreadPage: React.FC<ThreadPageProps> = ({
   }, []);
   const {
     activeTopBar,
+    filterBarPlacement,
     closeTopBar,
     closeTopBarPreservingFilter,
     openFilterToolbar,
@@ -859,20 +861,22 @@ export const ThreadPage: React.FC<ThreadPageProps> = ({
           バーが無く、解除する手段も見えなくなる。分岐の外に置くので、読み込み後も作り直されない。 */}
       <div className="thread-page__sticky-header" data-toast-avoid="">
         {!showLoadStatus && find.isOpen ? <ThreadFindBar find={find} /> : null}
-        <ThreadPageTopBar
-          activeTopBar={activeTopBar}
-          filter={filter}
-          filterCounts={filterCounts}
-          onClose={closeTopBar}
-          onFilterChange={setFilter}
-          onSearchQueryChange={setSearchQuery}
-          searchFocusKey={searchFocusKey}
-          suppressInitialFocus={suppressInitialFocus}
-          searchQuery={searchQuery}
-          searchOptions={searchOptions}
-          onSearchOptionsChange={setSearchOptions}
-          searchError={searchError}
-        />
+        <ThreadFilterBarSlot placement={filterBarPlacement}>
+          <ThreadPageTopBar
+            activeTopBar={activeTopBar}
+            filter={filter}
+            filterCounts={filterCounts}
+            onClose={closeTopBar}
+            onFilterChange={setFilter}
+            onSearchQueryChange={setSearchQuery}
+            searchFocusKey={searchFocusKey}
+            suppressInitialFocus={suppressInitialFocus}
+            searchQuery={searchQuery}
+            searchOptions={searchOptions}
+            onSearchOptionsChange={setSearchOptions}
+            searchError={searchError}
+          />
+        </ThreadFilterBarSlot>
 
         {/* 取得失敗は読み込み表示がエラーと再試行を示すため、通知欄での二重表示を避ける。 */}
         {!showLoadStatus ? (

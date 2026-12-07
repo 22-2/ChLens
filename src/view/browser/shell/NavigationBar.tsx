@@ -511,8 +511,10 @@ export const NavigationBar: React.FC<NavigationBarProps> = ({
   );
 
   const isFilterToolbarPinned = useFilterToolbarPinned(viewTab.id);
-  // 変更理由: 常時表示のスレ・スレ一覧はフィルタバーを閉じられないため、開閉の導線を出さない。
-  const canToggleFilter = isPageFilterable(viewPage.type) && !isFilterToolbarPinned;
+  // 変更理由: 常時表示のスレ一覧はフィルタバーを閉じられないため、開閉の導線を出さない。
+  // 常時表示のスレは閉じられないが、同じ導線でスレ上端と画面上端を切り替えられるため残す。
+  const canToggleFilter =
+    isPageFilterable(viewPage.type) && (!isFilterToolbarPinned || viewPage.type === "thread");
 
   const toggleFilterFromMenu = useCallback(() => {
     toggleFilterForTab(viewSurface.window, viewTab.id);

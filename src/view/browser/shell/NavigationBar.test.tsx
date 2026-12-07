@@ -1051,7 +1051,7 @@ describe("NavigationBar", () => {
     expect(filterButton).toHaveAttribute("aria-pressed", "false");
   });
 
-  it("フィルタバーが常時表示のスレではフィルタボタンを出さない", () => {
+  it("フィルタバーが常時表示のスレ一覧ではフィルタボタンを出さない", () => {
     viewTab.history = [
       { type: "threadList", title: "板", boardUrl: "https://example.com/board/", boardTitle: "板" },
     ];

@@ -16,10 +16,7 @@ import { MINIMAP_CONTENT_GAP } from "src/features/thread/ui/thread-minimap-layou
 import { toggleFilter } from "src/view/browser/extension/page-actions";
 import { useViewSurface } from "src/view/browser/hooks/use-view-surface";
 import { getResizeObserverForWindow, isHTMLElementInWindow } from "src/view/browser/utils/dom";
-import {
-  useFilterToolbarOpen,
-  useFilterToolbarPinned,
-} from "src/view/browser/utils/filter-toolbar-open-state";
+import { useFilterToolbarOpen } from "src/view/browser/utils/filter-toolbar-open-state";
 import { requestScrollToEnd } from "src/view/browser/utils/scroll-to-end-request";
 
 interface ThreadScrollFloatingActionsProps {
@@ -115,7 +112,6 @@ export const ThreadScrollFloatingActions: React.FC<ThreadScrollFloatingActionsPr
 }) => {
   const { window: viewWindow } = useViewSurface();
   const isFilterOpen = useFilterToolbarOpen(tabId);
-  const isFilterPinned = useFilterToolbarPinned(tabId);
   const [layout, setLayout] = useState<ScrollFloatingLayout | null>(null);
   const { position, move, commit } = useThreadToolbarPosition();
   const [toolbarHeight, setToolbarHeight] = useState(140);
@@ -130,7 +126,7 @@ export const ThreadScrollFloatingActions: React.FC<ThreadScrollFloatingActionsPr
     if (!element) return;
     const height = element.getBoundingClientRect().height;
     if (height > 0) setToolbarHeight(height);
-  }, [layout, canAutoRefresh, isFilterPinned]);
+  }, [layout, canAutoRefresh]);
 
   useEffect(() => {
     const root = rootRef.current;
@@ -356,18 +352,17 @@ export const ThreadScrollFloatingActions: React.FC<ThreadScrollFloatingActionsPr
       {/* フィルタを縦ツールバーにまとめ、本文から操作しやすくする。 */}
       {/* 変更理由: 押下中のホバーで有効色が消えないよう、状態の色と背景は共通の
           .icon-button に任せ、ほかのアイコンボタンと見た目を揃える。 */}
-      {!isFilterPinned && (
-        <button
-          type="button"
-          className="icon-button"
-          aria-label="フィルターを開閉"
-          title="フィルターを開閉"
-          aria-pressed={isFilterOpen}
-          onClick={() => toggleFilter(viewWindow, tabId)}
-        >
-          <Filter size={16} aria-hidden="true" />
-        </button>
-      )}
+      {/* 常時表示のスレでも、押すたびにスレ上端と画面上端へ置き場所を切り替えるため出し続ける。 */}
+      <button
+        type="button"
+        className="icon-button"
+        aria-label="フィルターを開閉"
+        title="フィルターを開閉"
+        aria-pressed={isFilterOpen}
+        onClick={() => toggleFilter(viewWindow, tabId)}
+      >
+        <Filter size={16} aria-hidden="true" />
+      </button>
       <button
         type="button"
         className="icon-button"
