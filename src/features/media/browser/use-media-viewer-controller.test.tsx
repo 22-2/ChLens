@@ -296,5 +296,40 @@ describe("画像ビューアのズームアニメーション", () => {
       fireEvent.touchEnd(stage, { touches: [], changedTouches: [touchAt(250, 100)] });
       expect(useMediaViewerStore.getState().viewer?.currentIndex).toBe(0);
     });
+
+    it("ピンチ中に2本指の中点を動かすと、倍率を変えなくても画像が一緒に動く", () => {
+      vi.stubGlobal("__CHLENS_TAURI_ANDROID_BUILD__", true);
+      openGallery();
+      const { stage, canvas } = mountViewer();
+      const before = getTransform(canvas);
+      fireEvent.touchStart(stage, { touches: [touchAt(100, 300), touchAt(200, 300)] });
+      // 指の間隔は変えず、中点だけを右へ50px動かす。
+      fireEvent.touchMove(stage, { touches: [touchAt(150, 300), touchAt(250, 300)] });
+      advanceFrame(1000);
+      const after = getTransform(canvas);
+      expect(after.x - before.x).toBeCloseTo(50);
+      expect(after.y).toBeCloseTo(before.y);
+      expect(after.scale).toBeCloseTo(before.scale);
+    });
+
+    it("ピンチで拡大した後に残った1本の指で、拡大中の画像を動かせる", () => {
+      vi.stubGlobal("__CHLENS_TAURI_ANDROID_BUILD__", true);
+      openGallery();
+      const { stage, canvas } = mountViewer();
+      fireEvent.touchStart(stage, { touches: [touchAt(100, 300), touchAt(200, 300)] });
+      fireEvent.touchMove(stage, { touches: [touchAt(50, 300), touchAt(250, 300)] });
+      advanceFrame(1000);
+      fireEvent.touchEnd(stage, {
+        touches: [touchAt(250, 300)],
+        changedTouches: [touchAt(50, 300)],
+      });
+      const before = getTransform(canvas);
+      fireEvent.touchMove(stage, { touches: [touchAt(300, 300)] });
+      const after = getTransform(canvas);
+      expect(after.x - before.x).toBeCloseTo(50);
+      fireEvent.touchEnd(stage, { touches: [], changedTouches: [touchAt(300, 300)] });
+      // 拡大中の移動は画像の移動として扱い、前後の画像へは移らない。
+      expect(useMediaViewerStore.getState().viewer?.currentIndex).toBe(0);
+    });
   });
 });

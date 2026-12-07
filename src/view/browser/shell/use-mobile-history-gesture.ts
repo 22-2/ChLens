@@ -10,8 +10,9 @@ export const HISTORY_SWIPE_COMMIT_DISTANCE = 72;
 const AXIS_LOCK_DISTANCE = 12;
 /** 横方向と判定するために、縦移動に対して必要な横移動の比率。 */
 const HORIZONTAL_RATIO = 1.5;
+// 変更理由: 画像ビューアはスレのタブ内に描画されるため、ここを除外しないと拡大中の横パンが履歴移動に化ける。
 const IGNORED_TARGETS =
-  'input, textarea, select, button, [contenteditable=true], [data-popup="true"], .context-menu, .mini-window';
+  'input, textarea, select, button, [contenteditable=true], [data-popup="true"], .context-menu, .mini-window, .media-viewer';
 
 export interface HistorySwipe {
   /** back は右へ、forward は左へ動かしたとき。 */

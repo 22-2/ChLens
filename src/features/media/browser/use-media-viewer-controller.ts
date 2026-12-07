@@ -541,9 +541,23 @@ export function useMediaViewerController(
     let last: ViewerPoint = { x: 0, y: 0 };
     let pinchStartDistance = 0;
     let pinchStartScale = 1;
+    // 2本指の中点は、ピンチ中に動いた分を画像の移動へ回すための基準になる。
+    let pinchMidpoint: ViewerPoint = { x: 0, y: 0 };
 
     const distanceBetween = (touches: TouchList) =>
       Math.hypot(touches[0].clientX - touches[1].clientX, touches[0].clientY - touches[1].clientY);
+    const midpointBetween = (touches: TouchList): ViewerPoint => ({
+      x: (touches[0].clientX + touches[1].clientX) / 2,
+      y: (touches[0].clientY + touches[1].clientY) / 2,
+    });
+
+    // ピンチ後に残った指で、拡大中の画像を動かし始める。
+    const beginPan = (point: Touch) => {
+      mode = "pan";
+      start = { x: point.clientX, y: point.clientY };
+      last = start;
+      startPan = { ...viewerPanRef.current };
+    };
 
     const onTouchStart = (event: TouchEvent) => {
       if (event.touches.length >= 2) {
@@ -551,6 +565,7 @@ export function useMediaViewerController(
         pinched = true;
         pinchStartDistance = distanceBetween(event.touches);
         pinchStartScale = useMediaViewerStore.getState().viewerScale;
+        pinchMidpoint = midpointBetween(event.touches);
         return;
       }
       pinched = false;
@@ -570,14 +585,16 @@ export function useMediaViewerController(
       // ブラウザ標準のスクロールやズームに奪われないよう、ここで操作を引き取る。
       if (event.cancelable) event.preventDefault();
       if (mode === "pinch" && event.touches.length >= 2) {
-        const a = event.touches[0];
-        const b = event.touches[1];
+        const midpoint = midpointBetween(event.touches);
+        // 中点が動いた分は、指で掴んでいる画像の移動として先に反映する。
+        viewerPanRef.current = {
+          x: viewerPanRef.current.x + midpoint.x - pinchMidpoint.x,
+          y: viewerPanRef.current.y + midpoint.y - pinchMidpoint.y,
+        };
+        pinchMidpoint = midpoint;
+        renderViewerTransform(true);
         // 2本指の中点を拡大縮小の中心にして、注目箇所がずれないようにする。
-        zoomPivotRef.current = getPointWithinStage(
-          stage,
-          (a.clientX + b.clientX) / 2,
-          (a.clientY + b.clientY) / 2,
-        );
+        zoomPivotRef.current = getPointWithinStage(stage, midpoint.x, midpoint.y);
         setScale(
           getPinchScale(pinchStartScale, pinchStartDistance, distanceBetween(event.touches)),
         );
@@ -597,7 +614,16 @@ export function useMediaViewerController(
 
     const onTouchEnd = (event: TouchEvent) => {
       if (event.touches.length > 0) {
-        // 指が残っている間は、新しい操作として扱わない。
+        // ピンチで拡大した後に1本だけ残った指は、そのまま画像の移動に使う。
+        if (
+          mode === "pinch" &&
+          event.touches.length === 1 &&
+          isViewerZoomed(useMediaViewerStore.getState().viewerScale)
+        ) {
+          beginPan(event.touches[0]);
+          return;
+        }
+        // それ以外で指が残っている間は、新しい操作として扱わない。
         mode = "none";
         return;
       }

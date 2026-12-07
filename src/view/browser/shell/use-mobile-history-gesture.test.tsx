@@ -23,6 +23,9 @@ function Harness({ viewTab = tab }: { viewTab?: ViewTab }) {
           <span>横にスクロールするAA</span>
         </div>
         <input aria-label="入力" />
+        <div className="media-viewer">
+          <span data-testid="viewer">画像</span>
+        </div>
       </div>
       <output data-testid="swipe">{swipe ? swipe.direction + ":" + swipe.progress : ""}</output>
     </div>
@@ -68,6 +71,12 @@ it("本文の左右スワイプで履歴を移動し、縦スクロールや入�
   expect(dispatch).toHaveBeenCalledTimes(2);
   expect(dispatch).toHaveBeenNthCalledWith(1, expect.objectContaining({ type: "GO_BACK" }));
   expect(dispatch).toHaveBeenNthCalledWith(2, expect.objectContaining({ type: "GO_FORWARD" }));
+});
+
+it("画像ビューアの横パンでは、拡大中の移動を履歴の移動として扱わない", () => {
+  render(<Harness />);
+  swipeBy(screen.getByTestId("viewer"), 100);
+  expect(dispatch).not.toHaveBeenCalled();
 });
 
 it("指の動きに合わせて進捗を返し、確定量に届かず離すと移動せず表示を消す", () => {
