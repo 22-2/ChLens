@@ -18,12 +18,7 @@ import {
   getReplayBoundaryIndex,
 } from "src/features/archive-replay/ui/ArchiveReplayPositionLine";
 import { readThreadAutoRefreshIntervalSec } from "src/features/auto-refresh/browser/auto-refresh-config";
-import {
-  resolveThreadAutoRefreshStop,
-  shouldDeferExpiredAutoRefreshStop,
-} from "src/features/auto-refresh/browser/auto-refresh-stop";
-import { useManualThreadPause } from "src/features/auto-refresh/browser/manual-pause-store";
-import { usePopupAutoScrollPauseSetting } from "src/features/auto-refresh/browser/use-popup-auto-scroll-pause-setting";
+import { shouldDeferExpiredAutoRefreshStop } from "src/features/auto-refresh/browser/auto-refresh-stop";
 import { useThreadAutoRefresh } from "src/features/auto-refresh/browser/use-thread-auto-refresh";
 import { useCommentOverlay } from "src/features/comment-overlay/application/use-comment-overlay";
 import { useLiveChatReplyIndex } from "src/features/live-chat/browser/use-live-chat-reply-index";
@@ -71,7 +66,6 @@ import { ThreadPageNotices } from "src/view/browser/pages/thread/ThreadPageNotic
 import { ThreadPageTopBar } from "src/view/browser/pages/thread/ThreadPageTopBar";
 import { useAutoRefreshReset } from "src/view/browser/pages/thread/use-auto-refresh-reset";
 import { useBlankAreaDoubleClickRefresh } from "src/view/browser/pages/thread/use-blank-area-double-click-refresh";
-import { useBoardResponseLimit } from "src/view/browser/pages/thread/use-board-response-limit";
 import { useCommentOverlayHandoff } from "src/view/browser/pages/thread/use-comment-overlay-handoff";
 import { useCommentOverlaySync } from "src/view/browser/pages/thread/use-comment-overlay-sync";
 import { useImageBlurConfig } from "src/view/browser/pages/thread/use-image-blur-config";
@@ -79,9 +73,11 @@ import { useOwnResFilter } from "src/view/browser/pages/thread/use-own-res-filte
 import { useOwnResTracking } from "src/view/browser/pages/thread/use-own-res-tracking";
 import { useResInteractionHandlers } from "src/view/browser/pages/thread/use-res-interaction-handlers";
 import { useThreadAutoRefreshActions } from "src/view/browser/pages/thread/use-thread-auto-refresh-actions";
+import { useThreadAutoRefreshStop } from "src/view/browser/pages/thread/use-thread-auto-refresh-stop";
 import { useThreadBlurredResNums } from "src/view/browser/pages/thread/use-thread-blurred-res-nums";
 import { useThreadContextMenuHeader } from "src/view/browser/pages/thread/use-thread-context-menu-header";
 import { useThreadDebugState } from "src/view/browser/pages/thread/use-thread-debug-state";
+import { useThreadDisplayPause } from "src/view/browser/pages/thread/use-thread-display-pause";
 import { useThreadExpiryStopHandlers } from "src/view/browser/pages/thread/use-thread-expiry-stop-handlers";
 import { useThreadFilterPinned } from "src/view/browser/pages/thread/use-thread-filter-default-open-setting";
 import { useThreadFilterModeToggle } from "src/view/browser/pages/thread/use-thread-filter-mode-toggle";
@@ -102,7 +98,6 @@ import { useThreadTopBar } from "src/view/browser/pages/thread/use-thread-top-ba
 import { useThreadTopScrollOpenFilter } from "src/view/browser/pages/thread/use-thread-top-scroll-open-filter";
 import {
   getAutoRefreshPageKey,
-  isAutoRefreshStoppedForPage,
   isNextThreadWaitingForPage,
 } from "src/view/browser/state/tabs/auto-refresh-pages";
 import { useTabStore } from "src/view/browser/state/tabs/use-tab-store";
@@ -358,30 +353,31 @@ export const ThreadPage: React.FC<ThreadPageProps> = ({
   const isReplayFollowing = isActive && isArchiveReplay && replayPosition?.followMode === "live";
   const autoRefreshPageKey = getAutoRefreshPageKey(page);
   useAutoRefreshReset(dispatch, autoRefreshPageKey, tabAutoRefreshEnabled, threadCapabilities);
-  const responseLimit = useBoardResponseLimit(page.threadUrl);
-  const isAutoRefreshStopped = tab ? isAutoRefreshStoppedForPage(tab, page) : false;
-  // dat落ちの停止記録は不確定subject応答や別窓再マウントでも保持し、次スレ探索も止める。
   const {
+    responseLimit,
+    isAutoRefreshStopped,
     autoRefreshExpired,
     hasReachedThreadLimit,
     shouldStopFetching,
     shouldDeferNextThreadStop,
     stopMessage,
-  } = resolveThreadAutoRefreshStop({
-    autoNextThreadEnabled: isAutoNextThreadEnabled,
+    isNextThreadFeatureEnabled,
+  } = useThreadAutoRefreshStop({
+    tab,
+    page,
+    isAutoNextThreadEnabled,
+    canAutoAdvance: threadCapabilities.canAutoAdvance,
     responseCount: responses.length,
-    responseLimit,
     expired,
     missingFromSubject,
-    stopped: isAutoRefreshStopped,
   });
-  const isNextThreadFeatureEnabled = isAutoNextThreadEnabled && threadCapabilities.canAutoAdvance;
-  const { enabled: pauseAutoScrollOnPopup } = usePopupAutoScrollPauseSetting();
-  // ポップアップを読む間は取得・追従・キュー再生を一緒に待機する。
-  // タブを離れた後のポップアップ状態で、非表示タブのOverlay実況を止めない。
-  const manuallyPaused = useManualThreadPause(tabId, page.threadUrl, isAutoRefreshEnabled);
-  const isThreadDisplayPaused =
-    manuallyPaused || (isActive && pauseAutoScrollOnPopup && popups.length > 0);
+  const isThreadDisplayPaused = useThreadDisplayPause({
+    tabId,
+    threadUrl: page.threadUrl,
+    isActive,
+    isAutoRefreshEnabled,
+    popupCount: popups.length,
+  });
   // 自動追従の結果は自動更新と再生の循環依存を避けて描画後に同期する。
   const [liveChatFollowing, setLiveChatFollowing] = useState(false);
   const moveToBottomOnEnable = useThreadMoveToBottomOnEnable({
