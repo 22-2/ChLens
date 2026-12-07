@@ -7,7 +7,6 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { registerDebugStateProvider } from "src/app/debug/debug-api";
 import { recordDebugEvent } from "src/app/debug/debug-log";
 import {
   getArchiveReplayThreadCapabilities,
@@ -62,7 +61,6 @@ import { VirtualResList } from "src/features/thread/ui/VirtualResList";
 import { WheelScrollIndicator } from "src/features/thread/ui/WheelScrollIndicator";
 import { TAB_COMMAND_IDS } from "src/view/browser/commands/tab-command-runtime";
 import { PullRefreshIndicator } from "src/view/browser/components/PullRefreshIndicator";
-import { useLatestRef } from "src/view/browser/hooks/use-latest-ref";
 import { useMouseGesture } from "src/view/browser/hooks/use-mouse-gesture";
 import { useUrlHandlers } from "src/view/browser/hooks/use-url-handlers";
 import { PendingNextThreadDialog } from "src/view/browser/pages/thread/PendingNextThreadDialog";
@@ -83,6 +81,7 @@ import { useResInteractionHandlers } from "src/view/browser/pages/thread/use-res
 import { useThreadAutoRefreshActions } from "src/view/browser/pages/thread/use-thread-auto-refresh-actions";
 import { useThreadBlurredResNums } from "src/view/browser/pages/thread/use-thread-blurred-res-nums";
 import { useThreadContextMenuHeader } from "src/view/browser/pages/thread/use-thread-context-menu-header";
+import { useThreadDebugState } from "src/view/browser/pages/thread/use-thread-debug-state";
 import { useThreadExpiryStopHandlers } from "src/view/browser/pages/thread/use-thread-expiry-stop-handlers";
 import { useThreadFilterPinned } from "src/view/browser/pages/thread/use-thread-filter-default-open-setting";
 import { useThreadFilterModeToggle } from "src/view/browser/pages/thread/use-thread-filter-mode-toggle";
@@ -522,7 +521,7 @@ export const ThreadPage: React.FC<ThreadPageProps> = ({
     );
   }, [page.threadUrl, tabId]);
   // 外部CLIから停止判定の入力値をまとめて確認できるよう、描画ごとの最新値を公開する。
-  const debugStateRef = useLatestRef({
+  useThreadDebugState(tabId, {
     tabId,
     threadUrl: page.threadUrl,
     isActive,
@@ -549,10 +548,6 @@ export const ThreadPage: React.FC<ThreadPageProps> = ({
     isCommentOverlayFlowing,
     hasPendingAutoNextThreadMove: pendingAutoNextThreadMove != null,
   });
-  useEffect(
-    () => registerDebugStateProvider(`thread:${tabId}`, () => debugStateRef.current),
-    [debugStateRef, tabId],
-  );
   const imageBlurConfig = useImageBlurConfig();
   const readPositionMode = useThreadReadPositionMode();
   const storedReadState = useStoredReadState(page.threadUrl);
