@@ -608,7 +608,7 @@ export const ThreadPage: React.FC<ThreadPageProps> = ({
     threadUrl: page.threadUrl,
     isActive,
     responses,
-    loading: loading || (page.initialResNum != null && (filter !== "all" || searchQuery !== "")),
+    loading: loading || (page.initialResNum != null && isFilterEnabled),
     rootRef,
     initialResNum: page.initialResNum,
     scrollToResponse: virtualList.scrollToResponse,
