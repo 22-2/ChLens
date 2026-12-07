@@ -325,6 +325,7 @@ vi.mock("src/view/browser/pages/thread/use-thread-context-menu-header", () => ({
 
 vi.mock("src/view/browser/pages/thread/use-thread-filter-default-open-setting", () => ({
   useThreadFilterDefaultOpenSetting: () => false,
+  useThreadFilterPinned: () => false,
 }));
 
 vi.mock("src/view/browser/pages/thread/use-thread-filter-mode-toggle", () => ({

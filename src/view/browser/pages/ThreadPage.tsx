@@ -84,7 +84,7 @@ import { useThreadAutoRefreshActions } from "src/view/browser/pages/thread/use-t
 import { useThreadBlurredResNums } from "src/view/browser/pages/thread/use-thread-blurred-res-nums";
 import { useThreadContextMenuHeader } from "src/view/browser/pages/thread/use-thread-context-menu-header";
 import { useThreadExpiryStopHandlers } from "src/view/browser/pages/thread/use-thread-expiry-stop-handlers";
-import { useThreadFilterDefaultOpenSetting } from "src/view/browser/pages/thread/use-thread-filter-default-open-setting";
+import { useThreadFilterPinned } from "src/view/browser/pages/thread/use-thread-filter-default-open-setting";
 import { useThreadFilterModeToggle } from "src/view/browser/pages/thread/use-thread-filter-mode-toggle";
 import { useThreadFilterReset } from "src/view/browser/pages/thread/use-thread-filter-reset";
 import { useThreadImageExpansion } from "src/view/browser/pages/thread/use-thread-image-expansion";
@@ -273,7 +273,7 @@ export const ThreadPage: React.FC<ThreadPageProps> = ({
     () => responses.map((response) => response.message),
     [responses],
   );
-  const isFilterDefaultOpen = useThreadFilterDefaultOpenSetting();
+  const isFilterPinned = useThreadFilterPinned();
   const { expandedImages, imageWidths, resizeImage, toggleImage } = useThreadImageExpansion(
     page.threadUrl,
   );
@@ -303,7 +303,7 @@ export const ThreadPage: React.FC<ThreadPageProps> = ({
     setSearchQuery,
     clearFilter,
     hasActiveFilter: filter !== "all",
-    pinnedOpen: isFilterDefaultOpen,
+    pinnedOpen: isFilterPinned,
   });
   useThreadFilterModeToggle({
     tabId,

@@ -74,6 +74,11 @@
   height: var(--android-touch-target);
 }
 
+/* スマホのフィルタは常時表示で閉じられないため、効かない閉じるボタンを出さない。 */
+.browser-shell[data-android="true"] .thread-page__toolbar-close {
+  display: none;
+}
+
 .browser-shell[data-android="true"] .thread-page__floating-toolbar button {
   width: var(--android-touch-target);
   height: var(--android-touch-target);
