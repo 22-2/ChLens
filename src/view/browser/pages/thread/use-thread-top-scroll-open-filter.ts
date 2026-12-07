@@ -1,12 +1,16 @@
 import { useEffect, useRef } from "react";
 import { useViewSurface } from "src/view/browser/hooks/use-view-surface";
-import type { TopBarMode } from "src/view/browser/pages/thread/use-thread-top-bar";
+import type {
+  FilterBarPlacement,
+  TopBarMode,
+} from "src/view/browser/pages/thread/use-thread-top-bar";
 import { getEventTargetElement } from "src/view/browser/utils/dom";
 import { findThreadScrollContainer } from "src/view/browser/utils/thread-read-state";
 
 interface UseThreadTopScrollOpenFilterParams {
   activeTopBar: TopBarMode;
   closeTopBar: () => void;
+  filterBarPlacement: FilterBarPlacement;
   isActive: boolean;
   openFilterToolbar: () => void;
   rootRef: React.RefObject<HTMLDivElement | null>;
@@ -17,6 +21,7 @@ const TOP_SCROLL_TOLERANCE_PX = 1;
 export function useThreadTopScrollOpenFilter({
   activeTopBar,
   closeTopBar,
+  filterBarPlacement,
   isActive,
   openFilterToolbar,
   rootRef,
@@ -29,6 +34,13 @@ export function useThreadTopScrollOpenFilter({
       openedByWheelRef.current = false;
     }
   }, [activeTopBar]);
+
+  // 変更理由: 上端ホイールで開いたフィルタを、利用者がボタンで画面上端へ移したら、
+  // 以後は下方向のホイールで閉じない。移した操作は利用者の明示的な意思であり、
+  // 開いた経路の自動的な閉じ方を引き継ぐと、読み進めただけでバーが消えるため。
+  useEffect(() => {
+    openedByWheelRef.current = false;
+  }, [filterBarPlacement]);
 
   useEffect(() => {
     if (!isActive) {

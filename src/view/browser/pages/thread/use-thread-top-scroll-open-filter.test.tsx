@@ -2,12 +2,14 @@ import "@testing-library/jest-dom/vitest";
 
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { useRef, useState } from "react";
+import type { FilterBarPlacement } from "src/view/browser/pages/thread/use-thread-top-bar";
 import { useThreadTopScrollOpenFilter } from "src/view/browser/pages/thread/use-thread-top-scroll-open-filter";
 import { afterEach, describe, expect, it } from "vite-plus/test";
 
 function WheelFilterHarness({ isActive = true }: { isActive?: boolean }) {
   const rootRef = useRef<HTMLDivElement>(null);
   const [activeTopBar, setActiveTopBar] = useState<"none" | "filter">("none");
+  const [filterBarPlacement, setFilterBarPlacement] = useState<FilterBarPlacement>("thread");
   const [openCount, setOpenCount] = useState(0);
   const openFilterToolbar = () => {
     setOpenCount((prev) => prev + 1);
@@ -20,6 +22,7 @@ function WheelFilterHarness({ isActive = true }: { isActive?: boolean }) {
   useThreadTopScrollOpenFilter({
     activeTopBar,
     closeTopBar,
+    filterBarPlacement,
     isActive,
     openFilterToolbar,
     rootRef,
@@ -32,6 +35,9 @@ function WheelFilterHarness({ isActive = true }: { isActive?: boolean }) {
         <output data-testid="open-count">{openCount}</output>
         <button type="button" onClick={() => setActiveTopBar("filter")}>
           menu open
+        </button>
+        <button type="button" onClick={() => setFilterBarPlacement("viewport")}>
+          画面上端へ移す
         </button>
         <div style={{ height: 200 }}>body</div>
       </div>
@@ -118,6 +124,31 @@ describe("useThreadTopScrollOpenFilter", () => {
     });
     fireEvent(scrollContainer, nextWheelEvent);
     expect(nextWheelEvent.defaultPrevented).toBe(false);
+  });
+
+  it("上端ホイールで開いたフィルタを画面上端へ移した後は、下方向のホイールで閉じない", () => {
+    render(<WheelFilterHarness />);
+
+    const scrollContainer = screen.getByTestId("scroll-container") as HTMLDivElement;
+    Object.defineProperty(scrollContainer, "scrollTop", {
+      configurable: true,
+      get: () => 0,
+    });
+
+    fireEvent.wheel(scrollContainer, { deltaY: -48 });
+    expect(screen.getByTestId("active-top-bar")).toHaveTextContent("filter");
+
+    fireEvent.click(screen.getByRole("button", { name: "画面上端へ移す" }));
+
+    const wheelEvent = new WheelEvent("wheel", {
+      bubbles: true,
+      cancelable: true,
+      deltaY: 48,
+    });
+    fireEvent(scrollContainer, wheelEvent);
+
+    expect(wheelEvent.defaultPrevented).toBe(false);
+    expect(screen.getByTestId("active-top-bar")).toHaveTextContent("filter");
   });
 
   it("別の導線で開いたフィルタは下方向のホイールで閉じない", () => {

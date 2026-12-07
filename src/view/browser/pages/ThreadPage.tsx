@@ -338,6 +338,7 @@ export const ThreadPage: React.FC<ThreadPageProps> = ({
   useThreadTopScrollOpenFilter({
     activeTopBar,
     closeTopBar: closeTopBarPreservingFilter,
+    filterBarPlacement,
     isActive,
     openFilterToolbar,
     rootRef,
