@@ -44,6 +44,9 @@ export function getPopupViewportBounds(
   };
 }
 
+/** Androidのポップアップが画面を占拠しないよう、表示領域に対する高さの上限比率を決める。 */
+const ANDROID_POPUP_MAX_HEIGHT_RATIO = 0.5;
+
 /**
  * ポップアップ要素がビューポートからはみ出さないよう位置を補正する。
  *
@@ -67,7 +70,9 @@ function adjustPopupOverflow(
   const viewport = getPopupViewportBounds(targetWindow, targetDocument);
   if (targetDocument.querySelector('.browser-shell[data-android="true"]')) {
     // 高いポップアップは位置だけでは収まらないため、本文を内側でスクロールできる高さに制限する。
-    el.style.maxHeight = `${Math.max(0, viewport.height - margin * 2)}px`;
+    // 画面の大半を覆うと背後のスレが見えなくなるので、表示領域の半分程度までに抑える。
+    const fitHeight = Math.max(0, viewport.height - margin * 2);
+    el.style.maxHeight = `${Math.min(fitHeight, viewport.height * ANDROID_POPUP_MAX_HEIGHT_RATIO)}px`;
     rect = el.getBoundingClientRect();
   }
   // offsetParent の viewport 上の位置を取得し、absolute 座標系での補正量を計算する。
