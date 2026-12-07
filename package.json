@@ -43,6 +43,7 @@
     "tauri": "tauri",
     "dev:tauri": "tauri dev",
     "dev:android": "tauri android dev",
+    "install:android": "pwsh -NoProfile -File scripts/install-android.ps1",
     "// WebView2のリモートデバッグを開け、pnpm debug:tauri から画面の状態とログを読めるようにする": "",
     "dev:tauri:debug": "cross-env WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9222 tauri dev",
     "debug:tauri": "node --no-warnings --experimental-strip-types scripts/chlens-debug.ts",
