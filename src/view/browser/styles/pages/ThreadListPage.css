@@ -85,3 +85,77 @@
 .thread-list-view {
   min-height: 100%;
 }
+
+/* スマホではタイトルを折り返し、補助情報を同じスレの下段にまとめる。 */
+.browser-shell[data-android="true"] .thread-list-view .simple-data-table,
+.browser-shell[data-android="true"] .thread-list-view .simple-data-table tbody {
+  display: block;
+}
+
+.browser-shell[data-android="true"] .thread-list-view .simple-data-table thead {
+  display: block;
+  overflow-x: auto;
+}
+
+.browser-shell[data-android="true"] .thread-list-view .simple-data-table thead tr {
+  display: flex;
+}
+
+.browser-shell[data-android="true"] .thread-list-view .simple-data-table__th {
+  width: auto;
+  max-width: none;
+  visibility: visible;
+  flex: 0 0 auto;
+  padding: var(--sys-space-3) var(--sys-space-4);
+}
+
+.browser-shell[data-android="true"] .thread-list-view .simple-data-table__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto auto;
+  gap: var(--sys-space-1) var(--sys-space-3);
+  padding: var(--sys-space-3) var(--sys-space-4);
+}
+
+.browser-shell[data-android="true"] .thread-list-view .simple-data-table__row > td {
+  width: auto;
+  max-width: none;
+  padding: 0;
+  visibility: visible;
+}
+
+.browser-shell[data-android="true"] .thread-list-view .simple-data-table__row > .thread-list__num {
+  display: none;
+}
+
+.browser-shell[data-android="true"] .thread-list-view .thread-list__title {
+  grid-column: 1 / -1;
+  font-size: var(--sys-font-size-md);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.browser-shell[data-android="true"] .thread-list-view .thread-list__title-text {
+  white-space: normal;
+  overflow: visible;
+}
+
+.browser-shell[data-android="true"] .thread-list-view .thread-list__created-at {
+  grid-column: 1;
+  grid-row: 2;
+  text-align: left;
+}
+
+.browser-shell[data-android="true"] .thread-list-view .thread-list__unread-count {
+  grid-column: 2;
+  grid-row: 2;
+}
+
+.browser-shell[data-android="true"] .thread-list-view .thread-list__heat {
+  grid-column: 3;
+  grid-row: 2;
+}
+
+.browser-shell[data-android="true"] .thread-list-view .thread-list__res-count {
+  grid-column: 4;
+  grid-row: 2;
+}

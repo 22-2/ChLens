@@ -228,7 +228,7 @@ export const THREAD_LIST_COLUMNS: ColumnDef<DisplayThread>[] = [
     key: "resCount",
     header: "レス",
     headerClassName: "thread-list__th--count",
-    cellClassName: "thread-list__count",
+    cellClassName: "thread-list__count thread-list__res-count",
     sortable: true,
     cell: ({ thread }) => thread.resCount,
   },
@@ -236,7 +236,7 @@ export const THREAD_LIST_COLUMNS: ColumnDef<DisplayThread>[] = [
     key: "unreadCount",
     header: "未読",
     headerClassName: "thread-list__th--count",
-    cellClassName: "thread-list__count",
+    cellClassName: "thread-list__count thread-list__unread-count",
     sortable: true,
     cell: ({ unreadCount }) =>
       unreadCount > 0 ? <span className="thread-list__unread-badge">{unreadCount}</span> : null,
