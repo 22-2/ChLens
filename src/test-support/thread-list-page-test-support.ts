@@ -177,6 +177,9 @@ export function setupThreadListPageTest(): ThreadListPageTestState {
     });
     serviceContainer.readState = {
       remove: removeReadStateMock,
+      getByBoard: vi.fn(async () =>
+        THREADS.flatMap((thread) => (thread.readState ? [thread.readState] : [])),
+      ),
     } as unknown as typeof serviceContainer.readState;
     removeHistoryMock.mockReset();
     removeHistoryMock.mockResolvedValue(undefined);

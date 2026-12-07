@@ -43,6 +43,37 @@ vi.mock("src/view/browser/state/tabs/use-tab-store", async () =>
 describe("ThreadListPage", () => {
   const pageState = setupThreadListPageTest();
 
+  it("同じタブでスレ一覧に戻ったときは再取得せず、更新操作では取得する", async () => {
+    vi.useRealTimers();
+    const page = {
+      type: "threadList" as const,
+      title: "テスト板",
+      boardUrl: "https://example.com/return-test/",
+      boardTitle: "テスト板",
+    };
+    const first = render(
+      <ThreadListPage tabId="return-test" page={page} refreshKey={0} isActive />,
+    );
+    await waitFor(() => expect(pageState.getThreadsMock).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(getRenderedThreadTitles()).toHaveLength(3));
+    first.unmount();
+    vi.spyOn(serviceContainer.readState, "getByBoard").mockResolvedValue([
+      { ...THREADS[0].readState!, read: 20, last: 20 },
+    ]);
+    const second = render(
+      <ThreadListPage tabId="return-test" page={page} refreshKey={0} isActive />,
+    );
+    expect(getRenderedThreadTitles()).toHaveLength(3);
+    expect(pageState.getThreadsMock).toHaveBeenCalledTimes(1);
+    await waitFor(() =>
+      expect(
+        screen.getByText("B Thread").closest("tr")?.querySelector(".thread-list__unread-badge"),
+      ).toBeNull(),
+    );
+    second.rerender(<ThreadListPage tabId="return-test" page={page} refreshKey={1} isActive />);
+    await waitFor(() => expect(pageState.getThreadsMock).toHaveBeenCalledTimes(2));
+  });
+
   it("スレ一覧のフィルタを板ごとに復元し、保存更新で入力中の値を巻き戻さない", async () => {
     vi.useRealTimers();
     viewStateRef.current = { searchQuery: "A Thread" };
