@@ -1,6 +1,7 @@
 import "@testing-library/jest-dom/vitest";
 
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { useRef } from "react";
 import { usePopupCloseBehavior } from "src/view/browser/hooks/use-popup-close-behavior";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
@@ -50,7 +51,61 @@ function PopupMouseDownHarness({ onPopupMouseDown }: { onPopupMouseDown: () => v
   );
 }
 
+function PopupTouchHarness({ onClose }: { onClose: () => void }) {
+  const popupRef = useRef<HTMLDivElement>(null);
+  usePopupCloseBehavior({ popupRef, onClose, closeOnMouseLeave: false });
+  return (
+    <>
+      <div ref={popupRef} data-popup="true">
+        ポップアップ内
+      </div>
+      <div>ポップアップ外</div>
+    </>
+  );
+}
+
 describe("usePopupCloseBehavior", () => {
+  it("外側のタップで閉じ、タッチ後のマウスイベントでは重複して閉じない", () => {
+    const onClose = vi.fn();
+    render(<PopupTouchHarness onClose={onClose} />);
+    const outside = screen.getByText("ポップアップ外");
+    const touch = { identifier: 1, clientX: 20, clientY: 20 };
+    fireEvent.touchStart(outside, { touches: [touch] });
+    fireEvent.touchEnd(outside, { touches: [], changedTouches: [touch] });
+    expect(onClose).toHaveBeenCalledOnce();
+    fireEvent.mouseDown(outside);
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it("内側のタップや外側のスクロールでは閉じない", () => {
+    const onClose = vi.fn();
+    render(<PopupTouchHarness onClose={onClose} />);
+    const touch = { identifier: 1, clientX: 20, clientY: 20 };
+    const inside = screen.getByText("ポップアップ内");
+    fireEvent.touchStart(inside, { touches: [touch] });
+    fireEvent.touchEnd(inside, { touches: [], changedTouches: [touch] });
+    const outside = screen.getByText("ポップアップ外");
+    fireEvent.touchStart(outside, { touches: [touch] });
+    fireEvent.touchMove(outside, { touches: [{ ...touch, clientY: 80 }] });
+    fireEvent.touchEnd(outside, { touches: [], changedTouches: [{ ...touch, clientY: 80 }] });
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("ポップアップ上に開いたスマホ用メニューの操作では親を閉じない", () => {
+    const onClose = vi.fn();
+    render(
+      <>
+        <PopupTouchHarness onClose={onClose} />
+        <div className="mobile-menu">メニュー項目</div>
+      </>,
+    );
+    const menu = screen.getByText("メニュー項目");
+    const touch = { identifier: 1, clientX: 20, clientY: 20 };
+    fireEvent.touchStart(menu, { touches: [touch] });
+    fireEvent.touchEnd(menu, { touches: [], changedTouches: [touch] });
+    fireEvent.mouseDown(menu);
+    expect(onClose).not.toHaveBeenCalled();
+  });
   it("middle click 直後の mouseleave close を抑止する", () => {
     const onClose = vi.fn();
 
