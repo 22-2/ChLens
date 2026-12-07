@@ -349,10 +349,14 @@ export const ThreadListPage: React.FC<Props> = ({
     return () => setPageCount(pageCountKey, null);
   }, [loading, pageCountKey, setPageCount, threads.length, visibleDisplayThreads.length]);
 
-  const threadSections = useMemo(
-    () => buildThreadSections(visibleDisplayThreads, isNgTemporarilyDisabled),
-    [isNgTemporarilyDisabled, visibleDisplayThreads],
-  );
+  const threadSections = useMemo(() => {
+    const sections = buildThreadSections(visibleDisplayThreads, isNgTemporarilyDisabled);
+    if (!isTauriAndroidBuild()) return sections;
+    // 件数は操作バーに表示されるため、通常一覧の見出しを省いて本文を広くする。
+    return sections.map((section) =>
+      section.key === "normal" ? { ...section, label: undefined } : section,
+    );
+  }, [isNgTemporarilyDisabled, visibleDisplayThreads]);
 
   useEffect(() => {
     // 件数表示は検索/ソートの表示結果ではなく、取得済み一覧全体を基準にする。
