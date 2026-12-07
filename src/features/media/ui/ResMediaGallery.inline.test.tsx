@@ -4,6 +4,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { cleanup } from "@testing-library/react";
 import type React from "react";
 import { useState } from "react";
+import * as runtime from "src/app/platform/runtime";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { ResMediaGallery } from "./ResMediaGallery";
@@ -56,6 +57,18 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 describe("レス内の画像展開", () => {
+  it("スマホでは画像が1枚でもインライン展開せずビューアを開く", () => {
+    const android = vi.spyOn(runtime, "isTauriAndroidBuild").mockReturnValue(true);
+    try {
+      const onUrlClick = vi.fn();
+      render(<Gallery onUrlClick={onUrlClick} urls={[image1]} />);
+      fireEvent.click(screen.getByRole("link", { name: image1 }));
+      expect(onUrlClick).toHaveBeenCalledOnce();
+      expect(document.querySelector(".res__inline-image")).toBeNull();
+    } finally {
+      android.mockRestore();
+    }
+  });
   it("画像が1枚のレスではクリックで展開して畳める", () => {
     render(<Gallery urls={[image1]} />);
     const thumbnail = screen.getByRole("img", { name: image1 });
