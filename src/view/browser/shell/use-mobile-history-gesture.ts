@@ -30,7 +30,14 @@ interface Gesture {
 /** 横スクロールできる領域の中では、その領域自身の操作を優先する。 */
 function isInsideHorizontalScroller(target: Element, panel: Element): boolean {
   for (let node: Element | null = target; node && node !== panel; node = node.parentElement) {
-    if (node.scrollWidth > node.clientWidth + 1 && node.clientWidth > 0) return true;
+    const overflowX = node.ownerDocument.defaultView?.getComputedStyle(node).overflowX;
+    // レスの文字や画像がはみ出しただけの親要素は、横スクロール領域ではない。
+    if (
+      (overflowX === "auto" || overflowX === "scroll") &&
+      node.scrollWidth > node.clientWidth + 1 &&
+      node.clientWidth > 0
+    )
+      return true;
   }
   return false;
 }

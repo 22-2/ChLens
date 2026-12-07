@@ -16,6 +16,12 @@ function Harness({ viewTab = tab }: { viewTab?: ViewTab }) {
     <div {...handlers}>
       <div className="content-area__tab-panel">
         <div data-testid="content">本文</div>
+        <div data-testid="overflow" style={{ overflowX: "visible" }}>
+          <span>はみ出したレス本文</span>
+        </div>
+        <div data-testid="scroller" style={{ overflowX: "auto" }}>
+          <span>横にスクロールするAA</span>
+        </div>
         <input aria-label="入力" />
       </div>
       <output data-testid="swipe">{swipe ? swipe.direction + ":" + swipe.progress : ""}</output>
@@ -26,6 +32,22 @@ function Harness({ viewTab = tab }: { viewTab?: ViewTab }) {
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+});
+
+it("はみ出したレス本文では履歴を移動し、横スクロール領域では移動しない", () => {
+  render(<Harness />);
+  const overflow = screen.getByTestId("overflow");
+  const scroller = screen.getByTestId("scroller");
+  for (const element of [overflow, scroller]) {
+    Object.defineProperties(element, {
+      clientWidth: { value: 200 },
+      scrollWidth: { value: 300 },
+    });
+  }
+  swipeBy(overflow.firstElementChild!, 100);
+  swipeBy(scroller.firstElementChild!, 100);
+  expect(dispatch).toHaveBeenCalledOnce();
+  expect(dispatch).toHaveBeenCalledWith(expect.objectContaining({ type: "GO_BACK" }));
 });
 
 function point(clientX: number, clientY: number) {
