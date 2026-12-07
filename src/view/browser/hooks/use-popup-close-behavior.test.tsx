@@ -65,6 +65,42 @@ function PopupTouchHarness({ onClose }: { onClose: () => void }) {
 }
 
 describe("usePopupCloseBehavior", () => {
+  it("外側のタップで閉じたときは、背後の要素へclickを届けない", () => {
+    const onClose = vi.fn();
+    const onBehindClick = vi.fn();
+    render(
+      <>
+        <PopupTouchHarness onClose={onClose} />
+        <button type="button" onClick={onBehindClick}>
+          背後のレス
+        </button>
+      </>,
+    );
+    const behind = screen.getByText("背後のレス");
+    const touch = { identifier: 1, clientX: 20, clientY: 20 };
+    fireEvent.touchStart(behind, { touches: [touch] });
+    fireEvent.touchEnd(behind, { touches: [], changedTouches: [touch] });
+    // タップ後にブラウザが生成する合成clickを模す。
+    fireEvent.click(behind);
+    expect(onClose).toHaveBeenCalledOnce();
+    expect(onBehindClick).not.toHaveBeenCalled();
+  });
+
+  it("メディアビューア上のタップでは親のポップアップを閉じない", () => {
+    const onClose = vi.fn();
+    render(
+      <>
+        <PopupTouchHarness onClose={onClose} />
+        <div className="media-viewer">ビューア</div>
+      </>,
+    );
+    const viewer = screen.getByText("ビューア");
+    const touch = { identifier: 1, clientX: 20, clientY: 20 };
+    fireEvent.touchStart(viewer, { touches: [touch] });
+    fireEvent.touchEnd(viewer, { touches: [], changedTouches: [touch] });
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
   it("外側のタップで閉じ、タッチ後のマウスイベントでは重複して閉じない", () => {
     const onClose = vi.fn();
     render(<PopupTouchHarness onClose={onClose} />);

@@ -14,6 +14,8 @@ import {
 const POPUP_MOUSELEAVE_SUPPRESS_MS = 250;
 const TOUCH_TAP_MAX_MOVEMENT = 12;
 const TOUCH_MOUSE_SUPPRESS_MS = 800;
+/** 別Portalで描画され、親popupの外側として扱わない操作面。 */
+const OUTSIDE_IGNORED_SURFACE_SELECTOR = ".mobile-menu, .mobile-menu__backdrop, .media-viewer";
 
 /**
  * popup要素のhover・outside click・子popup遷移をまとめて扱うhook。
@@ -170,7 +172,9 @@ export function usePopupCloseBehavior({
   useEffect(() => {
     let touch: { id: number; x: number; y: number; moved: boolean } | null = null;
     let suppressMouseUntil = 0;
-    const handleOutsideTarget = (eventTarget: EventTarget | null) => {
+    let swallowClickUntil = 0;
+    /** popupを閉じたときだけtrueを返す。 */
+    const handleOutsideTarget = (eventTarget: EventTarget | null): boolean => {
       const targetPopupId = getPopupElementId(eventTarget, viewWindow);
       if (
         popupId &&
@@ -186,35 +190,36 @@ export function usePopupCloseBehavior({
       // トリガー上の pointer/mouse down では先に close せず、
       // 後段の click トグルに開閉の責務を寄せて「閉じるつもりが再オープン」を防ぐ。
       if (isWithinIgnoredOutsideTarget(eventTarget)) {
-        return;
+        return false;
       }
 
       if (!closeOnOutsideClick) {
-        return;
+        return false;
       }
 
       const target = getEventTargetElement(eventTarget, viewWindow);
-      // Androidのメニューは別のPortalに描画されるため、親popupの外側として扱わない。
-      if (target?.closest(".mobile-menu, .mobile-menu__backdrop")) return;
+      // Androidのメニューやメディアビューアは別のPortalに描画されるため、親popupの外側として扱わない。
+      if (target?.closest(OUTSIDE_IGNORED_SURFACE_SELECTOR)) return false;
       if (target && popupRef?.current?.contains(target)) {
-        return;
+        return false;
       }
 
       const popupElement = target?.closest(POPUP_SELECTOR);
       if (!popupElement) {
         onCloseRef.current();
-        return;
+        return true;
       }
 
       if (!popupId) {
-        return;
+        return false;
       }
 
       if (isPopupBranchTarget(eventTarget)) {
-        return;
+        return false;
       }
 
       onCloseRef.current();
+      return true;
     };
     const handleOutsideMouseDown = (event: MouseEvent) => {
       if (Date.now() < suppressMouseUntil) return;
@@ -251,7 +256,17 @@ export function usePopupCloseBehavior({
         return;
       // タップ後に生成される互換mousedownで同じpopupを二重に閉じない。
       suppressMouseUntil = Date.now() + TOUCH_MOUSE_SUPPRESS_MS;
-      handleOutsideTarget(event.target);
+      if (handleOutsideTarget(event.target)) {
+        // 閉じるためのタップが背後のレスにも届くと、返信ツリーなどが続けて開いてしまう。
+        // 合成clickを止め、念のため直後のclickも捕捉して破棄する。
+        swallowClickUntil = Date.now() + TOUCH_MOUSE_SUPPRESS_MS;
+        if (event.cancelable) event.preventDefault();
+      }
+    };
+    const handleClickCapture = (event: MouseEvent) => {
+      if (Date.now() >= swallowClickUntil) return;
+      event.preventDefault();
+      event.stopPropagation();
     };
     const handleTouchCancel = () => {
       touch = null;
@@ -261,12 +276,14 @@ export function usePopupCloseBehavior({
     viewDocument.addEventListener("touchmove", handleTouchMove, true);
     viewDocument.addEventListener("touchend", handleTouchEnd, true);
     viewDocument.addEventListener("touchcancel", handleTouchCancel, true);
+    viewDocument.addEventListener("click", handleClickCapture, true);
     return () => {
       viewDocument.removeEventListener("mousedown", handleOutsideMouseDown);
       viewDocument.removeEventListener("touchstart", handleTouchStart, true);
       viewDocument.removeEventListener("touchmove", handleTouchMove, true);
       viewDocument.removeEventListener("touchend", handleTouchEnd, true);
       viewDocument.removeEventListener("touchcancel", handleTouchCancel, true);
+      viewDocument.removeEventListener("click", handleClickCapture, true);
     };
   }, [
     closeOnOutsideClick,
