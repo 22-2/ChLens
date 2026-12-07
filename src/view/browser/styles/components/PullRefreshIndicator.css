@@ -1,3 +1,13 @@
+.pull-refresh-container {
+  translate: var(--pull-refresh-offset, none);
+  transition: translate var(--sys-duration-slow) ease-out;
+}
+
+/* 引いている間は指に追従し、離したときだけ元の位置へ戻す。 */
+.pull-refresh-container--dragging {
+  transition: none;
+}
+
 .pull-refresh {
   position: absolute;
   left: 50%;

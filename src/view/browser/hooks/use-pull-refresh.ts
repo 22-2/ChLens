@@ -4,6 +4,7 @@ import { getEventTargetElement } from "src/view/browser/utils/dom";
 import { isManualRefreshCoolingDown } from "src/view/browser/utils/manual-refresh";
 
 const THRESHOLD = 80;
+const MAX_OFFSET = 160;
 type PullState = "idle" | "pulling" | "ready" | "refreshing" | "complete" | "error";
 
 /** スクロール端からの一指操作だけを更新に使い、通常スクロールやポップアップを妨げない。 */
@@ -48,8 +49,14 @@ export function usePullRefresh({
   useEffect(() => {
     const container = containerRef.current;
     if (!enabled || !isTauriAndroidBuild() || !container) return;
+    container.classList.add("pull-refresh-container");
+    const release = () => {
+      container.classList.remove("pull-refresh-container--dragging");
+      container.style.removeProperty("--pull-refresh-offset");
+    };
     const reset = () => {
       gesture.current = null;
+      release();
       setProgress(0);
       if (!pending.current) setState("idle");
     };
@@ -103,6 +110,13 @@ export function usePullRefresh({
       if (distance < 8 && !origin.pulling) return;
       origin.pulling = true;
       if (event.cancelable) event.preventDefault();
+      // スクロール位置を変えずに表示領域ごと動かし、仮想リストの位置計算との競合を避ける。
+      const offset = Math.min(Math.max(distance, 0) * 0.5, MAX_OFFSET);
+      container.classList.add("pull-refresh-container--dragging");
+      container.style.setProperty(
+        "--pull-refresh-offset",
+        `0 ${edge === "top" ? offset : -offset}px`,
+      );
       const next = Math.max(0, Math.min(distance / THRESHOLD, 1));
       setProgress(next);
       setState(next >= 1 ? "ready" : "pulling");
@@ -120,6 +134,7 @@ export function usePullRefresh({
           : origin.y - touch.clientY
         : 0;
       gesture.current = null;
+      release();
       setProgress(0);
       if (distance < THRESHOLD || latest.current.loading || isManualRefreshCoolingDown(scopeKey)) {
         setState("idle");
@@ -143,6 +158,8 @@ export function usePullRefresh({
       container.removeEventListener("touchend", end);
       container.removeEventListener("touchcancel", reset);
       gesture.current = null;
+      release();
+      container.classList.remove("pull-refresh-container");
     };
   }, [containerRef, edge, enabled, scopeKey]);
   return { state, progress };

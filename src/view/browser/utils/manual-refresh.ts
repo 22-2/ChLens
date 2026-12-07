@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { isTauriAndroidBuild } from "src/app/platform/runtime";
 import { getPageViewStateKey } from "src/view/browser/page-type-definitions";
 import { type Page } from "src/view/browser/types";
 
@@ -8,6 +9,7 @@ const listenersByScope = new Map<string, Set<() => void>>();
 const cooldownTimers = new Map<string, number>();
 
 export const MANUAL_REFRESH_COOLDOWN_MS = 1500;
+const ANDROID_MANUAL_REFRESH_COOLDOWN_MS = 500;
 
 export function getManualRefreshScopeKey(tabId: string, page: Page): string {
   // 変更理由: 同じタブでも別スレ/別板の更新は独立させ、同じページの入口だけを揃える。
@@ -32,7 +34,11 @@ export function beginManualRefresh(scopeKey: string): void {
   const existingTimer = cooldownTimers.get(scopeKey);
   if (existingTimer !== undefined) window.clearTimeout(existingTimer);
 
-  cooldownUntilByScope.set(scopeKey, Date.now() + MANUAL_REFRESH_COOLDOWN_MS);
+  // タッチ操作では連続して更新しやすくしつつ、入口間で同じクールタイムを共有する。
+  const cooldownMs = isTauriAndroidBuild()
+    ? ANDROID_MANUAL_REFRESH_COOLDOWN_MS
+    : MANUAL_REFRESH_COOLDOWN_MS;
+  cooldownUntilByScope.set(scopeKey, Date.now() + cooldownMs);
   manualRefreshScopes.add(scopeKey);
   publishScope(scopeKey);
 
@@ -42,7 +48,7 @@ export function beginManualRefresh(scopeKey: string): void {
     cooldownUntilByScope.delete(scopeKey);
     manualRefreshScopes.delete(scopeKey);
     publishScope(scopeKey);
-  }, MANUAL_REFRESH_COOLDOWN_MS);
+  }, cooldownMs);
   cooldownTimers.set(scopeKey, timer);
 }
 
