@@ -2,6 +2,7 @@
 export const COLOR_SCHEMES = [
   { id: "default", title: "標準" },
   { id: "midnight", title: "ミッドナイト" },
+  { id: "berry", title: "ベリー" },
 ] as const;
 
 /**

@@ -368,6 +368,38 @@
   --ref-color-blue-700: var(--ref-color-midnight-light-accent-hover);
 }
 
+/* 元の夜用テーマの黒い面とベリー色を、既存の意味トークンに対応させる。 */
+:root[data-theme="dark"][data-color-scheme="berry"],
+:root[data-color-scheme="berry"] .browser-shell[data-theme="dark"] {
+  --ref-color-dark-neutral-0: var(--ref-color-berry-base);
+  --ref-color-dark-surface-hover: var(--ref-color-berry-raised);
+  --ref-color-dark-neutral-50: var(--ref-color-berry-raised);
+  --ref-color-dark-neutral-100: var(--ref-color-berry-control);
+  --ref-color-dark-neutral-200: var(--ref-color-berry-raised);
+  --ref-color-dark-neutral-300: var(--ref-color-berry-border);
+  --ref-color-dark-neutral-600: var(--ref-color-berry-muted);
+  --ref-color-dark-neutral-950: var(--ref-color-berry-text);
+  --ref-color-dark-blue-300: var(--ref-color-berry-link);
+  --ref-color-dark-blue-600: var(--ref-color-berry-accent);
+  --ref-color-dark-blue-700: var(--ref-color-berry-accent-hover);
+  --sys-color-selection: var(--ref-color-berry-selection);
+  --sys-color-settings-active-bg: var(--ref-color-berry-selection);
+  --sys-color-table-row-border: var(--ref-color-berry-raised);
+}
+
+/* 明るい基調でも配色を選べるよう、ベリー色を残して背景と文字の明暗を反転する。 */
+:root[data-theme="light"][data-color-scheme="berry"] {
+  --ref-color-neutral-0: var(--ref-color-berry-light-surface);
+  --ref-color-neutral-50: var(--ref-color-berry-light-raised);
+  --ref-color-neutral-100: var(--ref-color-berry-light-raised);
+  --ref-color-neutral-200: var(--ref-color-berry-light-control);
+  --ref-color-neutral-300: var(--ref-color-berry-light-border);
+  --ref-color-neutral-600: var(--ref-color-berry-light-muted);
+  --ref-color-neutral-950: var(--ref-color-berry-light-text);
+  --ref-color-blue-600: var(--ref-color-berry-light-accent);
+  --ref-color-blue-700: var(--ref-color-berry-light-accent-hover);
+}
+
 /* アクセント色の選択。選んだ基準色と、その上に載せる文字色だけをここで決める。
    設定画面の見本（.accent-swatch）も同じ値を読み、実際の見た目と見本がずれないようにする。
    塗りの上の文字は、白だとコントラストが足りない明るい色だけ暗い文字にする。 */

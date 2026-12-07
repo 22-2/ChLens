@@ -103,6 +103,26 @@
   --ref-color-dark-red-600: #f28b82;
   --ref-color-dark-bookmark-yellow: #fdd663;
 
+  /* Berry-newの暗い面と赤紫、淡い紫のリンクを再現する。ライトは同系色で読みやすく調整する。 */
+  --ref-color-berry-base: #0a0a0a;
+  --ref-color-berry-raised: #1c1c1c;
+  --ref-color-berry-control: #272727;
+  --ref-color-berry-border: #444;
+  --ref-color-berry-muted: #a4a4aa;
+  --ref-color-berry-text: #f5f5f5;
+  --ref-color-berry-accent: #aa234b;
+  --ref-color-berry-accent-hover: #8e1c3e;
+  --ref-color-berry-link: #bea5d2;
+  --ref-color-berry-selection: #6e0a50;
+  --ref-color-berry-light-surface: #fff9fa;
+  --ref-color-berry-light-raised: #f8eef1;
+  --ref-color-berry-light-control: #f0dfe5;
+  --ref-color-berry-light-border: #ddc1ca;
+  --ref-color-berry-light-muted: #725c64;
+  --ref-color-berry-light-text: #2d2025;
+  --ref-color-berry-light-accent: #982044;
+  --ref-color-berry-light-accent-hover: #761936;
+
   /* ミッドナイトは暗い青灰色の面と紫寄りのアクセントで階層を作る。 */
   --ref-color-midnight-base: #10131a;
   --ref-color-midnight-raised: #191e29;
