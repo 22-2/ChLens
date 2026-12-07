@@ -10,6 +10,7 @@ import {
 import { createLogger } from "src/app/logger";
 import { platformDownloadManager } from "src/app/platform/DownloadManager";
 import { isTauriRuntime } from "src/app/platform/runtime";
+import { isTauriAndroidBuild } from "src/app/platform/runtime";
 import { useToast } from "src/view/browser/hooks/use-toast";
 import { useViewSurface } from "src/view/browser/hooks/use-view-surface";
 import { copyPngImageWithNotice } from "src/view/browser/utils/clipboard";
@@ -18,6 +19,7 @@ import { requestExternalLink } from "src/view/browser/utils/external-link";
 import { deleteImgurImage } from "../application/imgur-deletehash";
 import { getImageDownloadFilename, saveMediaImage } from "./image-save";
 import { createViewerClipboardPng } from "./media-viewer-copy";
+import { getPinchScale, getSwipeNavigationDelta, isViewerZoomed } from "./media-viewer-touch";
 import type { ViewerState } from "./media-viewer-types";
 import {
   approachViewerTransform,
@@ -128,6 +130,7 @@ export function useMediaViewerController(
   const zoomIn = useMediaViewerStore((state) => state.zoomIn);
   const zoomOut = useMediaViewerStore((state) => state.zoomOut);
   const resetScale = useMediaViewerStore((state) => state.resetScale);
+  const setScale = useMediaViewerStore((state) => state.setScale);
   const zoomByWheel = useMediaViewerStore((state) => state.zoomByWheel);
   const setImageLoading = useMediaViewerStore((state) => state.setImageLoading);
   const closeViewerForScope = useCallback(() => closeViewer(scopeId), [closeViewer, scopeId]);
@@ -428,6 +431,9 @@ export function useMediaViewerController(
 
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
+        // ビューアを先に閉じ、背後の書き込み画面やポップアップまで閉じない。
+        event.preventDefault();
+        event.stopPropagation();
         closeViewerForScope();
       } else if (event.key === "ArrowLeft") {
         navigateViewer(-1);
@@ -436,8 +442,8 @@ export function useMediaViewerController(
       }
     };
 
-    viewWindow.addEventListener("keydown", onKeyDown);
-    return () => viewWindow.removeEventListener("keydown", onKeyDown);
+    viewWindow.addEventListener("keydown", onKeyDown, true);
+    return () => viewWindow.removeEventListener("keydown", onKeyDown, true);
   }, [closeViewerForScope, navigateViewer, viewer, viewWindow]);
 
   useEffect(() => {
@@ -515,6 +521,110 @@ export function useMediaViewerController(
       stage.classList.remove("media-viewer__stage--panning");
     };
   }, [renderViewerTransform, surfaceKey, viewer, viewWindow]);
+
+  useEffect(() => {
+    // スマホはボタンを持たないため、ピンチで拡大縮小し、上下スワイプで前後の画像へ移る。
+    if (!viewer || !isTauriAndroidBuild()) {
+      return;
+    }
+    const stage = viewerStageRef.current;
+    if (!stage) {
+      return;
+    }
+
+    type Mode = "none" | "swipe" | "pan" | "pinch";
+    let mode: Mode = "none";
+    // ピンチ後に指が1本残っても、前後移動と誤認しないよう目印を残す。
+    let pinched = false;
+    let start: ViewerPoint = { x: 0, y: 0 };
+    let startPan: ViewerPoint = { x: 0, y: 0 };
+    let last: ViewerPoint = { x: 0, y: 0 };
+    let pinchStartDistance = 0;
+    let pinchStartScale = 1;
+
+    const distanceBetween = (touches: TouchList) =>
+      Math.hypot(touches[0].clientX - touches[1].clientX, touches[0].clientY - touches[1].clientY);
+
+    const onTouchStart = (event: TouchEvent) => {
+      if (event.touches.length >= 2) {
+        mode = "pinch";
+        pinched = true;
+        pinchStartDistance = distanceBetween(event.touches);
+        pinchStartScale = useMediaViewerStore.getState().viewerScale;
+        return;
+      }
+      pinched = false;
+      const point = event.touches[0];
+      start = { x: point.clientX, y: point.clientY };
+      last = start;
+      if (isViewerZoomed(viewerScaleRef.current)) {
+        // 拡大中は上下スワイプを前後移動に使わず、画像の移動に使う。
+        mode = "pan";
+        startPan = { ...viewerPanRef.current };
+      } else {
+        mode = "swipe";
+      }
+    };
+
+    const onTouchMove = (event: TouchEvent) => {
+      // ブラウザ標準のスクロールやズームに奪われないよう、ここで操作を引き取る。
+      if (event.cancelable) event.preventDefault();
+      if (mode === "pinch" && event.touches.length >= 2) {
+        const a = event.touches[0];
+        const b = event.touches[1];
+        // 2本指の中点を拡大縮小の中心にして、注目箇所がずれないようにする。
+        zoomPivotRef.current = getPointWithinStage(
+          stage,
+          (a.clientX + b.clientX) / 2,
+          (a.clientY + b.clientY) / 2,
+        );
+        setScale(
+          getPinchScale(pinchStartScale, pinchStartDistance, distanceBetween(event.touches)),
+        );
+        return;
+      }
+      const point = event.touches[0];
+      if (!point) return;
+      last = { x: point.clientX, y: point.clientY };
+      if (mode === "pan") {
+        viewerPanRef.current = {
+          x: startPan.x + last.x - start.x,
+          y: startPan.y + last.y - start.y,
+        };
+        renderViewerTransform();
+      }
+    };
+
+    const onTouchEnd = (event: TouchEvent) => {
+      if (event.touches.length > 0) {
+        // 指が残っている間は、新しい操作として扱わない。
+        mode = "none";
+        return;
+      }
+      const finished = mode;
+      mode = "none";
+      if (finished !== "swipe" || pinched) return;
+      const point = event.changedTouches[0];
+      const end = point ? { x: point.clientX, y: point.clientY } : last;
+      const delta = getSwipeNavigationDelta(end.x - start.x, end.y - start.y);
+      if (delta !== 0) navigateViewer(delta);
+    };
+
+    const onTouchCancel = () => {
+      mode = "none";
+    };
+
+    stage.addEventListener("touchstart", onTouchStart, { passive: true });
+    stage.addEventListener("touchmove", onTouchMove, { passive: false });
+    stage.addEventListener("touchend", onTouchEnd);
+    stage.addEventListener("touchcancel", onTouchCancel);
+    return () => {
+      stage.removeEventListener("touchstart", onTouchStart);
+      stage.removeEventListener("touchmove", onTouchMove);
+      stage.removeEventListener("touchend", onTouchEnd);
+      stage.removeEventListener("touchcancel", onTouchCancel);
+    };
+  }, [navigateViewer, renderViewerTransform, setScale, surfaceKey, viewer]);
 
   if (!viewer) {
     return null;

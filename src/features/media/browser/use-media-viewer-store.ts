@@ -52,6 +52,7 @@ interface MediaViewerStoreState {
   zoomIn: () => void;
   zoomOut: () => void;
   resetScale: () => void;
+  setScale: (scale: number) => void;
   zoomByWheel: (deltaY: number) => void;
   setImageLoading: (isLoading: boolean) => void;
 }
@@ -154,6 +155,14 @@ export const useMediaViewerStore = create<MediaViewerStoreState>((set, get) => (
 
   resetScale: () => {
     set({ viewerScale: 1 });
+  },
+
+  // ピンチ操作は指の間隔から倍率を直接決めるため、段階ではなく値で設定する。
+  setScale: (scale) => {
+    if (!Number.isFinite(scale) || scale <= 0) {
+      return;
+    }
+    set({ viewerScale: clampViewerScale(scale) });
   },
 
   zoomByWheel: (deltaY) => {

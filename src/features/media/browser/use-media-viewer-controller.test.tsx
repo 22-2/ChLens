@@ -256,4 +256,45 @@ describe("画像ビューアのズームアニメーション", () => {
     unmount();
     expect(frames.size).toBe(0);
   });
+
+  describe("スマホのタッチ操作", () => {
+    const touchAt = (clientX: number, clientY: number) => ({ clientX, clientY });
+    const openGallery = () =>
+      act(() => {
+        useMediaViewerStore
+          .getState()
+          .openMediaFromUrl(
+            "https://example.com/a.jpg",
+            ["https://example.com/a.jpg", "https://example.com/b.jpg"],
+            "thread-a",
+          );
+      });
+
+    it("上へのスワイプで次の画像、下へのスワイプで前の画像へ移る", () => {
+      vi.stubGlobal("__CHLENS_TAURI_ANDROID_BUILD__", true);
+      openGallery();
+      const { stage } = mountViewer();
+      fireEvent.touchStart(stage, { touches: [touchAt(100, 300)] });
+      fireEvent.touchEnd(stage, { touches: [], changedTouches: [touchAt(100, 200)] });
+      expect(useMediaViewerStore.getState().viewer?.currentIndex).toBe(1);
+      fireEvent.touchStart(stage, { touches: [touchAt(100, 200)] });
+      fireEvent.touchEnd(stage, { touches: [], changedTouches: [touchAt(100, 300)] });
+      expect(useMediaViewerStore.getState().viewer?.currentIndex).toBe(0);
+    });
+
+    it("ピンチで指の間隔に合わせて拡大し、その後の指の離れでは画像を移動しない", () => {
+      vi.stubGlobal("__CHLENS_TAURI_ANDROID_BUILD__", true);
+      openGallery();
+      const { stage } = mountViewer();
+      fireEvent.touchStart(stage, { touches: [touchAt(100, 300), touchAt(200, 300)] });
+      fireEvent.touchMove(stage, { touches: [touchAt(50, 300), touchAt(250, 300)] });
+      expect(useMediaViewerStore.getState().viewerScale).toBeCloseTo(2);
+      fireEvent.touchEnd(stage, {
+        touches: [touchAt(250, 300)],
+        changedTouches: [touchAt(50, 300)],
+      });
+      fireEvent.touchEnd(stage, { touches: [], changedTouches: [touchAt(250, 100)] });
+      expect(useMediaViewerStore.getState().viewer?.currentIndex).toBe(0);
+    });
+  });
 });

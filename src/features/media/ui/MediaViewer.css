@@ -60,6 +60,11 @@
   box-shadow: none;
 }
 
+/* ピンチと上下スワイプを自前で処理するため、ブラウザの標準操作を無効にする。 */
+.media-viewer--mobile .media-viewer__stage {
+  touch-action: none;
+}
+
 .media-viewer__toolbar {
   min-height: 40px;
   padding: var(--sys-space-3) var(--sys-space-5);
