@@ -139,6 +139,10 @@ const PaneColumnInner: React.FC<{ isActive: boolean }> = ({ isActive }) => {
             commandPalette.close();
             return;
           }
+          if (document.querySelector('.browser-shell[data-android="true"] .bottom-panel--write')) {
+            document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+            return;
+          }
           const current = androidBackRef.current;
           if (current.isFilterOpen && !current.isFilterPinned) {
             toggleFilter(window, current.viewTab.id);

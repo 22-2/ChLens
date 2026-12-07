@@ -231,3 +231,72 @@
 .browser-shell[data-android="true"] .thread-page__floating-toolbar {
   display: none;
 }
+
+/* 書き込み中は既存の下書きと送信処理を使いながら、画面全体を編集に使う。 */
+.browser-shell[data-android="true"] .bottom-panel--write {
+  position: fixed;
+  inset: 0;
+  z-index: var(--sys-z-context-menu);
+  height: var(--mobile-viewport-height, 100dvh);
+  max-height: none;
+  border: 0;
+}
+
+.browser-shell[data-android="true"] .bottom-panel--write .bottom-panel__header {
+  height: var(--sys-space-16);
+}
+
+.browser-shell[data-android="true"] .bottom-panel__mobile-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  padding: var(--sys-space-3) var(--sys-space-4);
+  color: var(--sys-color-text);
+  font-size: var(--sys-font-size-body);
+  text-overflow: ellipsis;
+}
+
+.browser-shell[data-android="true"] .bottom-panel--write .bottom-panel__body {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.browser-shell[data-android="true"] .bottom-panel--write .write-panel,
+.browser-shell[data-android="true"] .bottom-panel--write .write-panel__form {
+  height: 100%;
+}
+
+.browser-shell[data-android="true"] .bottom-panel--write .write-panel__form {
+  padding: var(--sys-space-4);
+}
+
+.browser-shell[data-android="true"] .write-panel__mobile-fields {
+  display: flex;
+  gap: var(--sys-space-2);
+}
+
+.browser-shell[data-android="true"] .write-panel__mobile-fields .write-panel__input {
+  height: var(--sys-space-15);
+  font-size: var(--sys-font-size-body);
+}
+
+.browser-shell[data-android="true"] .bottom-panel--write .write-panel__body-row {
+  flex: 1;
+}
+
+.browser-shell[data-android="true"] .bottom-panel--write .write-panel__textarea {
+  height: 100%;
+  padding: var(--sys-space-3);
+  padding-right: var(--sys-space-12);
+  font-size: var(--sys-font-size-lg);
+}
+
+.browser-shell[data-android="true"] .write-panel__counter {
+  color: var(--sys-color-text-muted);
+  font-size: var(--sys-font-size-sm);
+}
+
+.browser-shell[data-android="true"] .write-panel__menu-items {
+  z-index: var(--sys-z-dialog);
+}

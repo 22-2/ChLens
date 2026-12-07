@@ -1,5 +1,7 @@
 import { X } from "lucide-react";
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { isTauriAndroidBuild } from "src/app/platform/runtime";
 import { useAutoScrollState } from "src/features/auto-refresh/browser/use-auto-scroll-state";
 import { ThreadListPanel } from "src/features/thread-list/ui/ThreadListPanel";
 import { WritePanelContent } from "src/features/write/ui/WritePanelContent";
@@ -23,6 +25,18 @@ export const BottomPanel: React.FC = () => {
   const { canAutoScroll } = useAutoScrollState();
   const { isOpen, height, activePanelTabId, tabs, closePanel, setHeight, setActivePanelTab } =
     useBottomPanel();
+  const mobileWrite = isTauriAndroidBuild() && activePanelTabId === BOTTOM_PANEL_WRITE_TAB_ID;
+
+  useEffect(() => {
+    if (!isOpen || !mobileWrite) return;
+    const handleBack = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      event.preventDefault();
+      closePanel();
+    };
+    viewDocument.addEventListener("keydown", handleBack);
+    return () => viewDocument.removeEventListener("keydown", handleBack);
+  }, [closePanel, isOpen, mobileWrite, viewDocument]);
 
   const rootRef = useRef<HTMLDivElement>(null);
   const [sideOverlap, setSideOverlap] = useState(0);
@@ -141,12 +155,12 @@ export const BottomPanel: React.FC = () => {
 
   if (!isOpen || viewPage.type !== "thread") return null;
 
-  return (
+  const panel = (
     <div
       ref={rootRef}
       className={`bottom-panel${activePanelTabId === BOTTOM_PANEL_WRITE_TAB_ID ? " bottom-panel--write" : ""}`}
       style={{
-        marginRight: sideOverlap,
+        marginRight: mobileWrite ? 0 : sideOverlap,
         ...(activePanelTabId === BOTTOM_PANEL_WRITE_TAB_ID ? {} : { height: resize.size }),
       }}
     >
@@ -161,21 +175,25 @@ export const BottomPanel: React.FC = () => {
 
       {/* タブストリップ */}
       <div className="bottom-panel__header">
-        <div className="bottom-panel__tab-strip" role="tablist">
-          {tabs.map((tab) => (
-            <button
-              key={tab.id}
-              role="tab"
-              aria-selected={activePanelTabId === tab.id}
-              className={`bottom-panel__tab${
-                activePanelTabId === tab.id ? " bottom-panel__tab--active" : ""
-              }`}
-              onClick={() => setActivePanelTab(tab.id)}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </div>
+        {mobileWrite ? (
+          <div className="bottom-panel__mobile-title">{viewPage.title}</div>
+        ) : (
+          <div className="bottom-panel__tab-strip" role="tablist">
+            {tabs.map((tab) => (
+              <button
+                key={tab.id}
+                role="tab"
+                aria-selected={activePanelTabId === tab.id}
+                className={`bottom-panel__tab${
+                  activePanelTabId === tab.id ? " bottom-panel__tab--active" : ""
+                }`}
+                onClick={() => setActivePanelTab(tab.id)}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+        )}
         <div className="bottom-panel__header-actions">
           <button
             className="bottom-panel__icon-btn icon-button"
@@ -196,4 +214,7 @@ export const BottomPanel: React.FC = () => {
       </div>
     </div>
   );
+  // スマホではタブバーを含む画面全体を編集領域にする。Reactのペイン状態は共有する。
+  const mobileHost = mobileWrite ? viewDocument.querySelector(".browser-shell") : null;
+  return mobileHost ? createPortal(panel, mobileHost) : panel;
 };

@@ -1,6 +1,7 @@
 import "@testing-library/jest-dom/vitest";
 
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import * as runtime from "src/app/platform/runtime";
 import { useMediaViewerStore } from "src/features/media/browser/use-media-viewer-store";
 import { WritePanelContent, type WriteSurface } from "src/features/write/ui/WritePanelContent";
 import { container } from "src/service-container/index";
@@ -211,6 +212,28 @@ describe("WritePanelContent", () => {
   afterEach(() => {
     cleanup();
     vi.restoreAllMocks();
+  });
+
+  it("Androidでは名前とメールとカウンタを本文とともに表示する", async () => {
+    vi.spyOn(runtime, "isTauriAndroidBuild").mockReturnValue(true);
+    vi.spyOn(container, "boardResponseLimit", "get").mockReturnValue({
+      get: vi.fn(async () => null),
+      getWriteLimits: vi.fn(async () => ({
+        messageBytes: 100,
+        lines: 4,
+        lineLength: null,
+        lineUnit: "characters" as const,
+      })),
+    });
+    renderWritePanel();
+    fireEvent.change(screen.getByRole("textbox", { name: "名前" }), { target: { value: "名前" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "メール" }), {
+      target: { value: "sage" },
+    });
+    expect(mocks.setName).toHaveBeenCalledWith("名前");
+    expect(mocks.setMail).toHaveBeenCalledWith("sage");
+    expect(screen.getByRole("button", { name: "書き込む" })).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByText(/残り96バイト/)).toBeInTheDocument());
   });
 
   it("本文に画像URLがない場合はサムネイルを表示しない", () => {

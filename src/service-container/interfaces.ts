@@ -129,6 +129,14 @@ export interface IBookmarkRootService {
 
 export interface IBoardResponseLimitService {
   get(threadUrl: string): Promise<number | null>;
+  getWriteLimits?(threadUrl: string, force?: boolean): Promise<WriteLimits | null>;
+}
+
+export interface WriteLimits {
+  messageBytes: number | null;
+  lines: number | null;
+  lineLength: number | null;
+  lineUnit: "bytes" | "characters";
 }
 
 export interface IServiceContainer {

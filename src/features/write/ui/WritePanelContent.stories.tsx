@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { isTauriAndroidBuild } from "src/app/platform/runtime";
 import { AutoScrollStateProvider } from "src/features/auto-refresh/browser/use-auto-scroll-state";
 import { WritePanelContent } from "src/features/write/ui/WritePanelContent";
 import { StatusBar, StatusBarProvider } from "src/view/browser/components/StatusBar";
@@ -28,6 +29,7 @@ type Story = StoryObj<typeof meta>;
 
 function WritePanelStory({ authScenario = false }: { authScenario?: boolean }) {
   const { paneId } = useTabStore();
+  const mobile = isTauriAndroidBuild();
   return (
     <PaneProvider paneId={paneId}>
       <BottomPanelProvider
@@ -35,7 +37,12 @@ function WritePanelStory({ authScenario = false }: { authScenario?: boolean }) {
         layout={{ isOpen: true, height: 460, activeTabId: BOTTOM_PANEL_WRITE_TAB_ID }}
       >
         <AutoScrollStateProvider>
-          <div className="browser-shell" data-theme="dark" style={{ minHeight: "560px" }}>
+          <div
+            className="browser-shell"
+            data-theme="dark"
+            data-android={mobile || undefined}
+            style={{ minHeight: "560px" }}
+          >
             <main className="browser-shell__workspace">
               <div className="content-area" style={{ flex: 1, padding: "24px" }}>
                 Storybook サンプルスレッド
@@ -54,7 +61,10 @@ function WritePanelStory({ authScenario = false }: { authScenario?: boolean }) {
                 )}
               </div>
               <StatusBarProvider>
-                <section className="bottom-panel" style={{ height: 460 }}>
+                <section
+                  className={`bottom-panel${mobile ? " bottom-panel--write" : ""}`}
+                  style={mobile ? undefined : { height: 460 }}
+                >
                   <div className="bottom-panel__header">
                     <div className="bottom-panel__tab-strip" role="tablist">
                       <button

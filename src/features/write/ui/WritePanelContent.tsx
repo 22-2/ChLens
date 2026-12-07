@@ -1,6 +1,7 @@
 import { ArrowBigUp } from "lucide-react";
 import React, { useCallback, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { isTauriAndroidBuild } from "src/app/platform/runtime";
 import { MediaViewerContainer } from "src/features/media/ui/MediaViewerContainer";
 import { useImgurUpload } from "src/features/write/browser/use-imgur-upload";
 import { useWrite } from "src/features/write/browser/use-write";
@@ -15,6 +16,7 @@ import {
 } from "src/features/write/browser/use-write-session";
 import { useWriteTextareaAutosize } from "src/features/write/browser/use-write-textarea-autosize";
 import { WriteAuthDialog } from "src/features/write/ui/WriteAuthDialog";
+import { WriteCounter } from "src/features/write/ui/WriteCounter";
 import { WriteEditorElsewhere } from "src/features/write/ui/WriteEditorElsewhere";
 import { WriteImagePreviews } from "src/features/write/ui/WriteImagePreviews";
 import { WriteMoreMenu } from "src/features/write/ui/WriteMoreMenu";
@@ -64,6 +66,7 @@ const WritePanelEditor: React.FC<WritePanelContentProps & { surface: WriteSurfac
 }) => {
   // 別窓とサイドの編集欄はペインの下部パネルに属さないため、フォーカス要求はセッション側を使う。
   const isInPane = surface === "bottom";
+  const isMobile = isInPane && isTauriAndroidBuild();
   const isWindow = surface === "window";
   const { viewPage } = useTabStore();
   // 変更理由: 設定DialogのPortal先も書き込み窓と同じDocumentへ置き、別窓で
@@ -131,7 +134,7 @@ const WritePanelEditor: React.FC<WritePanelContentProps & { surface: WriteSurfac
     tabId: targets.find((target) => target.threadUrl === threadUrl)?.tabId,
   });
 
-  useWriteTextareaAutosize(textareaRef, viewWindow, { message, status });
+  useWriteTextareaAutosize(textareaRef, viewWindow, { message, status, enabled: !isMobile });
 
   const isSubmitting = status === "submitting";
   const previewId = useId();
@@ -370,6 +373,33 @@ const WritePanelEditor: React.FC<WritePanelContentProps & { surface: WriteSurfac
                 if (file) void runImgurUpload(async () => file);
               }}
             />
+            {isMobile && (
+              <div className="write-panel__mobile-fields">
+                <input
+                  className="write-panel__input"
+                  aria-label="名前"
+                  placeholder="名前"
+                  value={name}
+                  onChange={(event) => setName(event.target.value)}
+                  disabled={isSubmitting || isImgurUploading}
+                />
+                <input
+                  className="write-panel__input"
+                  aria-label="メール"
+                  placeholder="E-mail"
+                  value={mail}
+                  onChange={(event) => setMail(event.target.value)}
+                  disabled={isSubmitting || isImgurUploading}
+                />
+                <button
+                  type="submit"
+                  className="write-panel__btn write-panel__btn--primary"
+                  disabled={!canSubmit || isSubmitting || isImgurUploading}
+                >
+                  書き込む
+                </button>
+              </div>
+            )}
             <div className="write-panel__body-row">
               <textarea
                 ref={textareaRef}
@@ -385,15 +415,17 @@ const WritePanelEditor: React.FC<WritePanelContentProps & { surface: WriteSurfac
               />
               {/* 送信操作は本文欄の右上に固定して重ね、本文は右パディングで文字と重ならないようにする。 */}
               <div className="write-panel__side">
-                <button
-                  type="submit"
-                  className="write-panel__btn write-panel__btn--primary"
-                  disabled={!canSubmit || isSubmitting || isImgurUploading}
-                  aria-label="書き込む"
-                  title="書き込む"
-                >
-                  <ArrowBigUp size={18} aria-hidden="true" />
-                </button>
+                {!isMobile && (
+                  <button
+                    type="submit"
+                    className="write-panel__btn write-panel__btn--primary"
+                    disabled={!canSubmit || isSubmitting || isImgurUploading}
+                    aria-label="書き込む"
+                    title="書き込む"
+                  >
+                    <ArrowBigUp size={18} aria-hidden="true" />
+                  </button>
+                )}
                 <WriteMoreMenu
                   open={isMenuOpen}
                   onOpenChange={setIsMenuOpen}
@@ -408,6 +440,7 @@ const WritePanelEditor: React.FC<WritePanelContentProps & { surface: WriteSurfac
                 />
               </div>
             </div>
+            {isMobile && <WriteCounter threadUrl={threadUrl} message={message} />}
             {status === "error" && (
               <button
                 type="button"
