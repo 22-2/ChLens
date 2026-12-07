@@ -741,7 +741,8 @@ export const NavigationBar: React.FC<NavigationBarProps> = ({
                 commandPalette.close();
                 setIsUrlEditing(false);
               } else {
-                commandPalette.open("command", viewSurface.window);
+                // スマホの操作ボタンからは、各モードを選べるホームを開く。
+                commandPalette.open("navigation", viewSurface.window);
               }
             }}
           >

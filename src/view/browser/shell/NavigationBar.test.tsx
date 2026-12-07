@@ -166,12 +166,13 @@ describe("NavigationBar", () => {
     expect(screen.getByRole("button", { name: "フィルターを開閉" })).toBeInTheDocument();
     const palette = screen.getByRole("button", { name: "コマンドパレット" });
     fireEvent.click(palette);
-    const input = await screen.findByPlaceholderText("コマンドを検索...");
+    const input = await screen.findByPlaceholderText("URLを入力");
     expect(input).toHaveFocus();
+    expect(await screen.findByRole("option", { name: "コマンド モード" })).toBeInTheDocument();
     expect(palette).toHaveAttribute("aria-pressed", "true");
     fireEvent.pointerDown(palette);
     fireEvent.click(palette);
-    expect(screen.queryByPlaceholderText("コマンドを検索...")).not.toBeInTheDocument();
+    expect(screen.queryByPlaceholderText("URLを入力")).not.toBeInTheDocument();
 
     const menu = screen.getByTitle("メニュー");
     expect(menu.querySelector("svg")).toBeInTheDocument();
@@ -191,7 +192,7 @@ describe("NavigationBar", () => {
       const bar = document.querySelector<HTMLElement>(".nav-bar--mobile")!;
       Object.defineProperty(bar, "offsetHeight", { value: 52 });
       fireEvent.click(screen.getByRole("button", { name: "コマンドパレット" }));
-      const popup = (await screen.findByRole("listbox", { name: "コマンド候補" })).parentElement!;
+      const popup = (await screen.findByRole("listbox", { name: "候補" })).parentElement!;
       expect(popup.style.getPropertyValue("--omnibar-available-height")).toBe("448px");
       viewport.height = 300;
       viewport.dispatchEvent(new Event("resize"));
