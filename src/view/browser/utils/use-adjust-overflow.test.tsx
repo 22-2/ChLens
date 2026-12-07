@@ -9,6 +9,18 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 describe("getPopupViewportBounds", () => {
+  it("Androidのナビゲーションバー上端を表示範囲の下端にする", () => {
+    const shell = document.createElement("div");
+    shell.className = "browser-shell";
+    shell.dataset.android = "true";
+    const bar = document.createElement("div");
+    bar.className = "nav-bar--mobile";
+    bar.getBoundingClientRect = () => ({ top: 600, bottom: 648, height: 48 }) as DOMRect;
+    shell.append(bar);
+    document.body.append(shell);
+    expect(getPopupViewportBounds().bottom).toBe(600);
+    shell.remove();
+  });
   beforeEach(() => {
     Object.defineProperty(window, "innerWidth", {
       configurable: true,
