@@ -56,7 +56,7 @@ import {
 } from "src/view/browser/state/tabs/tab-store-types";
 import { useTabViewScope } from "src/view/browser/state/tabs/use-tab-view-scope";
 import { useOptionalWindowId, useWindowId } from "src/view/browser/state/tabs/use-window-scope";
-import { MAIN_WINDOW_ID } from "src/view/browser/state/tabs/window-model";
+import { MAIN_WINDOW_ID, type PaneDirection } from "src/view/browser/state/tabs/window-model";
 import { getCurrentPage, type Page, type Pane, type TabViewState } from "src/view/browser/types";
 import { parseInternalBrowserPage } from "src/view/browser/utils/link-routing";
 import { requestThreadResJump } from "src/view/browser/utils/thread-read-state";
@@ -659,6 +659,16 @@ export function useWindowPanes(): { panes: Pane[]; activePaneId: string } {
         ? activePaneId
         : (windowPanes[0]?.id ?? activePaneId)),
   };
+}
+
+/** 現在の窓でペインを左右（row）と上下（column）のどちらに並べるか。 */
+export function useWindowPaneDirection(): PaneDirection {
+  const ctx = useContext(TabContext);
+  if (!ctx) {
+    throw new Error("useWindowPaneDirection must be used within TabProvider");
+  }
+  const windowId = useWindowId();
+  return ctx.state.windows.find((window) => window.id === windowId)?.paneDirection ?? "row";
 }
 
 export function useActivePaneId(): string {

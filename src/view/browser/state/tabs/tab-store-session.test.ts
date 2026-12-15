@@ -70,6 +70,29 @@ describe("ホーム統合後のセッション移行", () => {
     ]);
   });
 
+  it("ペインの上下並びを保存して復元し、未知の向きは捨てる", () => {
+    const main = createHomeTab("main-tab");
+    const aux = createHomeTab("aux-tab");
+    storage.json = JSON.stringify({
+      version: 2,
+      panes: [
+        { id: "main-pane", windowId: "main", tabs: [main], activeTabId: main.id },
+        { id: "aux-pane", windowId: "aux", tabs: [aux], activeTabId: aux.id },
+      ],
+      windows: [
+        { id: "main", kind: "main", activePaneId: "main-pane", paneDirection: "column" },
+        { id: "aux", kind: "aux", activePaneId: "aux-pane", paneDirection: "diagonal" },
+      ],
+      activePaneId: "main-pane",
+      closedTabs: [],
+    });
+    const restored = loadTabStoreSession()!;
+    expect(restored.windows).toEqual([
+      { id: "main", kind: "main", activePaneId: "main-pane", paneDirection: "column" },
+      { id: "aux", kind: "aux", activePaneId: "aux-pane" },
+    ]);
+  });
+
   it("使えない位置情報は捨て、窓の定義がない別窓のペインは本窓へ集める", () => {
     const main = createHomeTab("main-tab");
     storage.json = JSON.stringify({

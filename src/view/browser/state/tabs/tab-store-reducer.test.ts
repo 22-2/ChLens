@@ -724,6 +724,44 @@ describe("2ペイン時のタブ操作", () => {
     });
     expect(window).toBe(initial);
   });
+
+  it("上下の辺へのドロップでは上下に分割し、窓の向きを上下並びにする", () => {
+    const initial = createState([createHomeTab("a"), createHomeTab("b")]);
+    const paneId = initial.panes[0]!.id;
+    const bottom = tabReducer(initial, {
+      type: "TRANSFER_TAB",
+      tabId: "b",
+      to: { windowId: "main", splitPaneId: paneId, newPaneId: "new", side: "bottom" },
+    });
+    expect(bottom.panes.map((pane) => pane.id)).toEqual([paneId, "new"]);
+    expect(bottom.windows[0]!.paneDirection).toBe("column");
+
+    const top = tabReducer(initial, {
+      type: "TRANSFER_TAB",
+      tabId: "b",
+      to: { windowId: "main", splitPaneId: paneId, newPaneId: "new", side: "top" },
+    });
+    expect(top.panes.map((pane) => pane.id)).toEqual(["new", paneId]);
+    expect(top.windows[0]!.paneDirection).toBe("column");
+  });
+
+  it("上下分割のあとでも、左右の辺やメニューからの分割は左右並びに戻す", () => {
+    const initial = createState([createHomeTab("a"), createHomeTab("b")]);
+    const vertical = {
+      ...initial,
+      windows: [{ ...initial.windows[0]!, paneDirection: "column" as const }],
+    };
+    const paneId = initial.panes[0]!.id;
+    const right = tabReducer(vertical, {
+      type: "TRANSFER_TAB",
+      tabId: "b",
+      to: { windowId: "main", splitPaneId: paneId, newPaneId: "new", side: "right" },
+    });
+    expect(right.windows[0]!.paneDirection).toBe("row");
+    const split = tabReducer(vertical, { type: "SPLIT_PANE" });
+    expect(split.panes).toHaveLength(2);
+    expect(split.windows[0]!.paneDirection).toBe("row");
+  });
 });
 
 /** ペインの選択中タブが表示しているページ。 */

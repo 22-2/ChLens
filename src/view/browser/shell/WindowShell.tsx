@@ -50,6 +50,7 @@ import {
   useBottomPanelLayout,
   useTabDispatch,
   useTabStore,
+  useWindowPaneDirection,
   useWindowPanes,
 } from "src/view/browser/state/tabs/use-tab-store";
 import { canGoBack } from "src/view/browser/types";
@@ -332,12 +333,13 @@ const PaneColumnInner: React.FC<{ isActive: boolean }> = ({ isActive }) => {
   );
 };
 
-// ペイン群を横に並べる行。
+// ペイン群を並べる行。窓の向きに応じて左右または上下に並べる。
 const PaneRow: React.FC = () => {
   const { panes, activePaneId } = useWindowPanes();
+  const direction = useWindowPaneDirection();
 
   return (
-    <div className="pane-row">
+    <div className="pane-row" data-pane-direction={direction}>
       {panes.map((pane) => (
         <PaneColumn key={pane.id} paneId={pane.id} isActive={pane.id === activePaneId} />
       ))}

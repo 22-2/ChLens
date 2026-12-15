@@ -34,7 +34,12 @@ export function splitPane(
   };
   const panes = [...state.panes];
   panes.splice(sourceIndex + 1, 0, newPane);
-  return { ...state, panes, activePaneId: newPane.id };
+  // 変更理由: 以前の上下分割の向きが窓に残っていても、メニューからの分割は従来どおり左右に並べる。
+  const windowId = getPaneWindowId(sourcePane);
+  const windows = state.windows.map((window) =>
+    window.id === windowId ? { ...window, paneDirection: "row" as const } : window,
+  );
+  return { ...state, panes, windows, activePaneId: newPane.id };
 }
 
 export function closePane(
