@@ -29,6 +29,11 @@ export async function verifyBuiltInPages(page: Page): Promise<void> {
       await expect(filter).toHaveAttribute("aria-pressed", "false");
       await filter.click();
       await expect(filter).toHaveAttribute("aria-pressed", "true");
+      // スレだけは開いた後に画面上端へ移す段階があり、3回目で閉じる。
+      if (type === "thread") {
+        await filter.click();
+        await expect(filter).toHaveAttribute("aria-pressed", "true");
+      }
       await filter.click();
       await expect(filter).toHaveAttribute("aria-pressed", "false");
     } else {

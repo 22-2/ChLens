@@ -91,7 +91,11 @@ test("別窓への移動と復帰後もフィルター操作が対象のスレ�
   await mainCount.click();
   await expect(mainFilter).toBeVisible();
   // レス数のクリックは開くだけなので、閉じる操作はフィルターの開閉ボタンで行う。
-  await page.getByRole("button", { name: "フィルターを開閉", exact: true }).click();
+  // スレのフィルタボタンは開いた状態から「画面上端へ移す → 閉じる」と進むため、2回押して閉じる。
+  const mainToggle = page.getByRole("button", { name: "フィルターを開閉", exact: true });
+  await mainToggle.click();
+  await expect(mainFilter).toBeVisible();
+  await mainToggle.click();
   await expect(mainFilter).toHaveCount(0);
   await expect.poll(popupState).toMatchObject({ open: true, filter: true });
 

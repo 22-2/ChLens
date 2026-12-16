@@ -109,7 +109,11 @@ export async function verifyDetachedFilters(page: Page, localBoard: LocalBoard):
   await mainCount.click();
   await expect(mainFilter).toBeVisible();
   await expect(popupFilter).toBeVisible();
-  await page.getByRole("button", { name: "フィルターを開閉", exact: true }).click();
+  // スレのフィルタボタンは開いた状態から「画面上端へ移す → 閉じる」と進むため、2回押して閉じる。
+  const mainToggle = page.getByRole("button", { name: "フィルターを開閉", exact: true });
+  await mainToggle.click();
+  await expect(mainFilter).toBeVisible();
+  await mainToggle.click();
   await expect(mainFilter).toHaveCount(0);
   await expect(popupFilter).toBeVisible();
 
