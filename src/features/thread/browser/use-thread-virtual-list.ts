@@ -314,13 +314,28 @@ export function useThreadVirtualList({
     virtualizer,
   ]);
 
+  // 変更理由: 末尾へ追従したまま別タブへ移ると、追従の最後の移動による scroll 通知が届く前に
+  // 非表示になり、記録した位置が末尾より少し上（十数px）で止まることがある。戻ったときに
+  // その位置を復元すると、自動更新の末尾移動を打ち消して追従が外れ、以降の新着に追いつかなかった。
+  // 離れる直前まで末尾に留めていたかを覚えておき、その場合は位置ではなく末尾へ戻す。
+  const stuckToEndWhileActiveRef = useRef(false);
   useLayoutEffect(() => {
     const container = scrollContainerRef.current;
-    if (!isActive || !container || lastOffsetRef.current <= 0) return;
-    virtualizer.scrollToOffset(lastOffsetRef.current);
+    if (!isActive || !container) return;
+    if (stuckToEndWhileActiveRef.current && virtualizer.options.count > 0) {
+      virtualizer.scrollToEnd();
+    } else if (lastOffsetRef.current > 0) {
+      virtualizer.scrollToOffset(lastOffsetRef.current);
+    } else {
+      return;
+    }
     // 位置がすでに合っているとscrollイベントは出ず、仮想リストの内部の位置が古いまま残るため、読み直させる。
     container.dispatchEvent(new Event("scroll"));
   }, [isActive, scrollContainerRef, virtualizer]);
+  // 復元の判定より後で更新し、戻った直後の描画で追従が一時的に外れた値に上書きされる前に読む。
+  useLayoutEffect(() => {
+    if (isActive) stuckToEndWhileActiveRef.current = stickToEnd;
+  }, [isActive, stickToEnd]);
 
   // 変更理由: 下へジャンプやジェスチャーが `scrollHeight` へ直接移動すると、未計測のレスの
   // 推定高さが実測で伸びた分だけ、最下部の手前で止まっていた。仮想リストの scrollToEnd は
