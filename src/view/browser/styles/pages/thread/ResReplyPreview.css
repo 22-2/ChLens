@@ -27,8 +27,8 @@
   flex: none;
   padding: 0 var(--sys-space-3);
   border-radius: var(--sys-radius-md);
-  background: var(--sys-color-surface-muted);
-  color: var(--sys-color-text-muted);
+  background: var(--sys-color-border);
+  color: var(--sys-color-text);
   font-weight: bold;
 }
 
