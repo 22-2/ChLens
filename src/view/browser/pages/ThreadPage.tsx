@@ -583,6 +583,7 @@ export const ThreadPage: React.FC<ThreadPageProps> = ({
       !isThreadDisplayPaused,
     debugKey: `virtual-list:${tabId}`,
     isActive,
+    compact: compactLayout,
   });
 
   const { measureReadState: measureVirtualReadState, highlightResponse: highlightVirtualResponse } =

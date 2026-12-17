@@ -234,6 +234,8 @@
   /* 展開画像が本文全体を占めないよう、元画像の比率を保ったまま大きさを制限する。 */
   --ref-thread-inline-image-max-width: 480px;
   --ref-thread-inline-image-max-height: 60vh;
+  /* コンパクト表示の左カラム。4桁のレス番号と「hh:mm:ss」が1行に収まる幅にする。 */
+  --ref-thread-compact-meta-width: 104px;
   --ref-space-1: 2px;
   --ref-space-2: 4px;
   --ref-space-3: 6px;
@@ -327,6 +329,7 @@
   --sys-size-write-preview-thumbnail: var(--ref-space-16);
   --sys-thread-inline-image-max-width: var(--ref-thread-inline-image-max-width);
   --sys-thread-inline-image-max-height: var(--ref-thread-inline-image-max-height);
+  --sys-thread-compact-meta-width: var(--ref-thread-compact-meta-width);
   /* 狭いサイドパネルでも3列ほど並び、画像の内容を見分けられる大きさにする。 */
   --sys-size-side-panel-image-tile: calc(var(--ref-space-16) * 2);
   /* 縦長のサイドパネルでは本文欄の高さを確保し、数行の返信を見渡せるようにする。 */

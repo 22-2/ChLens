@@ -1,0 +1,61 @@
+/*
+ * コンパクト表示: レス番号・時刻などのメタ情報を本文の左カラムへ寄せ、ヘッダー行の高さをなくす。
+ * 変更理由: 一度に表示できるレスを増やすため。通常表示のDOMとCSSは変えず、.res--compact のときだけ適用する。
+ * 左カラムの幅は、仮想リストの高さ見積もり（use-thread-virtual-list.ts）と同じ値を使う。
+ */
+.res--compact {
+  display: grid;
+  grid-template-columns: var(--sys-thread-compact-meta-width) minmax(0, 1fr);
+  column-gap: var(--sys-space-4);
+  padding-block: var(--sys-space-2);
+}
+
+.res--compact > .res__header {
+  grid-column: 1;
+  align-content: flex-start;
+  gap: var(--sys-space-1) var(--sys-space-3);
+  min-width: 0;
+}
+
+/* 既定でない名前は左カラムの幅に収め、長いときは省略する。 */
+.res--compact .res__name {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.res--compact > .res__main {
+  grid-column: 2;
+  min-width: 0;
+}
+
+/* 左カラムで本文を字下げしていた余白は不要になる。 */
+.res--compact .res__body {
+  padding-inline-start: 0;
+}
+
+/* IDは本文の右上へ回り込ませ、探しやすさを保ったまま行を増やさない。 */
+.res--compact .res__main > .res__id {
+  float: right;
+  margin-inline-start: var(--sys-space-4);
+}
+
+/* 返信先の要約があるときは、要約と同じ行の右端にIDを置き、IDのための行を増やさない。 */
+.res--compact .res__main-lead {
+  display: flex;
+  align-items: center;
+  gap: var(--sys-space-4);
+}
+
+.res--compact .res__main-lead > .res__reply-preview {
+  flex: 1 1 0;
+  min-width: 0;
+  width: auto;
+}
+
+.res--compact .res__main-lead > .res__id {
+  float: none;
+  flex: none;
+  margin: 0;
+}

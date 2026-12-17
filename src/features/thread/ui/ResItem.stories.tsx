@@ -120,3 +120,68 @@ export function AsciiArt() {
     />
   );
 }
+
+// コンパクト表示: メタ情報を左カラムに寄せ、返信先を1行にする。通常表示と見比べるため並べる。
+export function Compact() {
+  const target: IRes = {
+    num: 17,
+    name: "名無しさん",
+    mail: "",
+    date: "2026/10/26(月) 12:30:00.00",
+    id: "ZyXwVu987654",
+    message: "返信先のレスです。長い本文は1行に収まらない分を省略して表示します。".repeat(3),
+  };
+  const reply: IRes = {
+    ...baseRes,
+    message:
+      "&gt;&gt;17<br>返信のレスです。本文の先頭にある返信先のアンカー行は省かれます。<br>2行目です。",
+  };
+  const resMap = new Map<number, IRes>([
+    [17, target],
+    [18, reply],
+  ]);
+  return (
+    <div className="storybook-demo">
+      <ResItem
+        {...handlers}
+        res={target}
+        idPos={1}
+        idCount={2}
+        repCount={1}
+        miniAa={false}
+        isOwn={false}
+        isReplyToOwn={false}
+        resMap={resMap}
+        compact
+      />
+      <ResItem
+        {...handlers}
+        res={reply}
+        idPos={2}
+        idCount={2}
+        repCount={0}
+        miniAa={false}
+        isOwn={false}
+        isReplyToOwn={false}
+        resMap={resMap}
+        compact
+      />
+      <ResItem
+        {...handlers}
+        res={{
+          ...baseRes,
+          num: 19,
+          name: "テスト太郎 ◆abcDEF",
+          message: "コテハンの名前は左カラムに残ります。",
+        }}
+        idPos={1}
+        idCount={1}
+        repCount={0}
+        miniAa={false}
+        isOwn={false}
+        isReplyToOwn={false}
+        compact
+      />
+    </div>
+  );
+}

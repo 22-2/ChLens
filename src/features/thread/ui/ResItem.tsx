@@ -23,6 +23,7 @@ import { resolveNgDisplayMode } from "src/view/browser/utils/ng-display-mode";
 import { getReplyHeatLevel } from "src/view/browser/utils/reply-heat";
 import { buildReplyPreview, stripLeadingReplyAnchor } from "src/view/browser/utils/reply-preview";
 import { shouldOpenReplyTreeOnTap } from "src/view/browser/utils/reply-tap";
+import { isDefaultResName } from "src/view/browser/utils/res-name";
 import { decodeResponseHtml } from "src/view/browser/utils/response-format";
 import {
   findMatcherRanges,
@@ -192,6 +193,13 @@ export const ResItem: React.FC<ResItemProps> = React.memo(
       () => (resMap ? buildReplyPreview(res, resMap) : null),
       [res, resMap],
     );
+    // 変更理由: コンパクト表示では左カラムの幅を節約するため既定の名前を省く。
+    // 検索で名前が一致したレスは、どこが一致したか追えるよう名前を残す。
+    const showName =
+      !compact ||
+      !isDefaultResName(decoded.nameHtml) ||
+      searchHighlight?.name != null ||
+      findQuery !== "";
     // 変更理由: コンパクト表示では返信先を要約の1行で示すため、本文先頭の同じ返信先のアンカー行は省く。
     const bodyHtml = useMemo(
       () =>
@@ -229,6 +237,42 @@ export const ResItem: React.FC<ResItemProps> = React.memo(
     ]
       .filter(Boolean)
       .join(" ");
+
+    // 日時や返信数を左にまとめ、IDは右端で探せるようにする。
+    // 変更理由: コンパクト表示ではメタ情報を左カラムへ寄せるため、IDだけは本文側の右上へ回す。
+    const idElement = res.id && (
+      <span
+        className={`res__id${
+          idCount >= 5 ? " res__id--freq" : idCount >= 2 ? " res__id--link" : ""
+        }`}
+        // IDは出現数に応じて連続色にして、少数/中間/多投稿の密度差を一目で判別しやすくする。
+        style={{ color: getIdHeatColor(idCount) }}
+        onClick={(e) => {
+          e.stopPropagation();
+          onIdClick(res.id!, e);
+        }}
+      >
+        {/* 単発は表示中の文字を増やさず、取得済みレス全体の件数から示す。 */}
+        {idCount === 1 ? (
+          <span
+            className="res__id-single"
+            role="img"
+            aria-label="単発ID"
+            title="単発ID（取得済みレスで1回）"
+          />
+        ) : null}
+        {/* IDは文字だけなので強調を重ねられない。ページ内検索中はその一致を優先して見せる。 */}
+        {findMatcher
+          ? renderHighlightedText(
+              res.id,
+              findMatcher,
+              FIND_MATCH_CLASS,
+              findActiveField === "id" ? findActiveOccurrence : -1,
+            )
+          : renderHighlightedText(res.id, searchHighlight?.id ?? null)}
+        {idCount >= 2 && `(${idPos}/${idCount})`}
+      </span>
+    );
 
     if (isNgActive && ngDisplayMode === "hard-ng") {
       // hard-ngではレス要素自体を描画せず、本文・ポップアップへの偶発的な露出を防ぐ。
@@ -281,7 +325,9 @@ export const ResItem: React.FC<ResItemProps> = React.memo(
       >
         <header className="res__header">
           <span className={resNumClassName}>{res.num}</span>
-          <span className={nameClassName} dangerouslySetInnerHTML={nameMarkup} />
+          {showName ? (
+            <span className={nameClassName} dangerouslySetInnerHTML={nameMarkup} />
+          ) : null}
           {isOwn ? <span className="res__badge res__badge--own">自分</span> : null}
           {isReplyToOwn ? <span className="res__badge res__badge--reply-to-own">返信</span> : null}
           {isNgMatched ? <NgBadge result={res.ng} /> : null}
@@ -299,7 +345,7 @@ export const ResItem: React.FC<ResItemProps> = React.memo(
               再非表示
             </button>
           ) : null}
-          <ResDate rawDate={res.date ?? res.other ?? ""} />
+          <ResDate rawDate={res.date ?? res.other ?? ""} timeOnly={compact} />
           {repCount > 0 && (
             <span
               className={repClassName}
@@ -317,86 +363,96 @@ export const ResItem: React.FC<ResItemProps> = React.memo(
               返信({repCount})
             </span>
           )}
-          {/* 日時や返信数を左にまとめ、IDは右端で探せるようにする。 */}
-          {res.id && (
-            <span
-              className={`res__id${
-                idCount >= 5 ? " res__id--freq" : idCount >= 2 ? " res__id--link" : ""
-              }`}
-              // IDは出現数に応じて連続色にして、少数/中間/多投稿の密度差を一目で判別しやすくする。
-              style={{ color: getIdHeatColor(idCount) }}
-              onClick={(e) => {
-                e.stopPropagation();
-                onIdClick(res.id!, e);
-              }}
-            >
-              {/* 単発は表示中の文字を増やさず、取得済みレス全体の件数から示す。 */}
-              {idCount === 1 ? (
-                <span
-                  className="res__id-single"
-                  role="img"
-                  aria-label="単発ID"
-                  title="単発ID（取得済みレスで1回）"
-                />
-              ) : null}
-              {/* IDは文字だけなので強調を重ねられない。ページ内検索中はその一致を優先して見せる。 */}
-              {findMatcher
-                ? renderHighlightedText(
-                    res.id,
-                    findMatcher,
-                    FIND_MATCH_CLASS,
-                    findActiveField === "id" ? findActiveOccurrence : -1,
-                  )
-                : renderHighlightedText(res.id, searchHighlight?.id ?? null)}
-              {idCount >= 2 && `(${idPos}/${idCount})`}
-            </span>
-          )}
+          {compact ? null : idElement}
         </header>
-        {replyPreview ? (
-          <ResReplyPreview
-            preview={replyPreview}
-            onClick={(resNum, event) =>
-              // ポップアップを開く処理がない呼び出し元では、従来どおり返信先へ移動する。
-              onReplyPreviewClick ? onReplyPreviewClick(resNum, event) : onAnchorClick(resNum)
-            }
-            onContextMenu={onContextMenu}
+        <ResMain
+          compact={compact}
+          idElement={idElement}
+          lead={
+            replyPreview ? (
+              <ResReplyPreview
+                preview={replyPreview}
+                onClick={(resNum, event) =>
+                  // ポップアップを開く処理がない呼び出し元では、従来どおり返信先へ移動する。
+                  onReplyPreviewClick ? onReplyPreviewClick(resNum, event) : onAnchorClick(resNum)
+                }
+                onContextMenu={onContextMenu}
+              />
+            ) : null
+          }
+        >
+          <ResBody
+            messageHtml={bodyHtml}
+            imageUrls={onToggleImage ? imageUrls : undefined}
+            onSaveImage={onToggleImage ? saveImage : undefined}
+            searchHighlight={searchHighlight}
+            findQuery={findQuery}
+            findOptions={findOptions}
+            findActiveOccurrence={findActiveField === "body" ? findActiveOccurrence : -1}
+            anchorPreviewDepth={0}
+            ngResNums={ngResNums}
+            resMap={resMap}
+            onUrlClick={(url, button, mode) => onUrlClick(url, undefined, button, mode)}
+            onUrlContextMenu={(url, e, mode) => onUrlContextMenu(url, e, mode)}
+            onIdLinkClick={onIdClick}
+            onAnchorClick={onAnchorClick}
+            onAnchorHover={onAnchorHover}
+            onAnchorLeave={onAnchorLeave}
           />
-        ) : null}
-        <ResBody
-          messageHtml={bodyHtml}
-          imageUrls={onToggleImage ? imageUrls : undefined}
-          onSaveImage={onToggleImage ? saveImage : undefined}
-          searchHighlight={searchHighlight}
-          findQuery={findQuery}
-          findOptions={findOptions}
-          findActiveOccurrence={findActiveField === "body" ? findActiveOccurrence : -1}
-          anchorPreviewDepth={0}
-          ngResNums={ngResNums}
-          resMap={resMap}
-          onUrlClick={(url, button, mode) => onUrlClick(url, undefined, button, mode)}
-          onUrlContextMenu={(url, e, mode) => onUrlContextMenu(url, e, mode)}
-          onIdLinkClick={onIdClick}
-          onAnchorClick={onAnchorClick}
-          onAnchorHover={onAnchorHover}
-          onAnchorLeave={onAnchorLeave}
-        />
-        <ResMediaGallery
-          urls={resolvedMedia.urls}
-          expandedImageUrls={expandedImageUrls}
-          inlineImageWidths={inlineImageWidths}
-          onResizeImage={onResizeImage}
-          onToggleImage={onToggleImage}
-          onOpenDetachedImage={onOpenDetachedImage}
-          onUrlClick={onUrlClick}
-          isBlurred={isImageBlurred}
-          imageBlurRadius={imageBlurRadius}
-          blurReason={res.imageBlurReason}
-        />
+          <ResMediaGallery
+            urls={resolvedMedia.urls}
+            expandedImageUrls={expandedImageUrls}
+            inlineImageWidths={inlineImageWidths}
+            onResizeImage={onResizeImage}
+            onToggleImage={onToggleImage}
+            onOpenDetachedImage={onOpenDetachedImage}
+            onUrlClick={onUrlClick}
+            isBlurred={isImageBlurred}
+            imageBlurRadius={imageBlurRadius}
+            blurReason={res.imageBlurReason}
+          />
+        </ResMain>
       </article>
     );
   },
 );
-ResItem.displayName = "ResItem"; // --- 個別レス表示 ---
+ResItem.displayName = "ResItem";
+
+/**
+ * コンパクト表示では、メタ情報の左カラムの右に本文側をまとめ、IDを本文の右上へ回り込ませる。
+ * 返信先の要約があるときは、IDのための行を増やさないよう、要約と同じ行の右端にIDを置く。
+ * 通常表示では包まず、従来のDOMのままにする。
+ */
+const ResMain: React.FC<{
+  compact: boolean;
+  idElement: React.ReactNode;
+  /** 本文の上に置く返信先の要約。 */
+  lead: React.ReactNode;
+  children: React.ReactNode;
+}> = ({ compact, idElement, lead, children }) => {
+  if (!compact) {
+    return (
+      <>
+        {lead}
+        {children}
+      </>
+    );
+  }
+  return (
+    <div className="res__main">
+      {lead ? (
+        <div className="res__main-lead">
+          {lead}
+          {idElement}
+        </div>
+      ) : (
+        idElement
+      )}
+      {children}
+    </div>
+  );
+};
+// --- 個別レス表示 ---
 
 export interface ResItemProps {
   /** ライブチャットの新着だけに入場動作を付け、既存の本文・NG処理を共用する。 */

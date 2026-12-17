@@ -58,6 +58,8 @@ interface UseThreadVirtualListParams {
   debugKey: string;
   /** 表示中のタブか。非表示になる間に失われるスクロール位置を、表示へ戻ったときに復元する。 */
   isActive?: boolean;
+  /** コンパクト表示。左カラムとヘッダー行の有無に合わせて高さの見積もりを変える。 */
+  compact?: boolean;
 }
 
 export interface UseThreadVirtualListResult {
@@ -75,6 +77,10 @@ export interface UseThreadVirtualListResult {
 }
 
 const BODY_HORIZONTAL_PADDING = 96;
+// 変更理由: コンパクト表示は本文の字下げ（16px）がなくなる代わりに、左カラム（104px）と列の間隔（8px）が入る。
+// ヘッダー行もなくなり、上下の余白だけが本文以外の高さになる。値は ThreadResponseCompact.css と揃える。
+const COMPACT_BODY_HORIZONTAL_PADDING = BODY_HORIZONTAL_PADDING - 16 + 104 + 8;
+const COMPACT_CHROME_HEIGHT = 12;
 const WIDTH_BUCKET_PX = 16;
 
 /** スレッド一覧の描画・計測・ジャンプをTanStack Virtualへ委ねる。 */
@@ -86,6 +92,7 @@ export function useThreadVirtualList({
   stickToEnd,
   debugKey,
   isActive = true,
+  compact = false,
 }: UseThreadVirtualListParams): UseThreadVirtualListResult {
   const { window: viewWindow } = useViewSurface();
   const isNgTemporarilyDisabled = useIsNgTemporarilyDisabled();
@@ -95,16 +102,17 @@ export function useThreadVirtualList({
   const [stickyHeaderHeight, setStickyHeaderHeight] = useState(0);
   const listenersRef = useRef(new Set<() => void>());
   const [pinnedKeys, setPinnedKeys] = useState<ReadonlySet<number>>(() => new Set());
-  const metrics = useMemo<ResHeightMetrics>(
-    () => ({
+  const metrics = useMemo<ResHeightMetrics>(() => {
+    const horizontalPadding = compact ? COMPACT_BODY_HORIZONTAL_PADDING : BODY_HORIZONTAL_PADDING;
+    return {
       ...DEFAULT_RES_HEIGHT_METRICS,
+      chromeHeight: compact ? COMPACT_CHROME_HEIGHT : DEFAULT_RES_HEIGHT_METRICS.chromeHeight,
       contentWidth:
         containerWidth > 0
-          ? Math.max(120, containerWidth - BODY_HORIZONTAL_PADDING)
+          ? Math.max(120, containerWidth - horizontalPadding)
           : DEFAULT_RES_HEIGHT_METRICS.contentWidth,
-    }),
-    [containerWidth],
-  );
+    };
+  }, [compact, containerWidth]);
   const resByNum = useMemo(() => new Map(responses.map((res) => [res.num, res])), [responses]);
   const keys = useMemo<VirtualKey[]>(() => {
     const nums: VirtualKey[] = responses.map((res) => res.num);
