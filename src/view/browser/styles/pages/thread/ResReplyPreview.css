@@ -22,10 +22,13 @@
   color: var(--sys-color-text);
 }
 
-/* 返信先の番号は省略せず、要約より先に読み取れるようにする。 */
+/* 番号をアンカーと見分けられるバッジにし、省略せずに表示する。 */
 .res__reply-preview-number {
   flex: none;
-  color: var(--sys-color-res-num);
+  padding: 0 var(--sys-space-3);
+  border-radius: var(--sys-radius-md);
+  background: var(--sys-color-surface-muted);
+  color: var(--sys-color-text-muted);
   font-weight: bold;
 }
 
@@ -53,10 +56,16 @@
   box-sizing: border-box;
   width: 100%;
   margin: 0 0 var(--sys-space-1);
-  padding: var(--sys-space-1) var(--sys-space-3);
+  padding: 0 var(--sys-space-3) 0 0;
   border: 0;
   border-radius: var(--sys-radius-md);
   background: var(--sys-color-reply-preview-bg);
+}
+
+.res--compact .res__reply-preview-number {
+  align-self: stretch;
+  padding: var(--sys-space-1) var(--sys-space-3);
+  border-radius: var(--sys-radius-md) 0 0 var(--sys-radius-md);
 }
 
 .res--compact .res__reply-preview-text {
