@@ -9,7 +9,7 @@
   column-gap: var(--sys-space-4);
   padding-block: var(--sys-space-2);
   /* 変更理由: ヘッダー行をなくすとレスの切れ目が見分けにくいため、レスごとに薄い区切り線を引く。 */
-  border-block-end: var(--sys-border-width-thin) solid var(--sys-color-border);
+  border-block-end: var(--sys-border-width-thin) solid var(--sys-color-divider-subtle);
 }
 
 .res--compact > .res__header {
