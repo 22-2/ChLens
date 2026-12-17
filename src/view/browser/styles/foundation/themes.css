@@ -22,6 +22,8 @@
   --sys-color-surface: var(--ref-color-neutral-0);
   --sys-color-surface-hover: var(--ref-color-neutral-0);
   --sys-color-surface-muted: var(--ref-color-neutral-100);
+  /* 返信先の帯は本文より控えめにし、背景に応じて自然になじませる。 */
+  --sys-color-reply-preview-bg: color-mix(in srgb, var(--sys-color-surface-muted) 40%, transparent);
   --sys-color-dialog-surface: var(--ref-color-neutral-0);
   --sys-color-dialog-backdrop: var(--ref-color-alpha-black-40);
   --sys-color-settings-page-bg: var(--ref-color-neutral-50);
@@ -196,6 +198,7 @@
   --sys-color-surface: var(--ref-color-dark-neutral-0);
   --sys-color-surface-hover: var(--ref-color-dark-surface-hover);
   --sys-color-surface-muted: var(--ref-color-dark-neutral-100);
+  --sys-color-reply-preview-bg: color-mix(in srgb, var(--sys-color-surface-muted) 40%, transparent);
   --sys-color-dialog-surface: var(--ref-color-dark-neutral-50);
   --sys-color-dialog-backdrop: var(--ref-color-alpha-black-60);
   --sys-color-settings-page-bg: var(--ref-color-dark-neutral-0);

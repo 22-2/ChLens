@@ -49,7 +49,7 @@
   padding: var(--sys-space-1) var(--sys-space-3);
   border: 0;
   border-radius: var(--sys-radius-md);
-  background: var(--sys-color-surface-muted);
+  background: var(--sys-color-reply-preview-bg);
 }
 
 .res--compact .res__reply-preview-text {
