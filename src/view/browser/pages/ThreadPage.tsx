@@ -34,6 +34,7 @@ import { useThreadPopupManager } from "src/features/popup/browser/use-popup-mana
 import { PopupRenderer } from "src/features/popup/ui/PopupRenderer";
 import { useTabCommandRunner } from "src/features/tabs/browser/use-tab-command-runner";
 import { useTabViewRuntime } from "src/features/tabs/browser/use-tab-view-runtime";
+import { useResDateDividers } from "src/features/thread/browser/use-res-date-dividers";
 import { useStoredReadState } from "src/features/thread/browser/use-stored-read-state";
 import { useThreadCompactLayout } from "src/features/thread/browser/use-thread-compact-layout";
 import { useThreadData } from "src/features/thread/browser/use-thread-data";
@@ -50,6 +51,7 @@ import {
   useWheelPagination,
   WHEEL_THRESHOLD,
 } from "src/features/thread/browser/useWheelPagination";
+import { ResWithDateDivider } from "src/features/thread/ui/ResDateDivider";
 import { ResItem } from "src/features/thread/ui/ResItem";
 import { ThreadFindBar } from "src/features/thread/ui/ThreadFindBar";
 import { ThreadMinimap } from "src/features/thread/ui/ThreadMinimap";
@@ -757,6 +759,7 @@ export const ThreadPage: React.FC<ThreadPageProps> = ({
     ) : null;
   const readLine = readBoundary >= 0 ? <ReadPositionLine mode={readPositionMode} /> : null;
 
+  const dateDividers = useResDateDividers(displayedResponses, compactLayout);
   const displayedResponseByNum = useMemo(
     () => new Map(displayedResponses.map((res) => [res.num, res])),
     [displayedResponses],
@@ -769,7 +772,7 @@ export const ThreadPage: React.FC<ThreadPageProps> = ({
     const idCount = res.id ? (indexes.idIndex.get(res.id)?.size ?? 0) : 0;
     const idPos = res.id ? (idPositions.get(res.num) ?? 0) : 0;
     const repCount = liveChatReplies.repIndex.get(res.num)?.size ?? 0;
-    return (
+    const item = (
       <ResItem
         // 新着だけに入場動作を付け、切り替え時の既存レスを一斉に動かさない。
         // 変更理由: 範囲外へ外れて描画し直したレスで入場動作を繰り返さないよう、表示済みのレスは除く。
@@ -823,6 +826,7 @@ export const ThreadPage: React.FC<ThreadPageProps> = ({
         }
       />
     );
+    return <ResWithDateDivider date={dateDividers?.get(res.num)}>{item}</ResWithDateDivider>;
   };
 
   // 本文がまだ無い初回読み込み中と、本文がなく取得に失敗したときは、本文の代わりに状態を示す。

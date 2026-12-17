@@ -1,5 +1,6 @@
 import type { IRes } from "src/service-container/interfaces";
 
+import { ResDateDivider } from "./ResDateDivider";
 import { ResItem, type ResItemProps } from "./ResItem";
 
 export default { title: "ChLens/スレッド/ResItem" };
@@ -182,6 +183,28 @@ export function Compact() {
         isReplyToOwn={false}
         compact
       />
+    </div>
+  );
+}
+
+// コンパクト表示の日付の区切り行。レスごとの日付は省き、日付が変わる位置にだけ置く。
+export function CompactDateDivider() {
+  const props = {
+    ...handlers,
+    idPos: 1,
+    idCount: 1,
+    repCount: 0,
+    miniAa: false,
+    isOwn: false,
+    isReplyToOwn: false,
+    compact: true,
+  };
+  return (
+    <div className="storybook-demo">
+      <ResDateDivider date="2026/10/26(月)" />
+      <ResItem {...props} res={{ ...baseRes, num: 30, date: "2026/10/26(月) 23:59:58.12" }} />
+      <ResDateDivider date="2026/10/27(火)" />
+      <ResItem {...props} res={{ ...baseRes, num: 31, date: "2026/10/27(火) 00:00:03.45" }} />
     </div>
   );
 }

@@ -59,3 +59,20 @@
   flex: none;
   margin: 0;
 }
+
+/* 日付が切り替わる位置の区切り行。レスごとの日付を省く代わりに、その日の最初のレスの上へ置く。 */
+.res-date-divider {
+  display: flex;
+  align-items: center;
+  gap: var(--sys-space-6);
+  padding: var(--sys-space-3) var(--sys-space-8);
+  color: var(--sys-color-text-muted);
+  font-size: var(--sys-font-size-xs);
+}
+
+.res-date-divider::before,
+.res-date-divider::after {
+  content: "";
+  flex: 1;
+  border-top: var(--sys-border-width-thin) solid var(--sys-color-border);
+}
