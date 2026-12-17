@@ -36,3 +36,20 @@ export function buildReplyPreview(
   const text = stripHtml(target.message).replace(/\s+/g, " ").trim().slice(0, PREVIEW_MAX_LENGTH);
   return { num: target.num, res: target, text, hasImage };
 }
+
+// デコード後の本文は、アンカーが <a class="anchor">&gt;&gt;1</a> の形で、続けて <br> か空白で本文へつながる。
+const LEADING_ANCHOR_LINE =
+  /^\s*<a\b[^>]*\bclass="[^"]*\banchor\b[^"]*"[^>]*>\s*(?:&gt;|＞|>){1,2}\s*(\d+)\s*<\/a>[ \u3000]*(?:<br\s*\/?>)?\s*/i;
+
+/**
+ * 本文の先頭にある、返信先プレビューと同じ返信先だけを指すアンカーを取り除く。
+ * 変更理由: コンパクト表示では返信先を要約の1行で示すため、本文の先頭の「>>1」の行は重複する。
+ * 範囲指定や複数指定、プレビューと別のレスへのアンカーは情報が減るため残す。
+ * 取り除くと本文が空になるときも、アンカーだけのレスが読めなくなるため残す。
+ */
+export function stripLeadingReplyAnchor(messageHtml: string, targetNum: number): string {
+  const match = LEADING_ANCHOR_LINE.exec(messageHtml);
+  if (!match || Number(match[1]) !== targetNum) return messageHtml;
+  const rest = messageHtml.slice(match[0].length);
+  return stripHtml(rest).trim() === "" ? messageHtml : rest;
+}

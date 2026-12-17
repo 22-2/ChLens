@@ -36,3 +36,24 @@
 .res__reply-preview-image {
   flex: none;
 }
+
+/*
+ * コンパクト表示: 返信先を線でつなぐ2行の表示から、本文の上の1行の帯にする。
+ * 変更理由: 一度に表示できるレスを増やすため、返信先の要約の高さと余白を最小にする。
+ */
+.res--compact .res__reply-preview {
+  align-items: center;
+  box-sizing: border-box;
+  width: 100%;
+  margin: 0 0 var(--sys-space-1);
+  padding: var(--sys-space-1) var(--sys-space-3);
+  border: 0;
+  border-radius: var(--sys-radius-md);
+  background: var(--sys-color-surface-muted);
+}
+
+.res--compact .res__reply-preview-text {
+  display: block;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}

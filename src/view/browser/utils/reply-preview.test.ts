@@ -1,5 +1,5 @@
 import type { IRes } from "src/service-container";
-import { buildReplyPreview } from "src/view/browser/utils/reply-preview";
+import { buildReplyPreview, stripLeadingReplyAnchor } from "src/view/browser/utils/reply-preview";
 import { describe, expect, it } from "vite-plus/test";
 
 const makeRes = (num: number, message: string, extra: Partial<IRes> = {}): IRes =>
@@ -25,5 +25,36 @@ describe("返信先プレビューの生成", () => {
     expect(buildReplyPreview(makeRes(2, "アンカーなし"), resMap)).toBeNull();
     expect(buildReplyPreview(makeRes(3, "&gt;&gt;9"), resMap)).toBeNull();
     expect(buildReplyPreview(makeRes(2, "&gt;&gt;1"), resMap)).toBeNull();
+  });
+});
+
+describe("本文先頭の返信先アンカーの除去", () => {
+  const anchor = (num: number) => `<a class="anchor">&gt;&gt;${num}</a>`;
+
+  it("プレビューと同じレスだけを指す先頭のアンカー行を取り除く", () => {
+    expect(stripLeadingReplyAnchor(`${anchor(1)}<br>それな`, 1)).toBe("それな");
+    expect(stripLeadingReplyAnchor(`${anchor(1)} それな`, 1)).toBe("それな");
+    expect(
+      stripLeadingReplyAnchor(`<a class="anchor anchor--missing-target">&gt;&gt;1</a><br>ok`, 1),
+    ).toBe("ok");
+  });
+
+  it("実際にデコードされるアンカーの形式でも取り除く", () => {
+    const decoded = '<a role="link" tabindex="0" class="anchor " >&gt;&gt;1</a><br>それな';
+    expect(stripLeadingReplyAnchor(decoded, 1)).toBe("それな");
+  });
+
+  it("別のレスや範囲指定のアンカー、本文の途中のアンカーは残す", () => {
+    const other = `${anchor(2)}<br>それな`;
+    expect(stripLeadingReplyAnchor(other, 1)).toBe(other);
+    const range = `<a class="anchor">&gt;&gt;1-3</a><br>それな`;
+    expect(stripLeadingReplyAnchor(range, 1)).toBe(range);
+    const middle = `それな<br>${anchor(1)}`;
+    expect(stripLeadingReplyAnchor(middle, 1)).toBe(middle);
+  });
+
+  it("取り除くと本文が空になるときは残す", () => {
+    const onlyAnchor = `${anchor(1)}<br>`;
+    expect(stripLeadingReplyAnchor(onlyAnchor, 1)).toBe(onlyAnchor);
   });
 });

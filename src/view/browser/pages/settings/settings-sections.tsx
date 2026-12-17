@@ -236,6 +236,18 @@ const ALL_SETTINGS_SECTIONS = [
       },
       {
         kind: "divider",
+        id: "res-layout",
+        title: "レスの表示",
+      },
+      {
+        kind: "boolean",
+        key: "thread_compact_layout",
+        title: "レスをコンパクトに表示する",
+        description:
+          "返信先の要約を1行にし、本文の先頭にある返信先のアンカー行を省きます。一度に表示できるレスが増えます。",
+      },
+      {
+        kind: "divider",
         id: "wheel-scroll",
         title: "ホイールスクロール",
       },

@@ -641,6 +641,38 @@ describe("ResItem", () => {
   });
 });
 
+describe("コンパクト表示", () => {
+  afterEach(cleanup);
+
+  const target = {
+    num: 1,
+    name: "名無し",
+    message: "元のレス",
+    date: "2026/01/01(木) 10:00:00",
+  } as IRes;
+  const reply = {
+    num: 2,
+    name: "名無し",
+    message: "&gt;&gt;1<br>それな",
+    date: "2026/01/01(木) 10:01:00",
+  } as IRes;
+  const resMap = new Map([
+    [1, target],
+    [2, reply],
+  ]);
+
+  // 本文のHTML化はこのテストでは差し替えているため、アンカー行の除去は reply-preview.test.ts で確かめる。
+  it("有効なときだけコンパクト表示のクラスを付ける", () => {
+    const compact = renderNgRes(reply, { compact: true, resMap });
+    expect(compact.container.querySelector(".res--compact")).not.toBeNull();
+    expect(compact.container.querySelector(".res__reply-preview")).not.toBeNull();
+    compact.unmount();
+
+    const normal = renderNgRes(reply, { resMap });
+    expect(normal.container.querySelector(".res--compact")).toBeNull();
+  });
+});
+
 function containerQueryByClass(className: string): HTMLElement {
   const el = document.querySelector(`.${className}`);
   if (!(el instanceof HTMLElement)) {
@@ -663,6 +695,8 @@ function renderNgRes(
       | "onRepClick"
       | "onOpenRootReplyTree"
       | "onIdClick"
+      | "compact"
+      | "resMap"
     >
   > = {},
 ) {

@@ -23,6 +23,8 @@ export const DEFAULT_CONFIG: Readonly<Record<string, string>> = {
   thread_filter_default_open: "off",
   // 更新コントロールで選ぶスレッド表示形式。未変更時は従来どおり通常表示にする。
   thread_display_mode: "normal",
+  // 変更理由: 一度に見られるレス数を増やすコンパクト表示は好みが分かれるため、既定は従来の表示にする。
+  thread_compact_layout: "off",
   // 読み位置の復元は従来どおり自動で行い、必要な利用者だけ手動記録へ切り替える。
   thread_read_position_mode: "auto",
   // 初回は操作バーを下寄りに置き、移動後はペインの高さに対する割合を共有する。

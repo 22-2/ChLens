@@ -21,7 +21,7 @@ import { getIdHeatColor } from "src/view/browser/utils/id-heat";
 import type { UrlClickHandler, UrlContextMenuHandler } from "src/view/browser/utils/link-routing";
 import { resolveNgDisplayMode } from "src/view/browser/utils/ng-display-mode";
 import { getReplyHeatLevel } from "src/view/browser/utils/reply-heat";
-import { buildReplyPreview } from "src/view/browser/utils/reply-preview";
+import { buildReplyPreview, stripLeadingReplyAnchor } from "src/view/browser/utils/reply-preview";
 import { shouldOpenReplyTreeOnTap } from "src/view/browser/utils/reply-tap";
 import { decodeResponseHtml } from "src/view/browser/utils/response-format";
 import {
@@ -85,6 +85,7 @@ export const ResItem: React.FC<ResItemProps> = React.memo(
     idCount,
     repCount,
     miniAa,
+    compact = false,
     messageProtocol,
     onIdClick,
     onRepClick,
@@ -191,6 +192,14 @@ export const ResItem: React.FC<ResItemProps> = React.memo(
       () => (resMap ? buildReplyPreview(res, resMap) : null),
       [res, resMap],
     );
+    // 変更理由: コンパクト表示では返信先を要約の1行で示すため、本文先頭の同じ返信先のアンカー行は省く。
+    const bodyHtml = useMemo(
+      () =>
+        compact && replyPreview
+          ? stripLeadingReplyAnchor(resolvedMedia.messageHtml, replyPreview.num)
+          : resolvedMedia.messageHtml,
+      [compact, replyPreview, resolvedMedia.messageHtml],
+    );
     // 強調レベル名をそのままクラス名に使い、段階を足しても本文とポップアップの対応を崩さない。
     const resNumClassName = replyHeat === "none" ? "res__num" : `res__num res__num--${replyHeat}`;
     const repClassName = `res__rep res__rep--${replyHeat === "none" ? "link" : replyHeat}`;
@@ -204,6 +213,7 @@ export const ResItem: React.FC<ResItemProps> = React.memo(
       "res",
       animateEntry ? "res--live-chat-enter" : "",
       miniAa ? "res--aa" : "",
+      compact ? "res--compact" : "",
       isOwn ? "res--own" : "",
       isReplyToOwn ? "res--reply-to-own" : "",
       isNgHighlighted ? "res--ng-highlight" : "",
@@ -353,7 +363,7 @@ export const ResItem: React.FC<ResItemProps> = React.memo(
           />
         ) : null}
         <ResBody
-          messageHtml={resolvedMedia.messageHtml}
+          messageHtml={bodyHtml}
           imageUrls={onToggleImage ? imageUrls : undefined}
           onSaveImage={onToggleImage ? saveImage : undefined}
           searchHighlight={searchHighlight}
@@ -403,6 +413,8 @@ export interface ResItemProps {
   idCount: number;
   repCount: number;
   miniAa: boolean;
+  /** コンパクト表示。返信先の要約を1行にし、本文先頭の返信先アンカー行を省く。 */
+  compact?: boolean;
   messageProtocol: string;
   onIdClick: (id: string, e: React.MouseEvent) => void;
   onRepClick: (resNum: number, e: React.MouseEvent) => void;

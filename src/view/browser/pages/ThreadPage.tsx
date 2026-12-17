@@ -34,6 +34,7 @@ import { PopupRenderer } from "src/features/popup/ui/PopupRenderer";
 import { useTabCommandRunner } from "src/features/tabs/browser/use-tab-command-runner";
 import { useTabViewRuntime } from "src/features/tabs/browser/use-tab-view-runtime";
 import { useStoredReadState } from "src/features/thread/browser/use-stored-read-state";
+import { useThreadCompactLayout } from "src/features/thread/browser/use-thread-compact-layout";
 import { useThreadData } from "src/features/thread/browser/use-thread-data";
 import { useThreadFind } from "src/features/thread/browser/use-thread-find";
 import { useThreadRefreshController } from "src/features/thread/browser/use-thread-refresh-controller";
@@ -219,6 +220,7 @@ export const ThreadPage: React.FC<ThreadPageProps> = ({
   const navigationTab = tab ?? viewTab;
   const { mode: threadDisplayMode } = useThreadDisplayModeSetting();
   const isLiveChat = threadDisplayMode === "live-chat";
+  const compactLayout = useThreadCompactLayout();
   const isFilterEnabled = filter !== "all" || searchQuery.trim() !== "";
   const isCommentOverlayTarget =
     commentOverlaySnapshot.state.status === "running" &&
@@ -799,6 +801,7 @@ export const ThreadPage: React.FC<ThreadPageProps> = ({
         idCount={idCount}
         repCount={repCount}
         miniAa={res.isAA === true || miniAaResNums.has(res.num)}
+        compact={compactLayout}
         messageProtocol={messageProtocol}
         searchHighlight={searchHighlight}
         onIdClick={handleIdClick}
