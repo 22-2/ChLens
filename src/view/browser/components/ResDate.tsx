@@ -4,7 +4,7 @@ import { splitResDate, toShortResDate } from "src/view/browser/utils/res-date-di
 interface ResDateProps {
   /** 取得元の日付文字列（年を含む全文）。 */
   rawDate: string;
-  /** 時刻だけを出す。日付は区切り行で示し、ホバーとタップで全文を見られる。読めない形式は年なしの日付へ戻す。 */
+  /** 時刻だけを出す。日付は区切り行で示し、全文はホバー（title）だけで見せる。読めない形式は年なしの日付へ戻す。 */
   timeOnly?: boolean;
 }
 
@@ -14,6 +14,14 @@ interface ResDateProps {
  */
 export function ResDate({ rawDate, timeOnly = false }: ResDateProps): React.ReactElement {
   const [showFull, setShowFull] = useState(false);
+  if (timeOnly) {
+    // 変更理由: コンパクト表示は全文をツールチップだけで見せる。時刻の表示を切り替えると左カラムの幅を超えるため。
+    return (
+      <span className="res__date res__date--static" title={rawDate}>
+        {formatResDate(rawDate, true)}
+      </span>
+    );
+  }
   return (
     <span
       className="res__date"
@@ -24,7 +32,7 @@ export function ResDate({ rawDate, timeOnly = false }: ResDateProps): React.Reac
         setShowFull((current) => !current);
       }}
     >
-      {showFull ? rawDate : formatResDate(rawDate, timeOnly)}
+      {showFull ? rawDate : formatResDate(rawDate, false)}
     </span>
   );
 }

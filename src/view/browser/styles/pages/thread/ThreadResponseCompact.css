@@ -99,3 +99,8 @@
 .virtual-res-list__item:last-child > .res--compact {
   border-block-end-color: transparent;
 }
+
+/* 時刻は押しても切り替わらないため、押せるように見せない。 */
+.res--compact .res__date--static {
+  cursor: default;
+}
