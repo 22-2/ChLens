@@ -20,6 +20,23 @@ describe("返信先プレビューの生成", () => {
     expect(buildReplyPreview(makeRes(2, "&gt;&gt;1"), resMap)?.hasImage).toBe(true);
   });
 
+  it("複数アンカーや範囲指定ではプレビューを作らない", () => {
+    const resMap = new Map([
+      [1, makeRes(1, "本文")],
+      [2, makeRes(2, "別の本文")],
+    ]);
+    for (const message of [
+      "&gt;&gt;1<br>&gt;&gt;2 本文",
+      ">>1 >>1 本文",
+      ">>1,2 本文",
+      ">>1-2 本文",
+      ">>1-1 本文",
+      ">>1-30 本文 >>2",
+    ]) {
+      expect(buildReplyPreview(makeRes(3, message), resMap), message).toBeNull();
+    }
+  });
+
   it("アンカーがない、返信先が存在しない、NG対象のときは作らない", () => {
     const resMap = new Map([[1, makeRes(1, "本文", { class: ["ng"] })]]);
     expect(buildReplyPreview(makeRes(2, "アンカーなし"), resMap)).toBeNull();

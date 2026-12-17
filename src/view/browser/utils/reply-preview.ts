@@ -1,4 +1,4 @@
-import { parseReplyAnchorTargets } from "src/core/thread/reply-index";
+import { hasSingleSimpleReplyAnchor, parseReplyAnchorTargets } from "src/core/thread/reply-index";
 import { stripHtml } from "src/core/util/strip-html";
 import { extractUrlsFromMessage, toViewerImageUrl } from "src/core/util/url-media";
 import type { IRes } from "src/service-container";
@@ -17,7 +17,7 @@ export interface ReplyPreview {
 const PREVIEW_MAX_LENGTH = 200;
 
 /**
- * レスの最初のアンカーが指す返信先を要約する。
+ * 単独のアンカーが指す返信先を要約する。
  * 変更理由: Discordの返信表示のように、返信元レスを開かずに文脈を追えるようにする。
  * 返信先がNG対象のときは本文を漏らさないよう要約を作らない。
  */
@@ -25,6 +25,8 @@ export function buildReplyPreview(
   res: Pick<IRes, "num" | "message">,
   resMap: ReadonlyMap<number, IRes>,
 ): ReplyPreview | null {
+  // 複数の返信先を片方だけ要約すると本文のアンカーと表示が分かれてしまう。
+  if (!hasSingleSimpleReplyAnchor(res.message)) return null;
   const targetNum = parseReplyAnchorTargets(res.message).find((num) => num < res.num);
   if (targetNum === undefined) return null;
   const target = resMap.get(targetNum);
