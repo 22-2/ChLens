@@ -78,9 +78,9 @@ export interface UseThreadVirtualListResult {
 
 const BODY_HORIZONTAL_PADDING = 96;
 // 変更理由: コンパクト表示は本文の字下げ（16px）がなくなる代わりに、左カラム（104px）と列の間隔（8px）が入る。
-// ヘッダー行もなくなり、上下の余白だけが本文以外の高さになる。値は ThreadResponseCompact.css と揃える。
+// ヘッダー行もなくなり、上下の余白と区切り線（1px）だけが本文以外の高さになる。値は ThreadResponseCompact.css と揃える。
 const COMPACT_BODY_HORIZONTAL_PADDING = BODY_HORIZONTAL_PADDING - 16 + 104 + 8;
-const COMPACT_CHROME_HEIGHT = 12;
+const COMPACT_CHROME_HEIGHT = 13;
 const WIDTH_BUCKET_PX = 16;
 
 /** スレッド一覧の描画・計測・ジャンプをTanStack Virtualへ委ねる。 */

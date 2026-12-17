@@ -8,6 +8,8 @@
   grid-template-columns: var(--sys-thread-compact-meta-width) minmax(0, 1fr);
   column-gap: var(--sys-space-4);
   padding-block: var(--sys-space-2);
+  /* 変更理由: ヘッダー行をなくすとレスの切れ目が見分けにくいため、レスごとに薄い区切り線を引く。 */
+  border-block-end: var(--sys-border-width-thin) solid var(--sys-color-border);
 }
 
 .res--compact > .res__header {
