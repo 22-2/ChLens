@@ -29,6 +29,7 @@ import { useThreadMediaViewerScope } from "src/features/media/browser/use-thread
 import { MediaViewerContainer } from "src/features/media/ui/MediaViewerContainer";
 import { useAutoNextThread } from "src/features/next-thread/browser/use-auto-next-thread";
 import { useAutoNextThreadSetting } from "src/features/next-thread/browser/use-auto-next-thread-setting";
+import { useRevealedNgResNums } from "src/features/ng/browser/use-revealed-ng-res-nums";
 import { useThreadPopupManager } from "src/features/popup/browser/use-popup-manager";
 import { PopupRenderer } from "src/features/popup/ui/PopupRenderer";
 import { useTabCommandRunner } from "src/features/tabs/browser/use-tab-command-runner";
@@ -275,17 +276,7 @@ export const ThreadPage: React.FC<ThreadPageProps> = ({
     page.threadUrl,
   );
   const [miniAaResNums, setMiniAaResNums] = useState<Set<number>>(new Set());
-  // 範囲外へ外れたレスを描画し直しても、ソフトNGを「表示」した状態を保つ。
-  const [revealedNgResNums, setRevealedNgResNums] = useState<ReadonlySet<number>>(new Set());
-  const handleNgRevealedChange = useCallback((resNum: number, revealed: boolean) => {
-    setRevealedNgResNums((current) => {
-      if (current.has(resNum) === revealed) return current;
-      const next = new Set(current);
-      if (revealed) next.add(resNum);
-      else next.delete(resNum);
-      return next;
-    });
-  }, []);
+  const { revealedNgResNums, handleNgRevealedChange } = useRevealedNgResNums();
   const {
     activeTopBar,
     filterBarPlacement,
