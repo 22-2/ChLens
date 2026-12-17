@@ -78,3 +78,15 @@
   flex: 1;
   border-top: var(--sys-border-width-thin) solid var(--sys-color-border);
 }
+
+/*
+ * 次の行が未読バー・再生位置線・日付の区切り行のときは、それらが切れ目を示すため、レスの区切り線を消す。
+ * 変更理由: 2本の線が並んで重なって見えるのを避ける。線は消すが、高さは変えないよう色だけを透明にする。
+ */
+.virtual-res-list__item:has(
+    + .virtual-res-list__item
+      > :is(.thread-page__read-position, .thread-page__replay-position, .res-date-divider)
+  )
+  > .res--compact {
+  border-block-end-color: transparent;
+}
