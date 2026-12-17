@@ -90,3 +90,12 @@
   > .res--compact {
   border-block-end-color: transparent;
 }
+
+/*
+ * 一番下のレスには区切り線を出さない。下に続くレスがないため、線だけが残って見える。
+ * 変更理由: 仮想リストは描画範囲の最後の行が最後の子になる。途中をスクロールしているときの最後の行は
+ * 範囲外に描画されるため見えず、最下部まで来たときだけ最後のレスに効く。
+ */
+.virtual-res-list__item:last-child > .res--compact {
+  border-block-end-color: transparent;
+}
