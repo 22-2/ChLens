@@ -1,4 +1,5 @@
-import { PenLine } from "lucide-react";
+import { PenLine, SquarePen } from "lucide-react";
+import { canCreateThread } from "packages/chlib/src/index";
 import React from "react";
 import {
   getArchiveReplayThreadCapabilities,
@@ -27,16 +28,19 @@ export const WritePanelToggleItem: React.FC<{ mobile?: boolean }> = ({ mobile = 
     showSideEditor,
   } = useWriteSessionControls();
 
+  const isDemo = typeof __CHLENS_DEMO_BUILD__ !== "undefined" && __CHLENS_DEMO_BUILD__;
   // 書き込みUIは通常スレッド専用とし、過去実況の読み取り専用ThreadViewでも出さない。
-  const canWrite = !(
-    (typeof __CHLENS_DEMO_BUILD__ !== "undefined" && __CHLENS_DEMO_BUILD__) ||
-    viewPage.type !== "thread" ||
-    threadCapabilities?.canWrite !== true
-  );
+  const canWrite = !isDemo && viewPage.type === "thread" && threadCapabilities?.canWrite === true;
+  // スレ一覧では同じ位置にスレ立てを出し、同じ下部パネルをタイトル欄付きで開く。
+  // Android版はスレ立てを初版の範囲外にしているため出さない。
+  const canCreate =
+    !isDemo && !mobile && viewPage.type === "threadList" && canCreateThread(viewPage.boardUrl);
   // 利用できない画面ではボタン自体を出さず、操作できる項目だけを並べる。
-  if (!canWrite) {
+  if (!canWrite && !canCreate) {
     return null;
   }
+  const label = canCreate ? "スレ立て" : "書き込み";
+  const panelLabel = canCreate ? "スレ立てパネルを開閉" : "書き込みパネルを開閉";
 
   const button = (
     <button
@@ -44,6 +48,15 @@ export const WritePanelToggleItem: React.FC<{ mobile?: boolean }> = ({ mobile = 
       className={mobile ? "nav-bar__btn icon-button" : "status-bar__btn"}
       aria-pressed={isOpen && activePanelTabId === BOTTOM_PANEL_WRITE_TAB_ID}
       onClick={() => {
+        if (canCreate) {
+          // スレ立ては表示中の板だけを対象にするため、共有書き込み窓やサイドの編集欄ではなく
+          // このペインの下部パネルで開く。
+          togglePanel(BOTTOM_PANEL_WRITE_TAB_ID);
+          if (!isOpen || activePanelTabId !== BOTTOM_PANEL_WRITE_TAB_ID) {
+            requestWritePanelFocus();
+          }
+          return;
+        }
         if (viewPage.type !== "thread" || !canWrite) return;
         // 表示中のスレから開いた場合は、そのスレを共通書き込み窓の初期選択にする。
         selectThread(viewPage.threadUrl);
@@ -66,10 +79,10 @@ export const WritePanelToggleItem: React.FC<{ mobile?: boolean }> = ({ mobile = 
           requestWritePanelFocus();
         }
       }}
-      aria-label="書き込みパネルを開閉"
+      aria-label={panelLabel}
     >
-      <PenLine size={12} />
-      {!mobile && <span>書き込み</span>}
+      {canCreate ? <SquarePen size={12} /> : <PenLine size={12} />}
+      {!mobile && <span>{label}</span>}
     </button>
   );
 
@@ -81,7 +94,7 @@ export const WritePanelToggleItem: React.FC<{ mobile?: boolean }> = ({ mobile = 
       alignment="right"
       priority={STATUS_BAR_PRIORITY.right.writePanelToggle}
       interactive
-      title="書き込みパネルを開閉"
+      title={panelLabel}
     >
       {button}
     </StatusBarItem>
