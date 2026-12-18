@@ -170,19 +170,36 @@ export function readWriteIframeMessage(
   event: MessageEvent,
   pageUrl: string,
 ): WriteResultMessage | null {
-  const data = event.data as { type?: string; message?: unknown; code?: unknown; url?: unknown };
+  const data = event.data as {
+    type?: string;
+    message?: unknown;
+    code?: unknown;
+    url?: unknown;
+    resNum?: unknown;
+    postPlace?: unknown;
+  };
   switch (data?.type) {
     case "ping":
       (event.source as Window | null)?.postMessage(WRITE_IFRAME_PONG_MESSAGE, "*");
       return null;
-    case "success":
+    case "success": {
+      // 拡張版はcontent scriptがバックグラウンドから得た X-Resnum を載せてくる。
+      // postMessage は誰でも送れるため、正のレス番号と文字列の投稿先だけを受け取る。
+      const resNum = parseResNumHeader(
+        typeof data.resNum === "number" ? String(data.resNum) : undefined,
+      );
       return {
         type: "success",
         message:
           typeof data.message === "number" || typeof data.message === "string"
             ? data.message
             : undefined,
+        ...(resNum != null ? { resNum } : {}),
+        ...(typeof data.postPlace === "string" && data.postPlace !== ""
+          ? { postPlace: data.postPlace }
+          : {}),
       };
+    }
     case "confirm":
       return { type: "confirm" };
     case "auth-code": {

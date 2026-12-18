@@ -47,6 +47,38 @@ describe("cs_addlink", () => {
     );
   });
 
+  it("書き込み成功時は、バックグラウンドが控えたレス番号と投稿先を載せて親ウィンドウへ通知する", async () => {
+    const { notifyWriteResult } = await import("src/cs_addlink");
+    const postMessage = vi.fn();
+    vi.stubGlobal("parent", { postMessage });
+    sendMessageMock.mockResolvedValueOnce({ resNum: "42", postPlace: "board/123" });
+    document.title = "書きこみました";
+
+    notifyWriteResult();
+
+    await vi.waitFor(() =>
+      expect(postMessage).toHaveBeenCalledExactlyOnceWith(
+        { type: "success", resNum: 42, postPlace: "board/123" },
+        "*",
+      ),
+    );
+    expect(sendMessageMock).toHaveBeenCalledWith({ type: "get-write-result-headers" });
+  });
+
+  it("レス番号を取れなくても、書き込み成功は通知する", async () => {
+    const { notifyWriteResult } = await import("src/cs_addlink");
+    const postMessage = vi.fn();
+    vi.stubGlobal("parent", { postMessage });
+    sendMessageMock.mockRejectedValueOnce(new Error("接続できません"));
+    document.title = "書きこみました";
+
+    notifyWriteResult();
+
+    await vi.waitFor(() =>
+      expect(postMessage).toHaveBeenCalledExactlyOnceWith({ type: "success" }, "*"),
+    );
+  });
+
   it("左クリック経路と補助クリック経路で同じ正規化済みURLを共有する", async () => {
     const { createViewerTargets } = await import("src/cs_addlink");
 

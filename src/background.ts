@@ -2,14 +2,26 @@ import browser from "webextension-polyfill";
 
 import { handleSharedHttpRequest } from "./app/platform/browser/background-http";
 import { createViewerTab } from "./app/platform/browser/viewer-tab";
+import {
+  startWriteResultHeaderCapture,
+  WriteResultHeaderStore,
+} from "./app/platform/browser/write-result-headers";
 import { startMcpWorker } from "./mcp/worker-bridge";
 
 const NEW_UI_URL_PREFIX = browser.runtime.getURL("view/index.html");
 const NEW_UI_URL_QUERY = `${browser.runtime.getURL("view/index.html")}*`;
 let newUiPrimaryTabId: number | null = null;
 
+const writeResultHeaderStore = new WriteResultHeaderStore();
+startWriteResultHeaderCapture(browser.webRequest, writeResultHeaderStore);
+
 // 切り離しウィンドウも同じバックグラウンド側のキューを通す。
-browser.runtime.onMessage.addListener((message: unknown) => handleSharedHttpRequest(message));
+// 変更理由: handleSharedHttpRequest は対象外のメッセージにも Promise を返し、別リスナーにすると
+// 書き込み結果ヘッダーの問い合わせへ先に undefined を返してしまうため、同じリスナーで振り分ける。
+browser.runtime.onMessage.addListener(
+  (message: unknown, sender: browser.Runtime.MessageSender) =>
+    writeResultHeaderStore.handleMessage(message, sender) ?? handleSharedHttpRequest(message),
+);
 
 type OpenNewUiMessage = {
   type: "open-new-ui";

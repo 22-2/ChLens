@@ -1,3 +1,9 @@
+import { createLogger } from "src/app/logger";
+import {
+  GET_WRITE_RESULT_HEADERS_MESSAGE,
+  type GetWriteResultHeadersMessage,
+  type WriteResultHeaders,
+} from "src/app/platform/browser/write-result-headers-protocol";
 import {
   isTargetContentScriptUrl,
   normalizeContentScriptTargetUrl,
@@ -5,9 +11,12 @@ import {
 import {
   classifyWriteResult,
   isWriteResultPageUrl,
+  parseResNumHeader,
   type WriteResultMessage,
 } from "src/view/browser/utils/write-result";
 import browser from "webextension-polyfill";
+
+const logger = createLogger("write");
 
 const BUTTON_IDS = {
   open: "36e5cda5",
@@ -70,6 +79,32 @@ function postWriteResult(message: WriteResultMessage): void {
   window.parent.postMessage(message, "*");
 }
 
+type WriteSuccessMessage = Extract<WriteResultMessage, { type: "success" }>;
+
+/**
+ * 変更理由: 結果ページからは応答ヘッダーが読めないため、バックグラウンドが控えた
+ * X-Resnum / X-PostPlace を受け取り、自分のレスを番号で特定できるよう成功通知へ載せる。
+ * 取れなくても投稿自体は成功しているので、ログを残して本文照合用の通知だけ送る。
+ */
+async function withWriteResultHeaders(result: WriteSuccessMessage): Promise<WriteSuccessMessage> {
+  let headers: WriteResultHeaders;
+  try {
+    const request: GetWriteResultHeadersMessage = { type: GET_WRITE_RESULT_HEADERS_MESSAGE };
+    headers =
+      ((await browser.runtime.sendMessage(request)) as WriteResultHeaders | undefined) ?? {};
+  } catch (error: unknown) {
+    logger.error("書き込み結果のヘッダーを取得できませんでした:", error);
+    return result;
+  }
+
+  const resNum = parseResNumHeader(headers.resNum);
+  return {
+    ...result,
+    ...(resNum != null ? { resNum } : {}),
+    ...(headers.postPlace ? { postPlace: headers.postPlace } : {}),
+  };
+}
+
 export function notifyWriteResult(): void {
   const result = classifyWriteResult({
     url: window.location.href,
@@ -94,6 +129,11 @@ export function notifyWriteResult(): void {
     window.setTimeout(() => {
       postWriteResult(result);
     }, WRITE_RESULT_CONFIRM_DELAY_MS);
+    return;
+  }
+
+  if (result.type === "success") {
+    void withWriteResultHeaders(result).then(postWriteResult);
     return;
   }
 
