@@ -39,6 +39,8 @@ export interface PendingWritePayload {
   inputName: string;
   inputMail: string;
   submittedAt: number;
+  /** 掲示板が X-Resnum で返した自分のレス番号。返さない掲示板では本文で照合する。 */
+  resNum?: number;
 }
 
 export function notifyThreadWriteCompleted(payload: PendingWritePayload): void {
@@ -127,9 +129,14 @@ export function resolveWriteSuccessDelayMs(rawValue: unknown): number {
   return DEFAULT_WRITE_SUCCESS_DELAY_MS;
 }
 
-export function findLatestWrittenRes(
+/**
+ * 送信前の末尾より後ろに届いたレスから、送信した本文と一致する最初のレスを探す。
+ * 掲示板がレス番号を返さなかったときの代わりの照合で、同じ本文が同時に書かれると区別できない。
+ */
+export function findWrittenRes(
   responses: readonly IRes[],
   submittedMessage: string,
+  baselineLastResNum: number | null,
   ownResNums?: ReadonlySet<number>,
 ): IRes | null {
   const normalizedSubmittedMessage = normalizeWrittenMessage(submittedMessage);
@@ -137,12 +144,12 @@ export function findLatestWrittenRes(
     return null;
   }
 
-  for (let index = responses.length - 1; index >= 0; index -= 1) {
-    const response = responses[index];
-    if (ownResNums?.has(response.num)) {
-      continue;
-    }
-
+  // 変更理由: 末尾から探すと、実況中に自分の直後へ同じ文（「草」など）を書いた他人のレスを
+  // 自分のものと誤認していた。自分のレスは送信前の末尾より後ろで最初に現れるはずなので、
+  // 範囲を絞って前から探す。
+  for (const response of responses) {
+    if (baselineLastResNum != null && response.num <= baselineLastResNum) continue;
+    if (ownResNums?.has(response.num)) continue;
     if (normalizeWrittenMessage(stripHtml(response.message)) === normalizedSubmittedMessage) {
       return response;
     }

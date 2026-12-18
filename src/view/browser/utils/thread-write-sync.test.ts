@@ -1,7 +1,7 @@
 // @vitest-environment node
 import type { IRes } from "src/service-container/interfaces";
 import {
-  findLatestWrittenRes,
+  findWrittenRes,
   notifyThreadWriteCompleted,
   resolveWriteSuccessDelayMs,
   resolveWrittenResTimestamp,
@@ -43,14 +43,25 @@ describe("thread-write-sync", () => {
     expect(resolveWriteSuccessDelayMs("invalid")).toBe(3000);
   });
 
-  it("投稿本文に一致する最新レスだけを自分のレス候補にする", () => {
-    const matched = findLatestWrittenRes(
+  it("投稿本文に一致するレスのうち自分のレス済みを除いて候補にする", () => {
+    const matched = findWrittenRes(
       [createRes(1, "てすと"), createRes(2, "別レス"), createRes(3, "<b>てすと</b>")],
       "て す と\n",
-      new Set([3]),
+      null,
+      new Set([1]),
     );
 
-    expect(matched?.num).toBe(1);
+    expect(matched?.num).toBe(3);
+  });
+
+  it("送信前の末尾より後ろで最初に一致したレスを選び、後から同じ文を書いた他人のレスを選ばない", () => {
+    const matched = findWrittenRes(
+      [createRes(1, "草"), createRes(2, "草"), createRes(3, "別レス"), createRes(4, "草")],
+      "草",
+      1,
+    );
+
+    expect(matched?.num).toBe(2);
   });
 
   it("書込履歴保存用の日時は other の旧書式から復元する", () => {

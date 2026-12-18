@@ -35,7 +35,7 @@ import {
   type WriteConfirmationPage,
   type WriteConfirmationSubmission,
 } from "src/view/browser/utils/write-confirmation";
-import type { WriteResultMessage } from "src/view/browser/utils/write-result";
+import { isPostedToThread, type WriteResultMessage } from "src/view/browser/utils/write-result";
 
 const logger = createLogger("write");
 
@@ -289,7 +289,14 @@ export function useWrite(threadUrl: string, options: UseWriteOptions = {}): UseW
             // 変更理由: 再取得待ちの間に自動更新で投稿レスが届くため、
             // 自分レスの照合情報は成功確定時に配信し、待機は通信だけに適用する。
             if (pendingSubmittedWrite) {
-              notifyThreadWriteCompleted(pendingSubmittedWrite);
+              // 変更理由: 次スレへ転送された投稿のレス番号は別スレの番号なので、このスレの判定には使わない。
+              const resNum = isPostedToThread(data.postPlace, pendingSubmittedWrite.threadUrl)
+                ? data.resNum
+                : undefined;
+              notifyThreadWriteCompleted({
+                ...pendingSubmittedWrite,
+                ...(resNum != null ? { resNum } : {}),
+              });
             }
 
             // 変更理由: 旧UIは投稿完了ページが要求する待ち時間だけ待ってから再取得しており、

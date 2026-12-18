@@ -72,6 +72,60 @@ describe("投稿直後の自分レス表示", () => {
       expect(updateHistory).not.toHaveBeenCalled();
     },
   );
+
+  it.each([
+    {
+      label: "掲示板がレス番号を返したら、本文が同じ他人のレスではなくその番号",
+      resNum: 2,
+      expected: 2,
+    },
+    { label: "レス番号がなければ、送信後に最初に届いた同じ本文", resNum: undefined, expected: 2 },
+  ])("$labelを自分のレスにする", async ({ resNum, expected }) => {
+    const sameText = (num: number): IRes => ({ ...firstResponse, num, message: "草" });
+    const { result, rerender } = renderHook(
+      ({ responses }) => useOwnResTracking({ threadUrl, threadTitle: "テストスレ", responses }),
+      { initialProps: { responses: [firstResponse] } },
+    );
+    await act(async () => {});
+    act(() => notifyThreadWriteStarted({ threadUrl, submittedAt: 123 }));
+    act(() =>
+      notifyThreadWriteCompleted({
+        threadUrl,
+        submittedAt: 123,
+        message: "草",
+        inputName: "",
+        inputMail: "",
+        ...(resNum != null ? { resNum } : {}),
+      }),
+    );
+    // 実況中に自分の直後へ同じ文が書かれ、まとめて届いた状況。
+    rerender({ responses: [firstResponse, sameText(2), sameText(3)] });
+    expect([...result.current.ownResNums]).toEqual([expected]);
+  });
+
+  it("掲示板が返したレス番号のレスがまだ届いていなければ、本文が同じでも他人のレスを選ばない", async () => {
+    const { result, rerender } = renderHook(
+      ({ responses }) => useOwnResTracking({ threadUrl, threadTitle: "テストスレ", responses }),
+      { initialProps: { responses: [firstResponse] } },
+    );
+    await act(async () => {});
+    act(() => notifyThreadWriteStarted({ threadUrl, submittedAt: 123 }));
+    act(() =>
+      notifyThreadWriteCompleted({
+        threadUrl,
+        submittedAt: 123,
+        message: "草",
+        inputName: "",
+        inputMail: "",
+        resNum: 3,
+      }),
+    );
+    const sameText = (num: number): IRes => ({ ...firstResponse, num, message: "草" });
+    rerender({ responses: [firstResponse, sameText(2)] });
+    expect(result.current.ownResNums.size).toBe(0);
+    rerender({ responses: [firstResponse, sameText(2), sameText(3)] });
+    expect([...result.current.ownResNums]).toEqual([3]);
+  });
 });
 
 describe("自動更新で届いた自分レスの実況Overlay判定", () => {

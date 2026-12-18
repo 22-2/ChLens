@@ -45,7 +45,25 @@ pub struct WriteResponse {
   pub status: u16,
   pub url: String,
   pub content_type: Option<String>,
+  /// 投稿結果を示す応答ヘッダー（小文字の名前 → 値）。`RESULT_HEADER_NAMES` に載せたものだけを返す。
+  pub result_headers: HashMap<String, String>,
   pub body: Vec<u8>,
+}
+
+// 変更理由: エッヂ（eddist）や5chは投稿成功時に自分のレス番号を X-Resnum で返し、
+// 次スレへ転送したときは X-PostFrom / X-PostPlace で投稿先も示す。本文照合だと実況中に
+// 同じ文を書いた他人のレスを自分のものと誤認するため、これらをフロントへ渡して番号で特定する。
+// Cookieなど他のヘッダーはフロントに不要なので渡さない。
+const RESULT_HEADER_NAMES: [&str; 3] = ["x-resnum", "x-postfrom", "x-postplace"];
+
+fn collect_result_headers(headers: &HeaderMap) -> HashMap<String, String> {
+  RESULT_HEADER_NAMES
+    .iter()
+    .filter_map(|name| {
+      let value = headers.get(*name)?.to_str().ok()?;
+      Some(((*name).to_string(), value.trim().to_string()))
+    })
+    .collect()
 }
 
 fn parse_http_url(raw_url: &str, label: &str) -> Result<Url, String> {
@@ -294,6 +312,7 @@ async fn write_request_inner(
     .get(reqwest::header::CONTENT_TYPE)
     .and_then(|value| value.to_str().ok())
     .map(str::to_string);
+  let result_headers = collect_result_headers(response.headers());
   let body = response
     .bytes()
     .await
@@ -304,6 +323,7 @@ async fn write_request_inner(
     status,
     url,
     content_type,
+    result_headers,
     body,
   })
 }

@@ -232,6 +232,34 @@ describe("useWrite", () => {
     expect(notifyThreadWriteCompleted).toHaveBeenCalledTimes(1);
   });
 
+  it.each([
+    { label: "X-Resnumだけなら", headers: { "x-resnum": "42" }, expected: 42 },
+    {
+      label: "X-PostPlaceが投稿したスレなら",
+      headers: { "x-resnum": "42", "x-postplace": "software/1" },
+      expected: 42,
+    },
+    {
+      label: "X-PostPlaceが次スレなら使わず",
+      headers: { "x-resnum": "42", "x-postplace": "software/2" },
+      expected: undefined,
+    },
+    { label: "数字でなければ使わず", headers: { "x-resnum": "abc" }, expected: undefined },
+  ])("$label自分レス照合へレス番号$expectedを渡す", async ({ headers, expected }) => {
+    vi.useFakeTimers();
+    fetchTauriWriteMock.mockResolvedValue({
+      status: 200,
+      headers,
+      url: "https://example.com/test/bbs.cgi",
+      body: "<html><head><title>書きこみました</title></head></html>",
+    });
+    const { result } = renderHook(() => useWrite(THREAD_URL));
+    act(() => result.current.setMessage("草"));
+    await act(async () => result.current.submit());
+    expect(vi.mocked(notifyThreadWriteCompleted).mock.calls[0]?.[0].resNum).toBe(expected);
+    await act(async () => vi.runAllTimersAsync());
+  });
+
   it("postMessage由来のエラー本文をstatusTextへ設定する", () => {
     const { result } = renderHook(() => useWrite(THREAD_URL));
     const errorMessage = "ERROR: 投稿内容を確認してください";

@@ -2,7 +2,11 @@ import { isWriteAuthToken, resolveWriteAuthCodeUrl } from "packages/chlib/src/in
 import { createLogger } from "src/app/logger";
 import type { HttpResponse, WriteFormData, WriteFormField } from "src/app/platform/types";
 import { createWriteConfirmationPage } from "src/view/browser/utils/write-confirmation";
-import { classifyWriteResult, type WriteResultMessage } from "src/view/browser/utils/write-result";
+import {
+  classifyWriteResult,
+  parseResNumHeader,
+  type WriteResultMessage,
+} from "src/view/browser/utils/write-result";
 
 // 変更理由: レス投稿とスレ立ては送信先の項目だけが違い、Tauriの直接POST・拡張版のiframe送信・
 // 結果ページの判定は同じ経路を使う。片方だけ直して挙動がずれないよう、送信処理をここへまとめる。
@@ -39,6 +43,18 @@ export function parseTauriWriteResult(
     refreshContent: refreshContent ?? undefined,
     errorCode: errorCode || undefined,
   });
+
+  if (result?.type === "success") {
+    // 変更理由: エッヂや5chは自分のレス番号を X-Resnum で返す。本文照合より確実なので、
+    // あれば成功結果へ載せて自分のレスの判定に使う。
+    const resNum = parseResNumHeader(response.headers["x-resnum"]);
+    const postPlace = response.headers["x-postplace"];
+    return {
+      ...result,
+      ...(resNum != null ? { resNum } : {}),
+      ...(postPlace ? { postPlace } : {}),
+    };
+  }
 
   if (result?.type === "confirm") {
     return {
