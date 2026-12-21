@@ -12,6 +12,8 @@ export type CmEvidenceKind =
   | "resume"
   | "absent"
   | "sponsor"
+  | "eyecatch"
+  | "part-start"
   | "part"
   | "drop-edge"
   | "rise-edge"
@@ -60,9 +62,13 @@ export interface CmEvidenceParams {
   resume: number;
   absent: number;
   sponsor: number;
-  part: number;
   /** 直後の勢いの変化で、アイキャッチが入り・明けのどちらかわかる場合の加点。 */
-  partWithEdge: number;
+  eyecatch: number;
+  /** 勢いが変わらず、アイキャッチの向きがわからない場合の両方への加点。 */
+  eyecatchUnknown: number;
+  partStart: number;
+  /** パートへの感想。境界の近くで出るとは限らないため、ほかの根拠の補助に留める。 */
+  part: number;
   dropEdge: number;
   riseEdge: number;
   surge: number;
@@ -93,8 +99,11 @@ export const DEFAULT_CM_EVIDENCE_PARAMS: CmEvidenceParams = {
   resume: 0.25,
   absent: 1,
   sponsor: 0.3,
-  part: 0.5,
-  partWithEdge: 1,
+  eyecatch: 1,
+  eyecatchUnknown: 0.5,
+  partStart: 1,
+  // 落ち込み・立ち上がり（0.7）と重なっても、境界の下限（0.8）に届かない重みにする。
+  part: 0.05,
   // 勢いの変化だけでは境界の下限に届かない重みにし、発言や急増と重なったときに境界とする。
   dropEdge: 0.7,
   riseEdge: 0.7,
@@ -196,15 +205,17 @@ export function scoreCmEvidence(
       add(index, "enter", "sponsor", params.sponsor);
       add(index, "exit", "sponsor", params.sponsor);
     }
-    if (bin.cues.part > 0) {
+    if (bin.cues.eyecatch > 0) {
       // アイキャッチはCMの入りにも明けにも出るため、直後の勢いの向きで見分ける。
       const direction = edgeAfter(index);
-      if (direction <= 0) {
-        add(index, "enter", "part", direction ? params.partWithEdge : params.part);
-      }
-      if (direction >= 0) {
-        add(index, "exit", "part", direction ? params.partWithEdge : params.part);
-      }
+      const weight = direction ? params.eyecatch : params.eyecatchUnknown;
+      if (direction <= 0) add(index, "enter", "eyecatch", weight);
+      if (direction >= 0) add(index, "exit", "eyecatch", weight);
+    }
+    if (bin.cues["part-start"] > 0) add(index, "exit", "part-start", params.partStart);
+    if (bin.cues.part > 0) {
+      add(index, "enter", "part", params.part);
+      add(index, "exit", "part", params.part);
     }
     // 「CM入れないで」「普段はここでCMなのに」は、前後30秒にCMがない反証として使う。
     const absent = authorWeight(near, "absent");

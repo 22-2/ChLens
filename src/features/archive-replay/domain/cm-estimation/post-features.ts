@@ -20,7 +20,12 @@ const FIGURATIVE_PATTERN =
 const DURING_PATTERN = /cm\s*(?:長|なが|多|おお|中|ばっか|ばかり|連続)/;
 const MUSIC_PATTERN =
   /(?<![a-z])(?:op|ed)(?![a-z])\s*(?:すき|好き|いい|良い|神|最高|きた|来た|はじま)|(?:神|良|いい)\s*(?:op|ed)(?![a-z])|踊って|おどって/;
-const PART_PATTERN = /[ab]パート|後半|アイキャッチ/;
+const EYECATCH_PATTERN = /アイキャッチ/;
+// 「Bパートきたら起こして」のような仮定は、まだ始まっていない場面の発言。
+const PART_START_PATTERN =
+  /(?:bパート|後半)\s*(?:が|も|の)?\s*(?:始まる|はじまる|開始|スタート|突入|(?:始まった|はじまった|きた|来た|キタ)(?!ら))/;
+// 「後半戦が楽しみ」「後半面白くなってきた」は場面の境目と関係なく出るため、「後半」だけでは拾わない。
+const PART_PATTERN = /[ab]パート/;
 // 動詞としての「提供する」はスポンサー表示への反応と区別する。
 const SPONSOR_PATTERN = /提供(?!\s*(?:する|した|して|しろ|しよう|され))/;
 // 「飽きた」「生きた」の語尾を拾わないよう、短い単独の反応だけを再開の手がかりにする。
@@ -33,10 +38,17 @@ export function classifyCmCues(text: string): CmCue[] {
   const cues: CmCue[] = [];
   if (CM_PATTERN.test(normalized)) cues.push(classifyCmMention(normalized));
   if (MUSIC_PATTERN.test(normalized)) cues.push("music");
-  if (PART_PATTERN.test(normalized)) cues.push("part");
+  const partCue = classifyPartMention(normalized);
+  if (partCue) cues.push(partCue);
   if (SPONSOR_PATTERN.test(normalized)) cues.push("sponsor");
   if (!cues.includes("return") && RESUME_PATTERN.test(normalized)) cues.push("resume");
   return cues;
+}
+
+function classifyPartMention(normalized: string): CmCue | undefined {
+  if (EYECATCH_PATTERN.test(normalized)) return "eyecatch";
+  if (PART_START_PATTERN.test(normalized)) return "part-start";
+  return PART_PATTERN.test(normalized) ? "part" : undefined;
 }
 
 function classifyCmMention(normalized: string): CmCue {

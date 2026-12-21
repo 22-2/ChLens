@@ -119,7 +119,7 @@ export function generateCmCandidates(
       // 明けを発言で確かめられる場合は、勢いの落ち込みだけの弱い入りとも組み合わせる。
       // 強い入りが別にあっても誤りのことがあるため、両方を並べて選択に任せる。
       // 急増だけの明けまで許すと、本編の静かな場面から盛り上がりまでを次々に候補にしてしまう。
-      const threshold = isSpokenEnd(evidence[index])
+      const threshold = isSpokenEnd(evidence[index], params.boundaryThreshold)
         ? params.seedBoundaryThreshold
         : params.boundaryThreshold;
       let usable = false;
@@ -151,10 +151,16 @@ export function generateCmCandidates(
   );
 }
 
-/** CM明けの発言やアイキャッチなど、勢いの変化以外の明けの根拠があるか。 */
-function isSpokenEnd(bin: CmBinEvidence): boolean {
+const SPOKEN_END_KINDS: ReadonlySet<CmEvidenceKind> = new Set([
+  "return-cue",
+  "eyecatch",
+  "part-start",
+]);
+
+/** 勢いの変化がなくても、明けの発言だけで境界とみなせるか。向きのわからないアイキャッチは含めない。 */
+function isSpokenEnd(bin: CmBinEvidence, threshold: number): boolean {
   return bin.evidence.some(
-    (item) => item.scale === "exit" && (item.kind === "return-cue" || item.kind === "part"),
+    (item) => item.scale === "exit" && SPOKEN_END_KINDS.has(item.kind) && item.weight >= threshold,
   );
 }
 

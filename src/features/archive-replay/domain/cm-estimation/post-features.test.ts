@@ -46,8 +46,19 @@ describe("CMの発言分類", () => {
     expect(classifyCmCues("speed落ちた")).toEqual([]);
   });
 
-  it("アイキャッチをパートの境目として扱う", () => {
-    expect(classifyCmCues("アイキャッチ")).toEqual(["part"]);
+  it("アイキャッチ・後半の開始・パートへの感想を分ける", () => {
+    expect(classifyCmCues("アイキャッチ")).toEqual(["eyecatch"]);
+    expect(classifyCmCues("Bパート始まった")).toEqual(["part-start"]);
+    expect(classifyCmCues("Ｂパートきた")).toEqual(["part-start"]);
+    expect(classifyCmCues("後半スタート")).toEqual(["part-start"]);
+    expect(classifyCmCues("Aパート長かった")).toEqual(["part"]);
+    expect(classifyCmCues("Bパートきたら起こして")).toEqual(["part"]);
+    expect(classifyCmCues("Bパート始まったら教えて")).toEqual(["part"]);
+  });
+
+  it("「後半」を含むだけの感想を境界の根拠にしない", () => {
+    expect(classifyCmCues("後半戦が楽しみ")).toEqual([]);
+    expect(classifyCmCues("後半面白くなってきた")).toEqual([]);
   });
 });
 

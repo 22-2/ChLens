@@ -45,8 +45,9 @@ export function CmRecordingControls({ timeline, position, segments, constraints,
         className="archive-replay-window__secondary-button"
         onClick={() => {
           const data = {
-            // 版2: 投稿者・類似発言・取得元の関係を放送回内の連番で残す。
-            version: 2,
+            // 版3: アイキャッチ・後半の開始・パートへの感想を分けて残す。
+            // 版2の part からは発言の種類を復元できないため、推定では弱い根拠として扱う。
+            version: 3,
             durationSeconds: timeline.durationSeconds,
             posts: anonymizeCmPostFeatures(
               timeline.comments.map((comment) =>

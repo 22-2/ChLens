@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { scoreCmEvidence } from "./bin-evidence";
+import { DEFAULT_CM_EVIDENCE_PARAMS, scoreCmEvidence } from "./bin-evidence";
 import { binCmPosts } from "./binning";
 import { detectCmCoverage } from "./coverage";
 import { detectPhraseBursts } from "./phrase-bursts";
 import { extractCmPostFeatures } from "./post-features";
 import { scoreCmBins } from "./scoring";
+import { DEFAULT_CM_CANDIDATE_PARAMS } from "./segment-candidates";
 import { detectCmSurges } from "./surge";
 import type { CmPostFeatures } from "./types";
 
@@ -120,7 +121,7 @@ describe("5秒ごとの根拠", () => {
   });
 
   it("アイキャッチの直後に勢いが落ちれば入り、上がれば明けだけの根拠にする", () => {
-    const partOf = (before: number, after: number) =>
+    const eyecatchOf = (before: number, after: number) =>
       evidenceOf(
         [
           ...chatter(0, 160, before),
@@ -128,14 +129,32 @@ describe("5秒ごとの根拠", () => {
           ...chatter(160, 400, after),
         ],
         400,
-      )[30].evidence.filter((item) => item.kind === "part");
-    expect(partOf(3, 1)).toEqual([{ scale: "enter", kind: "part", weight: 1 }]);
-    expect(partOf(1, 3)).toEqual([{ scale: "exit", kind: "part", weight: 1 }]);
+      )[30].evidence.filter((item) => item.kind === "eyecatch");
+    expect(eyecatchOf(3, 1)).toEqual([{ scale: "enter", kind: "eyecatch", weight: 1 }]);
+    expect(eyecatchOf(1, 3)).toEqual([{ scale: "exit", kind: "eyecatch", weight: 1 }]);
     // 勢いが変わらなければどちらとも決められないため、両方へ弱く加点する。
-    expect(partOf(2, 2).map((item) => [item.scale, item.weight])).toEqual([
+    expect(eyecatchOf(2, 2).map((item) => [item.scale, item.weight])).toEqual([
       ["enter", 0.5],
       ["exit", 0.5],
     ]);
+  });
+
+  it("後半の開始は明けの根拠にし、パートへの感想は単独で境界にならない重みに留める", () => {
+    const evidenceFor = (text: string) =>
+      evidenceOf([...chatter(0, 300, 2), say(150, text, "user0001")], 300)[30];
+    expect(evidenceFor("Bパート始まった").evidence).toContainEqual({
+      scale: "exit",
+      kind: "part-start",
+      weight: 1,
+    });
+    expect(evidenceFor("Bパート始まった").enter).toBe(0);
+    const remark = evidenceFor("Aパート長かった");
+    expect(remark.evidence.every((item) => item.kind === "part")).toBe(true);
+    // 勢いの変化と重なっても、境界の下限を超えさせる決め手にしない。
+    const limit =
+      DEFAULT_CM_CANDIDATE_PARAMS.boundaryThreshold - DEFAULT_CM_EVIDENCE_PARAMS.dropEdge;
+    expect(remark.enter).toBeLessThan(limit);
+    expect(remark.exit).toBeLessThan(limit);
   });
 
   it("過去回で確認した文は広告・本編の根拠として使う", () => {

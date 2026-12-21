@@ -324,6 +324,35 @@ describe("明けからの逆探索", () => {
   });
 });
 
+describe("パートへの言及の扱い", () => {
+  /** 5秒に2件の実況が、100〜130秒だけ1件に減る。130秒の最初の発言だけを替える。 */
+  const log = (word: string, cues?: CmPostFeatures["cues"]) =>
+    Array.from({ length: 60 }, (_, bin) => {
+      const count = bin >= 20 && bin < 26 ? 1 : 2;
+      return Array.from({ length: count }, (_, index) => {
+        const target = bin === 26 && index === 0;
+        const post = say(bin * 5 + (index * 5) / count, target ? word : "草");
+        return target && cues ? { ...post, cues } : post;
+      });
+    }).flat();
+
+  it("「後半戦が楽しみ」という感想では、短い谷を提案しない", () => {
+    expect(proposals(estimateCmSegmentsWithEvidence(log("草"), 300))).toEqual([]);
+    expect(proposals(estimateCmSegmentsWithEvidence(log("後半戦が楽しみ"), 300))).toEqual([]);
+    expect(proposals(estimateCmSegmentsWithEvidence(log("Aパート長かった"), 300))).toEqual([]);
+  });
+
+  it("書き出しの版2の part は発言の種類がわからないため、弱い根拠として扱う", () => {
+    expect(proposals(estimateCmSegmentsWithEvidence(log("草", ["part"]), 300))).toEqual([]);
+  });
+
+  it("後半の開始を伝える発言は、明けの根拠として手前の谷を探す", () => {
+    const found = proposals(estimateCmSegmentsWithEvidence(log("Bパート始まった"), 300));
+    expect(found.map((item) => [item.startSeconds, item.endSeconds])).toEqual([[100, 125]]);
+    expect(found[0].reasons).toContain("end:part-start");
+  });
+});
+
 describe("候補の生成", () => {
   it("入りから順方向に、範囲内のすべての明けを候補にする", () => {
     const evidence = Array.from({ length: 60 }, (_, index) => ({
@@ -372,10 +401,17 @@ describe("書き出したデータでの再現", () => {
       ...crowd(300, "CM入った", 3),
       ...chatter(305, 390, 0.3),
       ...Array.from({ length: 15 }, (_, index) => say(390 + index / 5, "おい見ろよ")),
-      ...chatter(393, 900, 2),
+      ...chatter(393, 600, 2),
+      ...crowd(600, "アイキャッチ", 1),
+      ...chatter(601, 660, 0.3),
+      say(660, "Bパート始まった"),
+      ...chatter(661, 900, 2),
     ];
-    expect(estimateCmSegmentsWithEvidence(anonymizeCmPostFeatures(posts), 900)).toEqual(
-      estimateCmSegmentsWithEvidence(posts, 900),
+    const exported = JSON.parse(JSON.stringify(anonymizeCmPostFeatures(posts))) as CmPostFeatures[];
+    const expected = estimateCmSegmentsWithEvidence(posts, 900);
+    expect(expected.flatMap((segment) => segment.reasons)).toEqual(
+      expect.arrayContaining(["start:eyecatch", "end:part-start"]),
     );
+    expect(estimateCmSegmentsWithEvidence(exported, 900)).toEqual(expected);
   });
 });

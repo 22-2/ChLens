@@ -2,7 +2,9 @@
  * 発言の向きごとの手がかり。
  * - cm: CM入り（開始候補） / during: CM中（区間内部の根拠） / return: CM明け（終了候補）
  * - absent: CMが流れていないことを示す発言（反証） / figurative: 比喩や演出への言及（根拠にしない）
- * - music: OP・EDなど本編の楽曲への反応 / part: アイキャッチやパートの境目
+ * - music: OP・EDなど本編の楽曲への反応
+ * - eyecatch: アイキャッチ（入り・明けのどちらにも出る） / part-start: Bパートの開始（終了候補）
+ * - part: パートへの感想（弱い補助）。書き出しの版2では、アイキャッチや「後半」への言及も含む
  * - sponsor: 提供表示 / resume: 「きた」など単独の再開反応（単独では境界を決めない）
  */
 export type CmCue =
@@ -12,6 +14,8 @@ export type CmCue =
   | "absent"
   | "figurative"
   | "music"
+  | "eyecatch"
+  | "part-start"
   | "part"
   | "sponsor"
   | "resume";
@@ -23,6 +27,8 @@ export const CM_CUES: readonly CmCue[] = [
   "absent",
   "figurative",
   "music",
+  "eyecatch",
+  "part-start",
   "part",
   "sponsor",
   "resume",
