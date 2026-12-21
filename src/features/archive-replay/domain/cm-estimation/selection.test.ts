@@ -1,0 +1,74 @@
+import { describe, expect, it } from "vite-plus/test";
+
+import type { CmCandidate } from "./segment-candidates";
+import { selectCmCandidates } from "./selection";
+
+function candidate(startSeconds: number, endSeconds: number, score: number): CmCandidate {
+  return {
+    startSeconds,
+    endSeconds,
+    score,
+    hasStart: true,
+    hasEnd: true,
+    crossesGap: false,
+    startKinds: [],
+    insideKinds: [],
+    endKinds: [],
+    counterKinds: [],
+    origin: "forward",
+  };
+}
+
+const span = (items: readonly CmCandidate[]) =>
+  items.map((item) => [item.startSeconds, item.endSeconds]);
+
+describe("CM候補の選択", () => {
+  it("重ならない組み合わせのうち得点の合計が最大のものを選ぶ", () => {
+    const selected = selectCmCandidates({
+      candidates: [candidate(0, 60, 2), candidate(30, 120, 2.5), candidate(70, 120, 1.5)],
+    });
+    expect(span(selected)).toEqual([
+      [0, 60],
+      [70, 120],
+    ]);
+  });
+
+  it("区間ごとの減点を下回る候補は選ばず、候補ゼロも許す", () => {
+    expect(selectCmCandidates({ candidates: [candidate(0, 60, 0.4)] })).toEqual([]);
+  });
+
+  it("同期点の合計がわかる範囲では、合計に近い組み合わせを優先する", () => {
+    const candidates = [candidate(100, 160, 2), candidate(100, 220, 1.8)];
+    expect(span(selectCmCandidates({ candidates }))).toEqual([[100, 160]]);
+    const constrained = selectCmCandidates({
+      candidates,
+      constraints: [
+        {
+          fromSeconds: 0,
+          toSeconds: 600,
+          totalCmSeconds: 120,
+          toleranceSeconds: 5,
+          source: "sync-anchors",
+        },
+      ],
+    });
+    expect(span(constrained)).toEqual([[100, 220]]);
+  });
+
+  it("固定した区間の秒数も合計に含める", () => {
+    const constrained = selectCmCandidates({
+      candidates: [candidate(300, 360, 2), candidate(300, 420, 1.8)],
+      locked: [{ startSeconds: 100, endSeconds: 160 }],
+      constraints: [
+        {
+          fromSeconds: 0,
+          toSeconds: 600,
+          totalCmSeconds: 120,
+          toleranceSeconds: 5,
+          source: "sync-anchors",
+        },
+      ],
+    });
+    expect(span(constrained)).toEqual([[300, 360]]);
+  });
+});
