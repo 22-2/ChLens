@@ -42,6 +42,7 @@ import { PageCountStatusItem } from "src/view/browser/shell/PageCountStatusItem"
 import { SidePanel } from "src/view/browser/shell/SidePanel";
 import { TitleBar } from "src/view/browser/shell/TitleBar";
 import { useMobileHistoryGesture } from "src/view/browser/shell/use-mobile-history-gesture";
+import { isAutoRefreshEnabledForPage } from "src/view/browser/state/tabs/auto-refresh-pages";
 import { tabActions } from "src/view/browser/state/tabs/tab-store-actions";
 import { TAB_ACTION_TYPES } from "src/view/browser/state/tabs/tab-store-types";
 import {
@@ -182,7 +183,8 @@ const PaneColumnInner: React.FC<{ isActive: boolean }> = ({ isActive }) => {
   } = useNextThreadSearch({
     viewPage,
     isActive,
-    keepAutoRefresh: viewTab.autoRefreshEnabled,
+    // 自動更新は別ページへ移っても元のスレに結び付いたまま残るため、表示中のページで判定する。
+    keepAutoRefresh: isAutoRefreshEnabledForPage(viewTab, viewPage),
     dispatch,
   });
 

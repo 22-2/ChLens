@@ -769,3 +769,54 @@ function getCurrentPageOf(pane: Pane): Page {
   const tab = pane.tabs.find((candidate) => candidate.id === pane.activeTabId)!;
   return tab.history[tab.currentIndex]!;
 }
+
+describe("スレ一覧を挟んだ自動更新の引き継ぎ", () => {
+  // ページ種別の登録はテスト実行時に行われるため、キーもテストの中で求める。
+  const threadPageKey = () => getAutoRefreshPageKey(thread(1));
+  const autoRefreshingThread = (): TabStoreState =>
+    createState([
+      {
+        ...createTabWithHistory([thread(1)]),
+        autoRefreshEnabled: true,
+        autoRefreshPageKey: threadPageKey(),
+      },
+    ]);
+  const isEnabledOnThread1 = (state: TabStoreState) =>
+    activeTabOf(state).autoRefreshEnabled &&
+    activeTabOf(state).autoRefreshPageKey === threadPageKey();
+
+  it("スレ一覧へ移って戻ると、同じスレの自動更新を再開する", () => {
+    const onList = tabReducer(
+      autoRefreshingThread(),
+      tabActions.navigate(createBoardPage(BOARD_URL)),
+    );
+    expect(threadPageKey()).not.toBeNull();
+    expect(activeTabOf(onList).autoRefreshPageKey).toBe(threadPageKey());
+
+    expect(isEnabledOnThread1(tabReducer(onList, tabActions.goBack()))).toBe(true);
+  });
+
+  it("スレ一覧から同じスレを開き直しても自動更新を再開する", () => {
+    const onList = tabReducer(
+      autoRefreshingThread(),
+      tabActions.navigate(createBoardPage(BOARD_URL)),
+    );
+
+    expect(isEnabledOnThread1(tabReducer(onList, tabActions.navigate(thread(1))))).toBe(true);
+  });
+
+  it("別のスレを開くと、前のスレの自動更新は解除する", () => {
+    const onList = tabReducer(
+      autoRefreshingThread(),
+      tabActions.navigate(createBoardPage(BOARD_URL)),
+    );
+    const onOtherThread = tabReducer(onList, tabActions.navigate(thread(2)));
+
+    expect(activeTabOf(onOtherThread).autoRefreshEnabled).toBe(false);
+    expect(activeTabOf(onOtherThread).autoRefreshPageKey).toBeNull();
+    // 一度解除したら、元のスレへ戻っても勝手には再開しない。
+    expect(activeTabOf(tabReducer(onOtherThread, tabActions.goBack())).autoRefreshEnabled).toBe(
+      false,
+    );
+  });
+});
