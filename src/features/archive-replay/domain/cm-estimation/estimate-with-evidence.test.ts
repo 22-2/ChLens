@@ -125,6 +125,24 @@ describe("根拠に基づくCM区間の推定", () => {
     expect(lengths.some((length) => length >= 100)).toBe(true);
   });
 
+  it("明けを発言で確かめられれば、勢いの落ち込みまで戻って提案する", () => {
+    // CM中も雑談が続き、5秒ごとの落ち込みは「低下が続く」とみなすほど深くない。
+    const dip = (recovery: CmPostFeatures[]) =>
+      estimateCmSegmentsWithEvidence(
+        [...chatter(0, 300, 2), ...chatter(300, 370, 1), ...recovery, ...chatter(370, 900, 2)],
+        900,
+      );
+    const spoken = proposals(dip([say(370, "CM明け"), say(371, "CM終わった")]));
+    expect(spoken).toHaveLength(1);
+    expect(spoken[0].startSeconds).toBeGreaterThanOrEqual(290);
+    expect(spoken[0].startSeconds).toBeLessThanOrEqual(310);
+    expect(spoken[0].endSeconds).toBeGreaterThanOrEqual(355);
+    expect(spoken[0].endSeconds).toBeLessThanOrEqual(375);
+    // 急増だけでは、本編の静かな場面から盛り上がった場合と区別できない。
+    const surge = Array.from({ length: 30 }, (_, index) => say(370 + index / 6, "うおお"));
+    expect(proposals(dip(surge))).toEqual([]);
+  });
+
   it("CMの語がなく復帰点だけが明瞭なら、逆方向に探して参考表示に留める", () => {
     const posts = [
       ...chatter(0, 240, 2),

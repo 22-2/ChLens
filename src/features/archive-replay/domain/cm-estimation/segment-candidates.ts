@@ -113,6 +113,15 @@ export function generateCmCandidates(
         found = true;
         break;
       }
+      // 明けを発言で確かめられる場合は、勢いの落ち込みだけの弱い入りとも組み合わせる。
+      // 急増だけの明けまで許すと、本編の静かな場面から盛り上がりまでを次々に候補にしてしまう。
+      if (!found && isSpokenEnd(evidence[index])) {
+        for (let start = index - minBins; start >= Math.max(0, index - maxBins); start--) {
+          if (!isStart(start, params.seedBoundaryThreshold)) continue;
+          addPair(start, index, "backward");
+          found = true;
+        }
+      }
       // 入りの根拠がなく明けだけが明瞭な場合は、CM中の根拠が続く範囲を逆にたどる。
       if (!found && hasCommercialBefore(evidence, index, maxBins, params.seedThreshold)) {
         addPair(-1, index, "backward");
@@ -135,6 +144,13 @@ export function generateCmCandidates(
   return [...pairs.values()]
     .map((pair) => buildCandidate(evidence, binSeconds, surges, coverage, params, pair))
     .filter((candidate): candidate is CmCandidate => candidate !== null);
+}
+
+/** CM明けの発言やアイキャッチなど、勢いの変化以外の明けの根拠があるか。 */
+function isSpokenEnd(bin: CmBinEvidence): boolean {
+  return bin.evidence.some(
+    (item) => item.scale === "exit" && (item.kind === "return-cue" || item.kind === "part"),
+  );
 }
 
 function hasCommercialBefore(
