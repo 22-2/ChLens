@@ -1,4 +1,4 @@
-import { act, cleanup, renderHook } from "@testing-library/react";
+import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { HOSTNAME } from "packages/chlib/src/url/hosts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
@@ -7,6 +7,7 @@ const {
   fetchMock,
   fetchTauriWriteMock,
   getStore2StringMock,
+  getThreadsMock,
   setStore2StringMock,
   setupWriteHeadersMock,
 } = vi.hoisted(() => ({
@@ -14,6 +15,7 @@ const {
   fetchMock: vi.fn(),
   fetchTauriWriteMock: vi.fn(),
   getStore2StringMock: vi.fn(() => null as string | null),
+  getThreadsMock: vi.fn(),
   setStore2StringMock: vi.fn(() => Promise.resolve()),
   setupWriteHeadersMock: vi.fn(() => Promise.resolve()),
 }));
@@ -42,6 +44,7 @@ vi.mock("src/app/Store2Storage", () => ({
 
 vi.mock("src/service-container/index", () => ({
   container: {
+    board: { getThreads: getThreadsMock },
     config: {
       get: vi.fn(() => ""),
       ready: vi.fn((callback: () => void) => callback()),
@@ -63,7 +66,8 @@ vi.mock("src/view/browser/utils/thread-write-sync", () => ({
   resolveWriteSuccessDelayMs: vi.fn(() => 0),
 }));
 
-import { parseTauriWriteResult, useWrite } from "src/features/write/browser/use-write";
+import { useWrite } from "src/features/write/browser/use-write";
+import { parseTauriWriteResult } from "src/features/write/browser/write-transport";
 import {
   notifyThreadWriteCompleted,
   resolveWriteSuccessDelayMs,
@@ -82,7 +86,68 @@ describe("useWrite", () => {
     dispatchMock.mockClear();
     fetchMock.mockReset();
     fetchTauriWriteMock.mockReset();
+    getThreadsMock.mockReset();
     setupWriteHeadersMock.mockClear();
+  });
+
+  describe("スレ立てモード", () => {
+    const BOARD_URL = "https://example.com/software/";
+    const RESULT_URL = "https://example.com/test/bbs.cgi";
+
+    it("板を起点にスレ立ての項目を送り、立てたスレを一覧から探して知らせる", async () => {
+      fetchTauriWriteMock.mockResolvedValue({
+        status: 200,
+        headers: {},
+        url: RESULT_URL,
+        body: "<html><head><title>書きこみました</title></head></html>",
+      });
+      const createdThread = {
+        url: "https://example.com/test/read.cgi/software/1800000000/",
+        title: "新しいスレ",
+        resCount: 1,
+        createdAt: Date.now(),
+      };
+      getThreadsMock.mockResolvedValue({ threads: [createdThread], message: null });
+      const onCreated = vi.fn();
+      const { result } = renderHook(() =>
+        useWrite(BOARD_URL, {
+          tabId: "board-tab",
+          threadCreate: { subject: "新しいスレ", onCreated },
+        }),
+      );
+
+      act(() => result.current.setMessage("1の本文"));
+      await act(async () => result.current.submit());
+
+      expect(fetchTauriWriteMock).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({
+          action: RESULT_URL,
+          bootstrapUrl: BOARD_URL,
+          referer: BOARD_URL,
+        }),
+      );
+      // 日本語はShift_JISで百分率エンコードされるため、ASCIIの項目だけを確かめる。
+      const params = new URLSearchParams(
+        new TextDecoder().decode(fetchTauriWriteMock.mock.calls[0][0].body),
+      );
+      expect(params.get("bbs")).toBe("software");
+      expect(params.has("key")).toBe(false);
+      expect(params.has("subject")).toBe(true);
+
+      await waitFor(() => expect(onCreated).toHaveBeenCalledWith(createdThread));
+      // 立てたスレを一覧にも出すため、板のタブを取り直す。
+      expect(dispatchMock).toHaveBeenCalledWith(expect.objectContaining({ tabId: "board-tab" }));
+      // スレ立てはまだないスレへの自分レス照合を配信しない。
+      expect(notifyThreadWriteCompleted).not.toHaveBeenCalled();
+    });
+
+    it("タイトルが空なら送信できない", () => {
+      const { result } = renderHook(() =>
+        useWrite(BOARD_URL, { threadCreate: { subject: " ", onCreated: vi.fn() } }),
+      );
+      act(() => result.current.setMessage("本文"));
+      expect(result.current.canSubmit).toBe(false);
+    });
   });
 
   afterEach(() => {
@@ -165,6 +230,34 @@ describe("useWrite", () => {
     await act(async () => vi.advanceTimersByTimeAsync(5000));
     expect(dispatchMock).toHaveBeenCalledExactlyOnceWith({ type: "RELOAD" });
     expect(notifyThreadWriteCompleted).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    { label: "X-Resnumだけなら", headers: { "x-resnum": "42" }, expected: 42 },
+    {
+      label: "X-PostPlaceが投稿したスレなら",
+      headers: { "x-resnum": "42", "x-postplace": "software/1" },
+      expected: 42,
+    },
+    {
+      label: "X-PostPlaceが次スレなら使わず",
+      headers: { "x-resnum": "42", "x-postplace": "software/2" },
+      expected: undefined,
+    },
+    { label: "数字でなければ使わず", headers: { "x-resnum": "abc" }, expected: undefined },
+  ])("$label自分レス照合へレス番号$expectedを渡す", async ({ headers, expected }) => {
+    vi.useFakeTimers();
+    fetchTauriWriteMock.mockResolvedValue({
+      status: 200,
+      headers,
+      url: "https://example.com/test/bbs.cgi",
+      body: "<html><head><title>書きこみました</title></head></html>",
+    });
+    const { result } = renderHook(() => useWrite(THREAD_URL));
+    act(() => result.current.setMessage("草"));
+    await act(async () => result.current.submit());
+    expect(vi.mocked(notifyThreadWriteCompleted).mock.calls[0]?.[0].resNum).toBe(expected);
+    await act(async () => vi.runAllTimersAsync());
   });
 
   it("postMessage由来のエラー本文をstatusTextへ設定する", () => {

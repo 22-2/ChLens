@@ -7,7 +7,6 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { registerDebugStateProvider } from "src/app/debug/debug-api";
 import { recordDebugEvent } from "src/app/debug/debug-log";
 import {
   getArchiveReplayThreadCapabilities,
@@ -19,12 +18,7 @@ import {
   getReplayBoundaryIndex,
 } from "src/features/archive-replay/ui/ArchiveReplayPositionLine";
 import { readThreadAutoRefreshIntervalSec } from "src/features/auto-refresh/browser/auto-refresh-config";
-import {
-  resolveThreadAutoRefreshStop,
-  shouldDeferExpiredAutoRefreshStop,
-} from "src/features/auto-refresh/browser/auto-refresh-stop";
-import { useManualThreadPause } from "src/features/auto-refresh/browser/manual-pause-store";
-import { usePopupAutoScrollPauseSetting } from "src/features/auto-refresh/browser/use-popup-auto-scroll-pause-setting";
+import { shouldDeferExpiredAutoRefreshStop } from "src/features/auto-refresh/browser/auto-refresh-stop";
 import { useThreadAutoRefresh } from "src/features/auto-refresh/browser/use-thread-auto-refresh";
 import { useCommentOverlay } from "src/features/comment-overlay/application/use-comment-overlay";
 import { useLiveChatReplyIndex } from "src/features/live-chat/browser/use-live-chat-reply-index";
@@ -35,12 +29,14 @@ import { useThreadMediaViewerScope } from "src/features/media/browser/use-thread
 import { MediaViewerContainer } from "src/features/media/ui/MediaViewerContainer";
 import { useAutoNextThread } from "src/features/next-thread/browser/use-auto-next-thread";
 import { useAutoNextThreadSetting } from "src/features/next-thread/browser/use-auto-next-thread-setting";
-import { NextThreadSearchDialog } from "src/features/next-thread/ui/NextThreadSearchDialog";
+import { useRevealedNgResNums } from "src/features/ng/browser/use-revealed-ng-res-nums";
 import { useThreadPopupManager } from "src/features/popup/browser/use-popup-manager";
 import { PopupRenderer } from "src/features/popup/ui/PopupRenderer";
 import { useTabCommandRunner } from "src/features/tabs/browser/use-tab-command-runner";
 import { useTabViewRuntime } from "src/features/tabs/browser/use-tab-view-runtime";
+import { useResDateDividers } from "src/features/thread/browser/use-res-date-dividers";
 import { useStoredReadState } from "src/features/thread/browser/use-stored-read-state";
+import { useThreadCompactLayout } from "src/features/thread/browser/use-thread-compact-layout";
 import { useThreadData } from "src/features/thread/browser/use-thread-data";
 import { useThreadFind } from "src/features/thread/browser/use-thread-find";
 import { useThreadRefreshController } from "src/features/thread/browser/use-thread-refresh-controller";
@@ -55,6 +51,7 @@ import {
   useWheelPagination,
   WHEEL_THRESHOLD,
 } from "src/features/thread/browser/useWheelPagination";
+import { ResWithDateDivider } from "src/features/thread/ui/ResDateDivider";
 import { ResItem } from "src/features/thread/ui/ResItem";
 import { ThreadFindBar } from "src/features/thread/ui/ThreadFindBar";
 import { ThreadMinimap } from "src/features/thread/ui/ThreadMinimap";
@@ -62,17 +59,18 @@ import { ThreadScrollFloatingActions } from "src/features/thread/ui/ThreadScroll
 import { VirtualResList } from "src/features/thread/ui/VirtualResList";
 import { WheelScrollIndicator } from "src/features/thread/ui/WheelScrollIndicator";
 import { TAB_COMMAND_IDS } from "src/view/browser/commands/tab-command-runtime";
-import { useLatestRef } from "src/view/browser/hooks/use-latest-ref";
+import { PullRefreshIndicator } from "src/view/browser/components/PullRefreshIndicator";
 import { useMouseGesture } from "src/view/browser/hooks/use-mouse-gesture";
 import { useUrlHandlers } from "src/view/browser/hooks/use-url-handlers";
+import { PendingNextThreadDialog } from "src/view/browser/pages/thread/PendingNextThreadDialog";
 import { ReadPositionLine } from "src/view/browser/pages/thread/ReadPositionLine";
+import { ThreadFilterBarSlot } from "src/view/browser/pages/thread/ThreadFilterBarSlot";
 import { ThreadFooter } from "src/view/browser/pages/thread/ThreadFooter";
 import { ThreadLoadStatus } from "src/view/browser/pages/thread/ThreadLoadStatus";
 import { ThreadPageNotices } from "src/view/browser/pages/thread/ThreadPageNotices";
 import { ThreadPageTopBar } from "src/view/browser/pages/thread/ThreadPageTopBar";
 import { useAutoRefreshReset } from "src/view/browser/pages/thread/use-auto-refresh-reset";
 import { useBlankAreaDoubleClickRefresh } from "src/view/browser/pages/thread/use-blank-area-double-click-refresh";
-import { useBoardResponseLimit } from "src/view/browser/pages/thread/use-board-response-limit";
 import { useCommentOverlayHandoff } from "src/view/browser/pages/thread/use-comment-overlay-handoff";
 import { useCommentOverlaySync } from "src/view/browser/pages/thread/use-comment-overlay-sync";
 import { useImageBlurConfig } from "src/view/browser/pages/thread/use-image-blur-config";
@@ -80,17 +78,20 @@ import { useOwnResFilter } from "src/view/browser/pages/thread/use-own-res-filte
 import { useOwnResTracking } from "src/view/browser/pages/thread/use-own-res-tracking";
 import { useResInteractionHandlers } from "src/view/browser/pages/thread/use-res-interaction-handlers";
 import { useThreadAutoRefreshActions } from "src/view/browser/pages/thread/use-thread-auto-refresh-actions";
+import { useThreadAutoRefreshStop } from "src/view/browser/pages/thread/use-thread-auto-refresh-stop";
 import { useThreadBlurredResNums } from "src/view/browser/pages/thread/use-thread-blurred-res-nums";
 import { useThreadContextMenuHeader } from "src/view/browser/pages/thread/use-thread-context-menu-header";
+import { useThreadDebugState } from "src/view/browser/pages/thread/use-thread-debug-state";
+import { useThreadDisplayPause } from "src/view/browser/pages/thread/use-thread-display-pause";
 import { useThreadExpiryStopHandlers } from "src/view/browser/pages/thread/use-thread-expiry-stop-handlers";
-import { useThreadFilterDefaultOpenSetting } from "src/view/browser/pages/thread/use-thread-filter-default-open-setting";
+import { useThreadFilterPinned } from "src/view/browser/pages/thread/use-thread-filter-default-open-setting";
 import { useThreadFilterModeToggle } from "src/view/browser/pages/thread/use-thread-filter-mode-toggle";
 import { useThreadFilterReset } from "src/view/browser/pages/thread/use-thread-filter-reset";
 import { useThreadImageExpansion } from "src/view/browser/pages/thread/use-thread-image-expansion";
 import { useThreadMoveToBottomOnEnable } from "src/view/browser/pages/thread/use-thread-move-to-bottom-on-enable";
 import {
-  getReadBoundaryIndex,
   useThreadReadBoundary,
+  useThreadReadPosition,
 } from "src/view/browser/pages/thread/use-thread-read-boundary";
 import { useThreadReadPositionMode } from "src/view/browser/pages/thread/use-thread-read-position-mode";
 import { useThreadReadState } from "src/view/browser/pages/thread/use-thread-read-state";
@@ -98,11 +99,11 @@ import { useThreadReplyNotification } from "src/view/browser/pages/thread/use-th
 import { useThreadResContextMenu } from "src/view/browser/pages/thread/use-thread-res-context-menu";
 import { useThreadSmoothScroll } from "src/view/browser/pages/thread/use-thread-smooth-scroll";
 import { useThreadStatusSync } from "src/view/browser/pages/thread/use-thread-status-sync";
+import { useThreadTextSelection } from "src/view/browser/pages/thread/use-thread-text-selection";
 import { useThreadTopBar } from "src/view/browser/pages/thread/use-thread-top-bar";
 import { useThreadTopScrollOpenFilter } from "src/view/browser/pages/thread/use-thread-top-scroll-open-filter";
 import {
   getAutoRefreshPageKey,
-  isAutoRefreshStoppedForPage,
   isNextThreadWaitingForPage,
 } from "src/view/browser/state/tabs/auto-refresh-pages";
 import { useTabStore } from "src/view/browser/state/tabs/use-tab-store";
@@ -123,7 +124,6 @@ interface ThreadPageProps {
   onSearchRelatedThreads?: () => Promise<void>;
   scrollContainerRef?: RefObject<HTMLDivElement | null>;
 }
-
 export const ThreadPage: React.FC<ThreadPageProps> = ({
   tabId,
   tab,
@@ -199,7 +199,7 @@ export const ThreadPage: React.FC<ThreadPageProps> = ({
   const clearFilter = useThreadFilterReset({ tabId, page, setFilter, setSearchQuery });
   const requestManualRefresh = useCallback(() => {
     if (!threadCapabilities.canRefresh) return;
-    runManualRefresh(manualRefreshScopeKey, () => runTabCommand(TAB_COMMAND_IDS.RELOAD));
+    return runManualRefresh(manualRefreshScopeKey, () => runTabCommand(TAB_COMMAND_IDS.RELOAD));
   }, [manualRefreshScopeKey, runTabCommand, threadCapabilities.canRefresh]);
   const { controller: commentOverlayController, snapshot: commentOverlaySnapshot } =
     useCommentOverlay();
@@ -224,6 +224,7 @@ export const ThreadPage: React.FC<ThreadPageProps> = ({
   const navigationTab = tab ?? viewTab;
   const { mode: threadDisplayMode } = useThreadDisplayModeSetting();
   const isLiveChat = threadDisplayMode === "live-chat";
+  const compactLayout = useThreadCompactLayout();
   const isFilterEnabled = filter !== "all" || searchQuery.trim() !== "";
   const isCommentOverlayTarget =
     commentOverlaySnapshot.state.status === "running" &&
@@ -231,6 +232,7 @@ export const ThreadPage: React.FC<ThreadPageProps> = ({
   const isCommentOverlayVisible =
     commentOverlaySnapshot.state.status === "running" && commentOverlaySnapshot.visible;
   const isCommentOverlayFlowing = isCommentOverlayTarget && commentOverlaySnapshot.visible;
+  const isNextThreadWaiting = tab ? isNextThreadWaitingForPage(tab, page) : false;
   useCommentOverlaySync({
     controller: commentOverlayController,
     threadUrl: page.threadUrl,
@@ -238,6 +240,7 @@ export const ThreadPage: React.FC<ThreadPageProps> = ({
     // 非表示でもOverlay対象の新着snapshotは共有し、未開始スレはフォーカス中だけ保持する。
     isActive: isOverlayTarget || isCommentOverlayTarget,
     isAutoRefreshEnabled,
+    isNextThreadWaiting,
     ownResponseNumbers: ownResNums,
   });
   useCommentOverlayHandoff({
@@ -271,24 +274,15 @@ export const ThreadPage: React.FC<ThreadPageProps> = ({
     () => responses.map((response) => response.message),
     [responses],
   );
-  const isFilterDefaultOpen = useThreadFilterDefaultOpenSetting();
+  const isFilterPinned = useThreadFilterPinned();
   const { expandedImages, imageWidths, resizeImage, toggleImage } = useThreadImageExpansion(
     page.threadUrl,
   );
   const [miniAaResNums, setMiniAaResNums] = useState<Set<number>>(new Set());
-  // 範囲外へ外れたレスを描画し直しても、ソフトNGを「表示」した状態を保つ。
-  const [revealedNgResNums, setRevealedNgResNums] = useState<ReadonlySet<number>>(new Set());
-  const handleNgRevealedChange = useCallback((resNum: number, revealed: boolean) => {
-    setRevealedNgResNums((current) => {
-      if (current.has(resNum) === revealed) return current;
-      const next = new Set(current);
-      if (revealed) next.add(resNum);
-      else next.delete(resNum);
-      return next;
-    });
-  }, []);
+  const { revealedNgResNums, handleNgRevealedChange } = useRevealedNgResNums();
   const {
     activeTopBar,
+    filterBarPlacement,
     closeTopBar,
     closeTopBarPreservingFilter,
     openFilterToolbar,
@@ -301,7 +295,7 @@ export const ThreadPage: React.FC<ThreadPageProps> = ({
     setSearchQuery,
     clearFilter,
     hasActiveFilter: filter !== "all",
-    pinnedOpen: isFilterDefaultOpen,
+    pinnedOpen: isFilterPinned,
   });
   useThreadFilterModeToggle({
     tabId,
@@ -309,9 +303,7 @@ export const ThreadPage: React.FC<ThreadPageProps> = ({
     setFilter,
     openFilterToolbar,
   });
-
   useMouseGesture(rootRef, viewSurface);
-
   const {
     popups,
     anchorPreviews,
@@ -342,6 +334,7 @@ export const ThreadPage: React.FC<ThreadPageProps> = ({
   useThreadTopScrollOpenFilter({
     activeTopBar,
     closeTopBar: closeTopBarPreservingFilter,
+    filterBarPlacement,
     isActive,
     openFilterToolbar,
     rootRef,
@@ -354,36 +347,38 @@ export const ThreadPage: React.FC<ThreadPageProps> = ({
   // 非アクティブタブの強調は消すが、Overlay対象の実況と次スレ探索は続ける。
   const isActiveAutoRefreshEnabled = (isActive || isCommentOverlayFlowing) && isAutoRefreshEnabled;
   // 次スレ待機中も、追従位置の計測と次スレ探索の経路（トラッキング）は止めない。
-  const isNextThreadWaiting = tab ? isNextThreadWaitingForPage(tab, page) : false;
   const isActiveAutoRefreshTracking =
     (isActive || isCommentOverlayFlowing) && (isAutoRefreshEnabled || isNextThreadWaiting);
   const isReplayFollowing = isActive && isArchiveReplay && replayPosition?.followMode === "live";
   const autoRefreshPageKey = getAutoRefreshPageKey(page);
   useAutoRefreshReset(dispatch, autoRefreshPageKey, tabAutoRefreshEnabled, threadCapabilities);
-  const responseLimit = useBoardResponseLimit(page.threadUrl);
-  const isAutoRefreshStopped = tab ? isAutoRefreshStoppedForPage(tab, page) : false;
-  // dat落ちの停止記録は不確定subject応答や別窓再マウントでも保持し、次スレ探索も止める。
   const {
+    responseLimit,
+    isAutoRefreshStopped,
     autoRefreshExpired,
     hasReachedThreadLimit,
     shouldStopFetching,
     shouldDeferNextThreadStop,
     stopMessage,
-  } = resolveThreadAutoRefreshStop({
-    autoNextThreadEnabled: isAutoNextThreadEnabled,
+    isNextThreadFeatureEnabled,
+  } = useThreadAutoRefreshStop({
+    tab,
+    page,
+    isAutoNextThreadEnabled,
+    canAutoAdvance: threadCapabilities.canAutoAdvance,
     responseCount: responses.length,
-    responseLimit,
     expired,
     missingFromSubject,
-    stopped: isAutoRefreshStopped,
   });
-  const isNextThreadFeatureEnabled = isAutoNextThreadEnabled && threadCapabilities.canAutoAdvance;
-  const { enabled: pauseAutoScrollOnPopup } = usePopupAutoScrollPauseSetting();
-  // ポップアップを読む間は取得・追従・キュー再生を一緒に待機する。
-  // タブを離れた後のポップアップ状態で、非表示タブのOverlay実況を止めない。
-  const manuallyPaused = useManualThreadPause(tabId, page.threadUrl, isAutoRefreshEnabled);
-  const isThreadDisplayPaused =
-    manuallyPaused || (isActive && pauseAutoScrollOnPopup && popups.length > 0);
+  const isTextSelecting = useThreadTextSelection(rootRef);
+  const isThreadDisplayPaused = useThreadDisplayPause({
+    tabId,
+    threadUrl: page.threadUrl,
+    isActive,
+    isAutoRefreshEnabled,
+    popupCount: popups.length,
+    isTextSelecting,
+  });
   // 自動追従の結果は自動更新と再生の循環依存を避けて描画後に同期する。
   const [liveChatFollowing, setLiveChatFollowing] = useState(false);
   const moveToBottomOnEnable = useThreadMoveToBottomOnEnable({
@@ -482,13 +477,11 @@ export const ThreadPage: React.FC<ThreadPageProps> = ({
       isDraining: liveChat.isDraining,
     }),
   });
-
   useLayoutEffect(() => {
     // 循環する二つのフックの間で、レイアウト測定結果を次の描画へ渡す。
     // oxlint-disable-next-line react/set-state-in-effect
     setLiveChatFollowing(canAutoScroll);
   }, [canAutoScroll]);
-
   const {
     pendingMove: pendingAutoNextThreadMove,
     cancelPendingMove,
@@ -513,9 +506,9 @@ export const ThreadPage: React.FC<ThreadPageProps> = ({
     // コメント流し中は画面を確認・操作できないため、次スレ候補の表示待ちを省略する。
     skipMoveDelay: isCommentOverlayFlowing,
     followThread: handleFollowNextThread,
+    watchStoreKey: tabId,
     onSearchExhausted: handleNextThreadSearchExhausted,
   });
-
   // 再現時に対象を特定できるよう表示したURLを記録する。
   useEffect(() => {
     recordDebugEvent(
@@ -525,9 +518,8 @@ export const ThreadPage: React.FC<ThreadPageProps> = ({
       { withStack: false },
     );
   }, [page.threadUrl, tabId]);
-
   // 外部CLIから停止判定の入力値をまとめて確認できるよう、描画ごとの最新値を公開する。
-  const debugStateRef = useLatestRef({
+  useThreadDebugState(tabId, {
     tabId,
     threadUrl: page.threadUrl,
     isActive,
@@ -554,17 +546,11 @@ export const ThreadPage: React.FC<ThreadPageProps> = ({
     isCommentOverlayFlowing,
     hasPendingAutoNextThreadMove: pendingAutoNextThreadMove != null,
   });
-  useEffect(
-    () => registerDebugStateProvider(`thread:${tabId}`, () => debugStateRef.current),
-    [debugStateRef, tabId],
-  );
-
   const imageBlurConfig = useImageBlurConfig();
   const readPositionMode = useThreadReadPositionMode();
   const storedReadState = useStoredReadState(page.threadUrl);
   // 変更理由: 取得済みの既読状態をeffect経由でコピーすると、区切り線の表示が1描画遅れる。
   const manualReadNum = storedReadState?.read ?? null;
-
   const replayBoundary =
     isArchiveReplay && replayPosition && replayPosition.followMode !== "live"
       ? getReplayBoundaryIndex(
@@ -573,14 +559,13 @@ export const ThreadPage: React.FC<ThreadPageProps> = ({
           replayPosition.responseNumber,
         )
       : -1;
-  const readBoundary = getReadBoundaryIndex(
+  const { readBoundary, minimapReadPosition } = useThreadReadPosition(
     displayedResponses,
     readPositionMode === "manual" ? manualReadNum : readSnapshot.read,
     readPositionMode,
     isArchiveReplay || isFilterEnabled,
     readSnapshot.isVisible,
   );
-
   // 描画負荷を抑えるため表示範囲のレスだけを描画し、位置計算もここへまとめる。
   const virtualList = useThreadVirtualList({
     responses: displayedResponses,
@@ -595,6 +580,7 @@ export const ThreadPage: React.FC<ThreadPageProps> = ({
       !isThreadDisplayPaused,
     debugKey: `virtual-list:${tabId}`,
     isActive,
+    compact: compactLayout,
   });
 
   const { measureReadState: measureVirtualReadState, highlightResponse: highlightVirtualResponse } =
@@ -616,7 +602,7 @@ export const ThreadPage: React.FC<ThreadPageProps> = ({
     threadUrl: page.threadUrl,
     isActive,
     responses,
-    loading: loading || (page.initialResNum != null && (filter !== "all" || searchQuery !== "")),
+    loading: loading || (page.initialResNum != null && isFilterEnabled),
     rootRef,
     initialResNum: page.initialResNum,
     scrollToResponse: virtualList.scrollToResponse,
@@ -655,6 +641,9 @@ export const ThreadPage: React.FC<ThreadPageProps> = ({
     handleReplyPreviewClick,
     closePopup,
     handleRepClickInPopup,
+    handleOpenRootReplyTree,
+    openRootReplyTreeAt,
+    openRepliesAt,
     handleOpenRootReplyTreeInPopup,
     resolveReplyTreeRoot,
     handleAnchorClick,
@@ -675,20 +664,16 @@ export const ThreadPage: React.FC<ThreadPageProps> = ({
       registerThreadResInteractions(tabId, page.threadUrl, {
         showAnchor: (targets, rect, label) => showAnchorPreview(targets, rect, label, 0),
         hideAnchor: () => hideAnchorPreview(0),
-        openReplies: (resNum, x, y) => {
-          hideAnchorPreviewImmediately();
-          closeNonContextPopups();
-          addTreePopup(resNum, x, y);
-        },
+        openReplies: openRepliesAt,
+        openRootReplyTree: openRootReplyTreeAt,
       }),
     [
       tabId,
       page.threadUrl,
       showAnchorPreview,
       hideAnchorPreview,
-      hideAnchorPreviewImmediately,
-      closeNonContextPopups,
-      addTreePopup,
+      openRepliesAt,
+      openRootReplyTreeAt,
     ],
   );
 
@@ -776,9 +761,9 @@ export const ThreadPage: React.FC<ThreadPageProps> = ({
         active={isActive && !loading && isInitialReadStateResolved}
       />
     ) : null;
-  const readLine =
-    readBoundary >= 0 ? <ReadPositionLine manual={readPositionMode === "manual"} /> : null;
+  const readLine = readBoundary >= 0 ? <ReadPositionLine mode={readPositionMode} /> : null;
 
+  const dateDividers = useResDateDividers(displayedResponses, compactLayout);
   const displayedResponseByNum = useMemo(
     () => new Map(displayedResponses.map((res) => [res.num, res])),
     [displayedResponses],
@@ -791,7 +776,7 @@ export const ThreadPage: React.FC<ThreadPageProps> = ({
     const idCount = res.id ? (indexes.idIndex.get(res.id)?.size ?? 0) : 0;
     const idPos = res.id ? (idPositions.get(res.num) ?? 0) : 0;
     const repCount = liveChatReplies.repIndex.get(res.num)?.size ?? 0;
-    return (
+    const item = (
       <ResItem
         // 新着だけに入場動作を付け、切り替え時の既存レスを一斉に動かさない。
         // 変更理由: 範囲外へ外れて描画し直したレスで入場動作を繰り返さないよう、表示済みのレスは除く。
@@ -815,10 +800,12 @@ export const ThreadPage: React.FC<ThreadPageProps> = ({
         idCount={idCount}
         repCount={repCount}
         miniAa={res.isAA === true || miniAaResNums.has(res.num)}
+        compact={compactLayout}
         messageProtocol={messageProtocol}
         searchHighlight={searchHighlight}
         onIdClick={handleIdClick}
         onRepClick={handleRepClick}
+        onOpenRootReplyTree={handleOpenRootReplyTree}
         onUrlClick={handleUrlClick}
         onUrlContextMenu={handleUrlContextMenu}
         onAnchorClick={handleAnchorClick}
@@ -843,22 +830,27 @@ export const ThreadPage: React.FC<ThreadPageProps> = ({
         }
       />
     );
+    return <ResWithDateDivider date={dateDividers?.get(res.num)}>{item}</ResWithDateDivider>;
   };
+
+  // 本文がまだ無い初回読み込み中と、本文がなく取得に失敗したときは、本文の代わりに状態を示す。
+  const showLoadStatus = isInitialLoading || (isCacheResolved && !!error && responses.length === 0);
 
   // ジェスチャーuseEffectでrootRefが確実にマウント済みになるよう、loading中の早期returnを廃止し常にrootRef付きdivを描画する
   return (
     <div ref={setThreadRoot} className="thread-page" onDoubleClick={handleDoubleClick}>
+      <PullRefreshIndicator
+        edge="bottom"
+        containerRef={effectiveScrollContainerRef}
+        enabled={isActive && threadCapabilities.canRefresh}
+        loading={loading}
+        error={error}
+        scopeKey={manualRefreshScopeKey}
+        onRefresh={requestManualRefresh}
+      />
       {pendingAutoNextThreadMove ? (
-        <NextThreadSearchDialog
-          state={{
-            status: "ready",
-            searchType: "next",
-            sourceThread: pendingAutoNextThreadMove.sourceThread,
-            candidates: pendingAutoNextThreadMove.candidates,
-            boardMessage: null,
-            error: null,
-          }}
-          autoMoveCountdown={pendingAutoNextThreadMove.remainingSeconds}
+        <PendingNextThreadDialog
+          move={pendingAutoNextThreadMove}
           onClose={cancelPendingMove}
           onSelect={selectPendingCandidate}
         />
@@ -868,7 +860,43 @@ export const ThreadPage: React.FC<ThreadPageProps> = ({
         threshold={WHEEL_THRESHOLD}
         portalContainerRef={effectiveScrollContainerRef}
       />
-      {isInitialLoading || (isCacheResolved && error && responses.length === 0) ? (
+      {/* 変更理由: 読み込み中や取得失敗の表示でも、フィルタバーの表示は activeTopBar に従う。
+          描画を省くと、保存済みのフィルタを復元したタブや常時表示の設定でも、フィルタが有効なのに
+          バーが無く、解除する手段も見えなくなる。分岐の外に置くので、読み込み後も作り直されない。 */}
+      <div className="thread-page__sticky-header" data-toast-avoid="">
+        {!showLoadStatus && find.isOpen ? <ThreadFindBar find={find} /> : null}
+        <ThreadFilterBarSlot placement={filterBarPlacement}>
+          <ThreadPageTopBar
+            activeTopBar={activeTopBar}
+            filter={filter}
+            filterCounts={filterCounts}
+            onClose={closeTopBar}
+            onFilterChange={setFilter}
+            onSearchQueryChange={setSearchQuery}
+            searchFocusKey={searchFocusKey}
+            suppressInitialFocus={suppressInitialFocus}
+            searchQuery={searchQuery}
+            searchOptions={searchOptions}
+            onSearchOptionsChange={setSearchOptions}
+            searchError={searchError}
+          />
+        </ThreadFilterBarSlot>
+
+        {/* 取得失敗は読み込み表示がエラーと再試行を示すため、通知欄での二重表示を避ける。 */}
+        {!showLoadStatus ? (
+          <ThreadPageNotices
+            expired={!isArchiveReplay && expired}
+            missingFromSubject={!isArchiveReplay && missingFromSubject}
+            error={error}
+            isNextThreadWaiting={isNextThreadWaiting}
+            onCancelNextThreadWaiting={() =>
+              handleAutoRefreshStop("次スレ待機をキャンセルしました")
+            }
+            onSearchRelatedThreads={onSearchRelatedThreads}
+          />
+        ) : null}
+      </div>
+      {showLoadStatus ? (
         <ThreadLoadStatus
           loading={isInitialLoading}
           error={error}
@@ -876,35 +904,6 @@ export const ThreadPage: React.FC<ThreadPageProps> = ({
         />
       ) : (
         <>
-          <div className="thread-page__sticky-header" data-toast-avoid="">
-            {find.isOpen ? <ThreadFindBar find={find} /> : null}
-            <ThreadPageTopBar
-              activeTopBar={activeTopBar}
-              filter={filter}
-              filterCounts={filterCounts}
-              onClose={closeTopBar}
-              onFilterChange={setFilter}
-              onSearchQueryChange={setSearchQuery}
-              searchFocusKey={searchFocusKey}
-              suppressInitialFocus={suppressInitialFocus}
-              searchQuery={searchQuery}
-              searchOptions={searchOptions}
-              onSearchOptionsChange={setSearchOptions}
-              searchError={searchError}
-            />
-
-            <ThreadPageNotices
-              expired={!isArchiveReplay && expired}
-              missingFromSubject={!isArchiveReplay && missingFromSubject}
-              error={error}
-              isNextThreadWaiting={isNextThreadWaiting}
-              onCancelNextThreadWaiting={() =>
-                handleAutoRefreshStop("次スレ待機をキャンセルしました")
-              }
-              onSearchRelatedThreads={onSearchRelatedThreads}
-            />
-          </div>
-
           <div className="thread-page__responses">
             {/* 変更理由: 非表示のタブでもレスのDOMを持ち続けるとタブ数に比例してメモリが増えるため、
                 表示中だけ一覧を描画する。見ていた位置と実測値は useThreadVirtualList の仮想izerが保持する。 */}
@@ -973,6 +972,7 @@ export const ThreadPage: React.FC<ThreadPageProps> = ({
             repIndex={liveChatReplies.repIndex}
             responseCount={displayedResponses.length}
             replayBoundary={replayBoundary >= 0 ? replayBoundary : undefined}
+            readPosition={minimapReadPosition}
             activeTopBar={activeTopBar}
             onResponseClick={handleMinimapResponseClick}
             debugKey={`thread-minimap:${tabId}`}

@@ -38,7 +38,7 @@ import { useTheme } from "src/view/browser/hooks/use-theme";
 import { ViewSurfaceProvider } from "src/view/browser/hooks/use-view-surface";
 import { WindowShell } from "src/view/browser/shell/WindowShell";
 import { getWindowPanes, MAX_PANES } from "src/view/browser/state/tabs/tab-store-selectors";
-import type { TabStoreState } from "src/view/browser/state/tabs/tab-store-types";
+import type { PaneSplitSide, TabStoreState } from "src/view/browser/state/tabs/tab-store-types";
 import {
   useAllPanes,
   useTabDispatch,
@@ -74,14 +74,49 @@ function locate(panes: readonly Pane[], tabId: string): { pane: Pane; tab: Tab }
   return undefined;
 }
 
+type SplitDropKind = "split-left" | "split-right" | "split-top" | "split-bottom";
+
 type ExistingDrop = {
   window: Window;
   windowId: string;
   pane: Pane;
   element: HTMLElement;
-  kind: "split-left" | "split-right" | "insert" | "append";
+  kind: SplitDropKind | "insert" | "append";
   index: number;
 };
+
+// ペインの端からこの割合の内側へ落とすと、その辺に新しいペインを作る。
+const SPLIT_EDGE_FRACTION = 0.2;
+
+const SPLIT_SIDE_BY_KIND: Record<SplitDropKind, PaneSplitSide> = {
+  "split-left": "left",
+  "split-right": "right",
+  "split-top": "top",
+  "split-bottom": "bottom",
+};
+
+function isSplitDrop(kind: ExistingDrop["kind"] | undefined): kind is SplitDropKind {
+  return kind !== undefined && kind in SPLIT_SIDE_BY_KIND;
+}
+
+/**
+ * ポインタに最も近いペインの辺を返す。端の帯に入っていなければ null。
+ *
+ * 変更理由: 左右の端だけで判定すると上下に分割できないため、4辺のうち最も近い辺を選ぶ。
+ * 角では左右と上下の帯が重なるので、近いほうを優先して意図しない向きになりにくくする。
+ */
+function resolveSplitEdge(rect: DOMRect, point: { x: number; y: number }): SplitDropKind | null {
+  const fx = (point.x - rect.left) / rect.width;
+  const fy = (point.y - rect.top) / rect.height;
+  const edges: [SplitDropKind, number][] = [
+    ["split-left", fx],
+    ["split-right", 1 - fx],
+    ["split-top", fy],
+    ["split-bottom", 1 - fy],
+  ];
+  const [kind, distance] = edges.reduce((nearest, edge) => (edge[1] < nearest[1] ? edge : nearest));
+  return distance < SPLIT_EDGE_FRACTION ? kind : null;
+}
 
 /** プレビューと確定で同じドロップ先を使う。 */
 function resolveExistingDrop(
@@ -168,15 +203,17 @@ function resolveExistingDrop(
     };
   }
   if (!pane || !paneElement) return null;
-  const rect = paneElement.getBoundingClientRect();
-  const fraction = (point.x - rect.left) / rect.width;
-  if (getWindowPanes(state, target.id).length < MAX_PANES && (fraction < 0.2 || fraction > 0.8)) {
+  const splitEdge =
+    getWindowPanes(state, target.id).length < MAX_PANES
+      ? resolveSplitEdge(paneElement.getBoundingClientRect(), point)
+      : null;
+  if (splitEdge) {
     return {
       window: target.window,
       windowId: target.id,
       pane,
       element: paneElement,
-      kind: fraction < 0.2 ? "split-left" : "split-right",
+      kind: splitEdge,
       index: 0,
     };
   }
@@ -379,11 +416,13 @@ export const WindowHost: React.FC<{ children: ReactNode }> = ({ children }) => {
         if (vertical) preview.style.width = `${rect.width}px`;
         else preview.style.height = `${rect.height}px`;
       } else {
-        const split = target.kind === "split-left" || target.kind === "split-right";
+        // 分割では新しいペインが入る半分を、追加ではペイン全体を示す。
+        const horizontalHalf = target.kind === "split-left" || target.kind === "split-right";
+        const verticalHalf = target.kind === "split-top" || target.kind === "split-bottom";
         preview.style.left = `${rect.left + (target.kind === "split-right" ? rect.width / 2 : 0)}px`;
-        preview.style.top = `${rect.top}px`;
-        preview.style.width = `${split ? rect.width / 2 : rect.width}px`;
-        preview.style.height = `${rect.height}px`;
+        preview.style.top = `${rect.top + (target.kind === "split-bottom" ? rect.height / 2 : 0)}px`;
+        preview.style.width = `${horizontalHalf ? rect.width / 2 : rect.width}px`;
+        preview.style.height = `${verticalHalf ? rect.height / 2 : rect.height}px`;
       }
       (target.element.closest("[data-theme]") ?? target.window.document.body).appendChild(preview);
       previewRef.current = preview;
@@ -406,19 +445,18 @@ export const WindowHost: React.FC<{ children: ReactNode }> = ({ children }) => {
       const target = resolveDrop(tabId, screenX, screenY, originWindow, clientPoint);
       // 変更理由: 固定タブはドラッグでペインを作るときだけ動かせる。
       // 既存ペインへの挿入や新しい窓への切り離しは行わない。
-      if (isPinned && target?.kind !== "split-left" && target?.kind !== "split-right") {
+      if (isPinned && !isSplitDrop(target?.kind)) {
         return "ignored";
       }
       if (target) {
-        const to =
-          target.kind === "split-left" || target.kind === "split-right"
-            ? {
-                windowId: target.windowId,
-                splitPaneId: target.pane.id,
-                newPaneId: crypto.randomUUID(),
-                side: target.kind === "split-left" ? ("left" as const) : ("right" as const),
-              }
-            : { windowId: target.windowId, paneId: target.pane.id, index: target.index };
+        const to = isSplitDrop(target.kind)
+          ? {
+              windowId: target.windowId,
+              splitPaneId: target.pane.id,
+              newPaneId: crypto.randomUUID(),
+              side: SPLIT_SIDE_BY_KIND[target.kind],
+            }
+          : { windowId: target.windowId, paneId: target.pane.id, index: target.index };
         dispatch({ type: "TRANSFER_TAB", tabId, to });
         target.window.focus();
         return "moved";

@@ -5,6 +5,7 @@ import { boot } from "src/app";
 import { installDebugApi } from "src/app/debug/debug-api";
 import { installConsoleCapture, installRuntimeErrorCapture } from "src/app/debug/debug-log";
 import { installLogPersistence } from "src/app/debug/log-persistence";
+import { isTauriAndroidBuild } from "src/app/platform/runtime";
 import { registerArchiveReplayCommands } from "src/features/archive-replay/browser/register-archive-replay-commands";
 import { registerAutoRefreshCommands } from "src/features/auto-refresh/browser/register-auto-refresh-commands";
 import { registerBookmarkCommands } from "src/features/bookmark/browser/register-bookmark-commands";
@@ -63,8 +64,11 @@ void boot("/view/index.html", () => {
   registerBookmarkCommands(getApi("bookmark"));
   registerAutoRefreshCommands(getApi("auto-refresh"));
   registerNextThreadCommands(getApi("next-thread"));
-  registerArchiveReplayCommands(getApi("archive-replay"));
-  registerCommentOverlayCommands(getApi("comment-overlay"));
+  // Androidでは別窓を必要とする実況機能を起動しない。
+  if (!isTauriAndroidBuild()) {
+    registerArchiveReplayCommands(getApi("archive-replay"));
+    registerCommentOverlayCommands(getApi("comment-overlay"));
+  }
   const container = document.getElementById("root");
   if (!container) return;
   createRoot(container).render(<BrowserApp />);

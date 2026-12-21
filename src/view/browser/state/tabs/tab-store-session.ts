@@ -6,7 +6,11 @@ import {
 } from "src/view/browser/state/tabs/browser-session-storage";
 import { normalizeSidePanel } from "src/view/browser/state/tabs/side-panel-state";
 import type { TabStoreState } from "src/view/browser/state/tabs/tab-store-types";
-import { MAIN_WINDOW_ID, type WorkspaceWindow } from "src/view/browser/state/tabs/window-model";
+import {
+  MAIN_WINDOW_ID,
+  type PaneDirection,
+  type WorkspaceWindow,
+} from "src/view/browser/state/tabs/window-model";
 import type { Page, Pane, PersistedTab, Tab, TabViewStates } from "src/view/browser/types";
 import { createTabRuntimeState, ensurePaneHasTab } from "src/view/browser/types";
 
@@ -155,6 +159,11 @@ function normalizeLoadedTab(tab: LoadedTab): Tab {
 
 // 保存済みJSONの形。旧形状（単一タブリスト）のセッションも読めるようにする。
 /** 保存済みの窓の位置と大きさのうち、数値として使えるものだけを取り出す。 */
+// 保存値は外部入力なので、既知の向き以外は捨てて左右並びの既定へ戻す。
+function normalizeLoadedPaneDirection(value: unknown): PaneDirection | undefined {
+  return value === "row" || value === "column" ? value : undefined;
+}
+
 function normalizeLoadedBounds(bounds: unknown): WorkspaceWindow["bounds"] | undefined {
   if (!bounds || typeof bounds !== "object") return undefined;
   const { left, top, width, height } = bounds as Record<string, unknown>;
@@ -236,6 +245,7 @@ export function loadTabStoreSession(): TabStoreState | null {
       }
       const mainWindow = parsed.windows?.find((item) => item.id === MAIN_WINDOW_ID);
       const preferredPaneId = mainWindow?.activePaneId ?? parsed.activePaneId;
+      const mainPaneDirection = normalizeLoadedPaneDirection(mainWindow?.paneDirection);
       const activePaneId = mainPanes.some((pane) => pane.id === preferredPaneId)
         ? preferredPaneId
         : mainPanes[0].id;
@@ -250,11 +260,13 @@ export function loadTabStoreSession(): TabStoreState | null {
         if (windowPanes.length === 0) return [];
         const savedActive = windowPanes.find((pane) => pane.id === item.activePaneId);
         const bounds = normalizeLoadedBounds(item.bounds);
+        const paneDirection = normalizeLoadedPaneDirection(item.paneDirection);
         return [
           {
             id: item.id,
             kind: "aux" as const,
             activePaneId: (savedActive ?? windowPanes[0]).id,
+            ...(paneDirection ? { paneDirection } : {}),
             ...(bounds ? { bounds } : {}),
           },
         ];
@@ -262,7 +274,15 @@ export function loadTabStoreSession(): TabStoreState | null {
       return {
         panes: restoredPanes,
         activePaneId,
-        windows: [{ id: MAIN_WINDOW_ID, kind: "main", activePaneId }, ...restoredAuxWindows],
+        windows: [
+          {
+            id: MAIN_WINDOW_ID,
+            kind: "main",
+            activePaneId,
+            ...(mainPaneDirection ? { paneDirection: mainPaneDirection } : {}),
+          },
+          ...restoredAuxWindows,
+        ],
         closedTabs: (parsed.closedTabs ?? []).map((tab) => normalizeLoadedTab(tab)),
         ...(parsed.sidePanel ? { sidePanel: normalizeSidePanel(parsed.sidePanel) } : {}),
         ...(parsed.bottomPanels &&

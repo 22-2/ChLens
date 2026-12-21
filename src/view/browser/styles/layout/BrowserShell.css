@@ -221,6 +221,10 @@
 .side-panel__entry:hover {
   background: var(--sys-color-list-hover-bg);
 }
+/* 抽出したレスもタッチ中にホバーと同じ反応を返す。 */
+.browser-shell[data-android="true"] .side-panel__response:active {
+  background: var(--sys-color-list-hover-bg);
+}
 
 /* 抽出ビューだけ一覧を独立してスクロールし、可変高のレスを仮想化する。 */
 .side-panel__body--extract,
@@ -347,7 +351,7 @@
   padding: var(--sys-space-1) var(--sys-space-2);
   border: 0;
   background: var(--sys-color-media-badge-bg);
-  color: var(--sys-color-accent-fg);
+  color: var(--sys-color-fg-on-dark);
   font-size: var(--sys-font-size-xs);
   text-align: left;
   cursor: pointer;

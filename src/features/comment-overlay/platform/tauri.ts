@@ -20,7 +20,9 @@ import {
 } from "./geometry";
 import {
   loadOverlayAttachment,
+  loadOverlayFollowMode,
   saveOverlayAttachment,
+  saveOverlayFollowMode,
   type StoredOverlayAttachment,
 } from "./placement";
 import { parseCommentOverlayPreviewFrame } from "./preview-frame";
@@ -153,6 +155,8 @@ export function createTauriCommentOverlayPlatform({
 } = {}): CommentOverlayWindowPlatform {
   let targetId: string | null = null;
   let processTarget: StoredOverlayAttachment | null = null;
+  let savedTarget: StoredOverlayAttachment | null = null;
+  let following = false;
   let placementRestored: Promise<void> | null = null;
   let attachmentError: string | null = null;
   let attachmentTimer: ReturnType<typeof setTimeout> | null = null;
@@ -163,6 +167,11 @@ export function createTauriCommentOverlayPlatform({
   // 調整中の枠のためだけに一時表示している間はtrue。実況の表示状態（wantedVisible）とは分ける。
   let guideShown = false;
   let raiseError: string | null = null;
+  let alwaysOnTop = false;
+  const syncAlwaysOnTop = async (): Promise<void> => {
+    // 追従時は対象の直上に配置するため、手動配置の最前面設定を適用しない。
+    await (await getCommentOverlayWindow()).setAlwaysOnTop(alwaysOnTop && !following);
+  };
   const followTarget = async (expectedRevision: number): Promise<void> => {
     if ((!targetId && !processTarget) || expectedRevision !== revision) return;
     try {
@@ -261,13 +270,16 @@ export function createTauriCommentOverlayPlatform({
 
   const platform: CommentOverlayWindowPlatform = {
     async setAlwaysOnTop(enabled) {
-      await (await getCommentOverlayWindow()).setAlwaysOnTop(enabled);
+      alwaysOnTop = enabled;
+      await platform.restorePlacement?.();
+      await syncAlwaysOnTop();
     },
     attachment: {
       listWindows: () => invoke("list_comment_overlay_windows"),
       getState: () => ({
         targetId,
         error: attachmentError,
+        following,
         ...(processTarget ? { processPath: processTarget.processPath } : {}),
       }),
       async setTarget(id) {
@@ -280,11 +292,15 @@ export function createTauriCommentOverlayPlatform({
           ? { processPath: selected.processPath, title: selected.title }
           : null;
         saveOverlayAttachment(nextProcessTarget);
+        savedTarget = nextProcessTarget;
+        following = id != null;
+        saveOverlayFollowMode(following);
         const wasFollowing = targetId != null || processTarget != null;
         const nextRevision = ++revision;
         if (attachmentTimer) clearTimeout(attachmentTimer);
         targetId = id;
         processTarget = nextProcessTarget;
+        await syncAlwaysOnTop();
         attachmentError = null;
         lastBounds = "";
         if (id) {
@@ -297,13 +313,38 @@ export function createTauriCommentOverlayPlatform({
           targetHidden = false;
         }
       },
+      async setFollowing(enabled) {
+        await platform.restorePlacement?.();
+        const wasFollowing = following;
+        following = enabled;
+        saveOverlayFollowMode(enabled);
+        const nextRevision = ++revision;
+        if (attachmentTimer) clearTimeout(attachmentTimer);
+        targetId = null;
+        processTarget = enabled ? savedTarget : null;
+        attachmentError = null;
+        lastBounds = "";
+        await syncAlwaysOnTop();
+        if (processTarget) {
+          await followTarget(nextRevision);
+        } else if (!enabled) {
+          const stored = loadStoredCommentOverlayGeometry();
+          if (wasFollowing && stored) await applyGeometry(stored);
+          if (wantedVisible && targetHidden) await (await getCommentOverlayWindow()).show();
+          targetHidden = false;
+        }
+      },
     },
     async restorePlacement() {
       // 表示窓・過去実況窓にもplatformがあるため、復元と追従ループはMainだけが所有する。
       if (!managePlacement) return;
       placementRestored ??= (async () => {
         await platform.loadGeometry();
-        processTarget = loadOverlayAttachment();
+        // 配置モードと対象アプリを分け、手動切替中も次に追従するアプリを保持する。
+        savedTarget = loadOverlayAttachment();
+        following = loadOverlayFollowMode(savedTarget != null);
+        processTarget = following ? savedTarget : null;
+        await syncAlwaysOnTop();
         if (processTarget) await followTarget(++revision);
       })().catch((error: unknown) => {
         placementRestored = null;
@@ -316,6 +357,12 @@ export function createTauriCommentOverlayPlatform({
       wantedVisible = true;
       const overlay = await getCommentOverlayWindow();
       await overlay.unminimize();
+      // 復元と表示の間に窓の位置が変わっても、追従先の領域を表示前に再適用する。
+      if (managePlacement && (targetId || processTarget)) {
+        if (attachmentTimer) clearTimeout(attachmentTimer);
+        lastBounds = "";
+        await followTarget(++revision);
+      }
       if (!targetHidden) await overlay.show();
       await publishWindowVisibility(true);
     },
@@ -467,7 +514,7 @@ export function createTauriCommentOverlayPlatform({
     async setGeometry(geometry: CommentOverlayGeometry) {
       // 手動調整を始めたら追従を解除し、次の更新で元の範囲へ戻されないようにする。
       // 追従していないときの連続操作（ドラッグ）では、毎回の解除処理を挟まず直接反映する。
-      if (targetId != null || processTarget != null) await platform.attachment?.setTarget(null);
+      if (following) await platform.attachment?.setFollowing?.(false);
       await applyGeometry(geometry);
     },
     async loadGeometry() {

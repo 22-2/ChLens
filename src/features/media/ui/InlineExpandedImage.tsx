@@ -1,6 +1,7 @@
 import { Download, ExternalLink, Minimize2 } from "lucide-react";
-import React, { useRef, useState } from "react";
+import React, { useLayoutEffect, useRef, useState } from "react";
 import { createLogger } from "src/app/logger";
+import { dispatchContentResize } from "src/view/browser/utils/content-resize-event";
 
 import { ExternalImage } from "./ExternalImage";
 import {
@@ -74,6 +75,15 @@ export function InlineExpandedImage({
   const wrapperRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<ResizeDrag | null>(null);
   const displayedWidth = previewWidth ?? width;
+
+  // 変更理由: 読み込み中はサムネイルの高さのまま描画し、読み込み済みへの切り替えでレスが画像の高さまで
+  // 伸びる。スレの仮想リストはimgのloadで測り直していたが、その時点ではまだ切り替え前の高さで、
+  // 伸びた分はResizeObserverの通知（requestAnimationFrameの後）まで後続レスへ反映されなかった。
+  // そのため切り替え直後のフレームで後続レスと重なっていた。DOMへ反映した直後に知らせ、描画前に測り直させる。
+  useLayoutEffect(() => {
+    if (status === "loading" || !wrapperRef.current) return;
+    dispatchContentResize(wrapperRef.current);
+  }, [status]);
 
   // 右辺のハンドルは横方向だけで幅を変え、画像の縦横比はCSSで維持する。
   // ドラッグ中は局所的に描画し、確定時だけ親へ渡して仮想化後も幅を保つ。

@@ -1,8 +1,4 @@
-import {
-  getWriteFormData,
-  isWriteAuthToken,
-  resolveWriteAuthCodeUrl,
-} from "packages/chlib/src/index";
+import { getThreadCreateFormData, getWriteFormData } from "packages/chlib/src/index";
 import {
   type FormEvent,
   type RefObject,
@@ -16,7 +12,15 @@ import { platform } from "src/app";
 import { wait } from "src/app/Defer";
 import { createLogger } from "src/app/logger";
 import { isTauriRuntime } from "src/app/platform/runtime";
-import type { HttpResponse, WriteFormData, WriteFormField } from "src/app/platform/types";
+import type { WriteFormData } from "src/app/platform/types";
+import { findCreatedThreadOnBoard } from "src/features/write/browser/created-thread";
+import {
+  readWriteIframeMessage,
+  shouldUseTauriWrite,
+  submitFormInIframe,
+  submitTauriWrite,
+} from "src/features/write/browser/write-transport";
+import type { IThread } from "src/service-container/interfaces";
 import { useScopedConfigStringSetting } from "src/view/browser/hooks/use-scoped-config-string-setting";
 import { useViewSurface } from "src/view/browser/hooks/use-view-surface";
 import { tabActions } from "src/view/browser/state/tabs/tab-store-actions";
@@ -28,19 +32,16 @@ import {
   resolveWriteSuccessDelayMs,
 } from "src/view/browser/utils/thread-write-sync";
 import {
-  createWriteConfirmationPage,
   type WriteConfirmationPage,
   type WriteConfirmationSubmission,
 } from "src/view/browser/utils/write-confirmation";
-import { classifyWriteResult, type WriteResultMessage } from "src/view/browser/utils/write-result";
+import { isPostedToThread, type WriteResultMessage } from "src/view/browser/utils/write-result";
 
 const logger = createLogger("write");
 
 // -----------------------------------------------------------------------
 // 定数
 // -----------------------------------------------------------------------
-// cs_write.js が ping に対して期待する応答文字列
-const PONG_MSG = "write_iframe_pong";
 // postMessage を受け取れない環境でも「書き込み中...」で固着しないための上限待機時間
 const SUBMIT_WATCHDOG_MS = 20_000;
 
@@ -76,6 +77,18 @@ export interface UseWriteOptions {
   onDraftChange?: (message: string) => void;
   /** 共有書き込み窓から再取得する対象タブ。 */
   tabId?: string;
+  /**
+   * 指定すると、第1引数を板URLとして新しいスレッドを立てる（スレ立てモード）。
+   * 送信経路・確認ページ・認証の扱いはレス投稿と同じで、送る項目と成功後の処理だけが変わる。
+   */
+  threadCreate?: ThreadCreateRequest;
+}
+
+export interface ThreadCreateRequest {
+  /** 新しいスレッドのタイトル。 */
+  subject: string;
+  /** 立てたスレを一覧から探し終えたときに呼ぶ。見つからなければ null を渡す。 */
+  onCreated: (thread: IThread | null) => void;
 }
 
 // -----------------------------------------------------------------------
@@ -83,18 +96,17 @@ export interface UseWriteOptions {
 // submit_res.js の _getFormData に相当
 // -----------------------------------------------------------------------
 function buildFormData(
-  threadUrl: string,
+  targetUrl: string,
   name: string,
   mail: string,
   message: string,
+  subject: string | undefined,
 ): WriteFormData | null {
   // 変更理由: 投稿先ごとのURL形式・項目名・文字コードをUI側へ重複させず、chlibでフォーム仕様を解決する。
-  return getWriteFormData(threadUrl, {
-    name,
-    mail,
-    message,
-    nowSeconds: Math.floor(Date.now() / 1000),
-  });
+  const input = { name, mail, message, nowSeconds: Math.floor(Date.now() / 1000) };
+  return subject === undefined
+    ? getWriteFormData(targetUrl, input)
+    : getThreadCreateFormData(targetUrl, { ...input, subject });
 }
 
 // -----------------------------------------------------------------------
@@ -105,90 +117,13 @@ async function setupHeaderModifier(formAction: string): Promise<void> {
   await platform.http.setupWriteHeaders(formAction);
 }
 
-export function parseTauriWriteResult(
-  response: HttpResponse,
-  fallbackUrl: string,
-  expectedAction: string,
-  charset: string,
-): WriteResultMessage | null {
-  const resultDocument = new DOMParser().parseFromString(response.body, "text/html");
-  const refreshContent = Array.from(resultDocument.getElementsByTagName("meta"))
-    .find((element) => element.httpEquiv?.toLowerCase() === "refresh")
-    ?.getAttribute("content");
-  const fontText = Array.from(
-    resultDocument.getElementsByTagName("font"),
-    (font) => font.textContent ?? "",
-  ).join("\n");
-  const errorCode = Array.from(resultDocument.getElementsByTagName("meta"))
-    .find((element) => element.getAttribute("name")?.toLowerCase() === "error_code")
-    ?.getAttribute("content")
-    ?.trim();
-
-  const result = classifyWriteResult({
-    url: response.url || fallbackUrl,
-    title: resultDocument.title,
-    bodyText: resultDocument.body?.textContent ?? resultDocument.documentElement.textContent ?? "",
-    fontText,
-    refreshContent: refreshContent ?? undefined,
-    errorCode: errorCode || undefined,
-  });
-
-  if (result?.type === "confirm") {
-    return {
-      ...result,
-      page: createWriteConfirmationPage(
-        response.body,
-        response.url || fallbackUrl,
-        expectedAction,
-        charset,
-      ),
-    };
-  }
-
-  return result;
-}
-
-interface TauriWriteRequest {
-  action: string;
-  charset: string;
-  fields: readonly WriteFormField[];
-  referer: string;
-  bootstrapUrl?: string;
-}
-
-async function submitTauriWrite(
-  request: TauriWriteRequest,
-  expectedAction: string,
-): Promise<WriteResultMessage> {
-  const { encodeWriteFields } = await import("src/app/platform/tauri/WriteForm");
-  const { fetchTauriWrite } = await import("src/app/platform/tauri/WriteTransport");
-  const mail = request.fields.find((field) => field.name === "mail")?.value ?? "";
-  const response = await fetchTauriWrite({
-    action: request.action,
-    bootstrapUrl: request.bootstrapUrl,
-    referer: request.referer,
-    // eddibbはCookieをメール欄のトークンより優先するため、明示したトークンで再認証するときは古いCookieを送らない。
-    excludedCookies: isWriteAuthToken(request.action, mail) ? ["edge-token"] : [],
-    body: encodeWriteFields(request.fields, request.charset),
-    charset: request.charset,
-  });
-
-  const result = parseTauriWriteResult(response, request.action, expectedAction, request.charset);
-  if (result != null) {
-    return result;
-  }
-
-  return {
-    type: "error",
-    message: `書き込み結果を判定できませんでした (HTTP ${response.status})`,
-  };
-}
-
 // -----------------------------------------------------------------------
 // フック本体
 // -----------------------------------------------------------------------
 export function useWrite(threadUrl: string, options: UseWriteOptions = {}): UseWriteResult {
-  const { draft, onDraftChange, tabId } = options;
+  const { draft, onDraftChange, tabId, threadCreate } = options;
+  const subject = threadCreate?.subject;
+  const onThreadCreatedRef = useRef(threadCreate?.onCreated);
   const { dispatch } = useTabStore();
   // 変更理由: 別窓のiframe通知・送信監視・成功表示のタイマーを、書き込み窓自身の
   // Windowへ登録し、メイン窓のライフサイクルに依存しないようにする。
@@ -211,6 +146,7 @@ export function useWrite(threadUrl: string, options: UseWriteOptions = {}): UseW
 
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const pendingSubmittedWriteRef = useRef<PendingWritePayload | null>(null);
+  const pendingThreadCreateRef = useRef<{ subject: string; submittedAt: number } | null>(null);
   const submitWatchdogTimerRef = useRef<number | null>(null);
   const statusRef = useRef<WriteStatus>("idle");
   const previousThreadUrlRef = useRef(threadUrl);
@@ -226,6 +162,10 @@ export function useWrite(threadUrl: string, options: UseWriteOptions = {}): UseW
   useEffect(() => {
     statusRef.current = status;
   }, [status]);
+
+  useEffect(() => {
+    onThreadCreatedRef.current = threadCreate?.onCreated;
+  }, [threadCreate?.onCreated]);
 
   const clearSubmitWatchdog = useCallback(() => {
     const timerId = submitWatchdogTimerRef.current;
@@ -244,6 +184,7 @@ export function useWrite(threadUrl: string, options: UseWriteOptions = {}): UseW
       }
 
       pendingSubmittedWriteRef.current = null;
+      pendingThreadCreateRef.current = null;
       logger.error("書き込み結果の通知を受信できませんでした");
       // 変更理由: 通知欠落は投稿成否を確認できない失敗なので、通常のidleへ戻すと
       // 警告がボタン下へ残り、共通の失敗ダイアログにも表示されなくなる。
@@ -273,6 +214,7 @@ export function useWrite(threadUrl: string, options: UseWriteOptions = {}): UseW
     // スレッドに紐づく通信状態だけを新しい送信先へ切り替える。
     clearSubmitWatchdog();
     pendingSubmittedWriteRef.current = null;
+    pendingThreadCreateRef.current = null;
     clearTauriWriteAttempt();
     setStatus("idle");
     setStatusText("");
@@ -298,7 +240,10 @@ export function useWrite(threadUrl: string, options: UseWriteOptions = {}): UseW
 
   // 成功表示を残す3秒間も新しい本文があれば送信できるようにする。
   const canSubmit =
-    (status === "idle" || status === "success") && threadUrl !== "" && message.trim() !== "";
+    (status === "idle" || status === "success") &&
+    threadUrl !== "" &&
+    message.trim() !== "" &&
+    (subject === undefined || subject.trim() !== "");
 
   // 書き込み成功後、少し待ってから idle に戻す
   useEffect(() => {
@@ -322,13 +267,36 @@ export function useWrite(threadUrl: string, options: UseWriteOptions = {}): UseW
 
           void (async () => {
             const delayMs = resolveWriteSuccessDelayMs(data.message);
+            const pendingThreadCreate = pendingThreadCreateRef.current;
+            pendingThreadCreateRef.current = null;
+            if (pendingThreadCreate) {
+              // 掲示板は結果ページに新しいスレッドキーを返さないため、一覧を取り直して探す。
+              await wait(delayMs);
+              const createdThread = await findCreatedThreadOnBoard(
+                threadUrl,
+                pendingThreadCreate.subject,
+                pendingThreadCreate.submittedAt,
+              );
+              onThreadCreatedRef.current?.(createdThread);
+              // 立てたスレを一覧にも出すため、板のタブを取り直す。
+              dispatch(tabId ? { ...tabActions.reload(), tabId } : tabActions.reload());
+              return;
+            }
             const pendingSubmittedWrite = pendingSubmittedWriteRef.current;
             pendingSubmittedWriteRef.current = null;
+            pendingThreadCreateRef.current = null;
 
             // 変更理由: 再取得待ちの間に自動更新で投稿レスが届くため、
             // 自分レスの照合情報は成功確定時に配信し、待機は通信だけに適用する。
             if (pendingSubmittedWrite) {
-              notifyThreadWriteCompleted(pendingSubmittedWrite);
+              // 変更理由: 次スレへ転送された投稿のレス番号は別スレの番号なので、このスレの判定には使わない。
+              const resNum = isPostedToThread(data.postPlace, pendingSubmittedWrite.threadUrl)
+                ? data.resNum
+                : undefined;
+              notifyThreadWriteCompleted({
+                ...pendingSubmittedWrite,
+                ...(resNum != null ? { resNum } : {}),
+              });
             }
 
             // 変更理由: 旧UIは投稿完了ページが要求する待ち時間だけ待ってから再取得しており、
@@ -355,6 +323,7 @@ export function useWrite(threadUrl: string, options: UseWriteOptions = {}): UseW
           clearSubmitWatchdog();
           clearTauriWriteAttempt();
           pendingSubmittedWriteRef.current = null;
+          pendingThreadCreateRef.current = null;
           // 変更理由: 認証コードはステータスバーに全文を流すと読みにくくコピーもしづらいため、認証ダイアログで扱う。
           setAuthCode(data.code);
           setAuthCodeUrl(data.url);
@@ -365,6 +334,7 @@ export function useWrite(threadUrl: string, options: UseWriteOptions = {}): UseW
           clearSubmitWatchdog();
           clearTauriWriteAttempt();
           pendingSubmittedWriteRef.current = null;
+          pendingThreadCreateRef.current = null;
           // サーバーによる拒否も例外と同じく記録し、表示だけでは追えない失敗を調査できるようにする。
           logger.error("書き込みが拒否されました:", data.message ?? "エラー詳細なし");
           setStatus("error");
@@ -374,48 +344,14 @@ export function useWrite(threadUrl: string, options: UseWriteOptions = {}): UseW
           break;
       }
     },
-    [clearSubmitWatchdog, clearTauriWriteAttempt, dispatch, setMessage, tabId],
+    [clearSubmitWatchdog, clearTauriWriteAttempt, dispatch, setMessage, tabId, threadUrl],
   );
 
   // iframe からの postMessage を処理する (cs_write.js との通信)
   useEffect(() => {
     const handleMessage = (e: MessageEvent) => {
-      const data = e.data as { type?: string; message?: unknown; code?: unknown; url?: unknown };
-      switch (data?.type) {
-        case "ping":
-          (e.source as Window | null)?.postMessage(PONG_MSG, "*");
-          break;
-        case "success":
-          handleWriteResult({
-            type: "success",
-            message:
-              typeof data.message === "number" || typeof data.message === "string"
-                ? data.message
-                : undefined,
-          });
-          break;
-        case "confirm":
-          handleWriteResult({ type: "confirm" });
-          break;
-        case "auth-code": {
-          // content scriptの認証通知も受け取り、同じ掲示板の認証先だけを案内する。
-          const authUrl =
-            typeof data.url === "string" ? resolveWriteAuthCodeUrl(data.url, threadUrl) : null;
-          if (typeof data.code === "string" && /^\d{6}$/.test(data.code) && authUrl != null) {
-            handleWriteResult({ type: "auth-code", code: data.code, url: authUrl });
-          } else {
-            logger.error("書き込み認証の通知が不正です");
-            handleWriteResult({ type: "error", message: "認証コードの通知を読み取れませんでした" });
-          }
-          break;
-        }
-        case "error":
-          handleWriteResult({
-            type: "error",
-            message: typeof data.message === "string" ? data.message : undefined,
-          });
-          break;
-      }
+      const result = readWriteIframeMessage(e, threadUrl);
+      if (result) handleWriteResult(result);
     };
     viewWindow.addEventListener("message", handleMessage);
     return () => viewWindow.removeEventListener("message", handleMessage);
@@ -426,33 +362,37 @@ export function useWrite(threadUrl: string, options: UseWriteOptions = {}): UseW
       const messageToSubmit = messageOverride ?? message;
       if (!canSubmit || !messageToSubmit.trim()) return;
 
-      const formData = buildFormData(threadUrl, name, mail, messageToSubmit);
+      const formData = buildFormData(threadUrl, name, mail, messageToSubmit, subject);
       if (!formData) {
         pendingSubmittedWriteRef.current = null;
+        pendingThreadCreateRef.current = null;
         setStatus("error");
         setStatusText("このURLへの書き込み形式を判定できませんでした");
         return;
       }
 
       const submittedAt = Date.now();
-      pendingSubmittedWriteRef.current = {
-        threadUrl,
-        message: messageToSubmit,
-        inputName: name,
-        inputMail: mail,
-        submittedAt,
-      };
+      if (subject !== undefined) {
+        // スレ立てはまだスレッドがないため、自分レスの照合ではなく立てたスレの検索に使う。
+        pendingThreadCreateRef.current = { subject, submittedAt };
+      } else {
+        pendingSubmittedWriteRef.current = {
+          threadUrl,
+          message: messageToSubmit,
+          inputName: name,
+          inputMail: mail,
+          submittedAt,
+        };
 
-      // 変更理由: ベースラインを送信時点で確定させる。3 秒の待機中に自動更新が走ると
-      // responseCountRef が新着込みの値に更新され、hasAdvancedSinceSubmit が永久に
-      // false になる競合を防ぐため、送信直後に同期イベントで通知する。
-      notifyThreadWriteStarted({ threadUrl, submittedAt });
+        // 変更理由: ベースラインを送信時点で確定させる。3 秒の待機中に自動更新が走ると
+        // responseCountRef が新着込みの値に更新され、hasAdvancedSinceSubmit が永久に
+        // false になる競合を防ぐため、送信直後に同期イベントで通知する。
+        notifyThreadWriteStarted({ threadUrl, submittedAt });
+      }
 
       setStatus("submitting");
       setStatusText("書き込み中...");
-      const useTauriHttp =
-        (typeof __CHLENS_TAURI_BUILD__ === "undefined" || __CHLENS_TAURI_BUILD__) &&
-        isTauriRuntime();
+      const useTauriHttp = shouldUseTauriWrite(isTauriRuntime());
       if (!useTauriHttp) {
         armSubmitWatchdog();
       }
@@ -503,50 +443,11 @@ export function useWrite(threadUrl: string, options: UseWriteOptions = {}): UseW
         return;
       }
 
-      // about:blank をロードしてから iframe の contentDocument にフォームを生成して送信する。
-      // 拡張機能内の未配置ファイル（/view/empty.html）に依存すると、ビルド成果物で
-      // ERR_FILE_NOT_FOUND になり content script へ投稿結果が通知されないため、
-      // 作成元の拡張ページと同一オリジンを継承する about:blank を使う。
-      // submit_res.js の _setupForm と同じアプローチ。
-      const onLoad = () => {
-        iframe.removeEventListener("load", onLoad);
-        const doc = iframe.contentDocument;
-        if (!doc) {
-          logger.error("書き込みフォームのiframe文書を取得できませんでした");
-          handleWriteResult({
-            type: "error",
-            message: "書き込みフォームを初期化できませんでした",
-          });
-          return;
-        }
-
-        const form = doc.createElement("form");
-        form.acceptCharset = formData.charset;
-        form.action = formData.action;
-        form.method = "POST";
-
-        for (const [key, val] of Object.entries(formData.input)) {
-          const input = doc.createElement("input");
-          input.name = key;
-          input.value = val;
-          form.appendChild(input);
-        }
-        for (const [key, val] of Object.entries(formData.textarea)) {
-          const ta = doc.createElement("textarea");
-          ta.name = key;
-          ta.textContent = val;
-          form.appendChild(ta);
-        }
-
-        doc.body.appendChild(form);
-        // prototype 経由で呼ぶことで React が合成したイベントをバイパスする
-        Object.getPrototypeOf(form).submit.call(form);
-      };
-
-      iframe.addEventListener("load", onLoad);
-      iframe.src = "about:blank";
+      submitFormInIframe(iframe, formData, (failureMessage) =>
+        handleWriteResult({ type: "error", message: failureMessage }),
+      );
     },
-    [armSubmitWatchdog, canSubmit, handleWriteResult, threadUrl, name, mail, message],
+    [armSubmitWatchdog, canSubmit, handleWriteResult, threadUrl, name, mail, message, subject],
   );
 
   const submitConfirmation = useCallback(
@@ -610,6 +511,7 @@ export function useWrite(threadUrl: string, options: UseWriteOptions = {}): UseW
   const handleRetry = useCallback(() => {
     clearSubmitWatchdog();
     pendingSubmittedWriteRef.current = null;
+    pendingThreadCreateRef.current = null;
     clearTauriWriteAttempt();
     setStatus("idle");
     setStatusText("");

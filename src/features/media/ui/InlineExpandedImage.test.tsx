@@ -3,6 +3,7 @@ import "@testing-library/jest-dom/vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { ExternalImageProps } from "src/features/media/ui/ExternalImage";
 import { InlineExpandedImage } from "src/features/media/ui/InlineExpandedImage";
+import { CONTENT_RESIZE_EVENT } from "src/view/browser/utils/content-resize-event";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 vi.mock("src/app/logger", () => ({
@@ -112,6 +113,22 @@ describe("InlineExpandedImage", () => {
     loadImage();
 
     expect(props.onLoad).toHaveBeenCalledTimes(1);
+  });
+
+  it("読み込み済みの表示へ切り替えた時点で、高さが変わったことを祖先へ知らせる", () => {
+    const { parent } = renderInline();
+    const loadingStates: boolean[] = [];
+    // 知らせを受けた時点で読み込み中の表示が外れていれば、祖先は伸びた後の高さを測れる。
+    parent.addEventListener(CONTENT_RESIZE_EVENT, (event) => {
+      loadingStates.push(
+        (event.target as HTMLElement).classList.contains("res__inline-image--loading"),
+      );
+    });
+
+    expect(loadingStates).toEqual([]);
+    loadImage();
+
+    expect(loadingStates).toEqual([false]);
   });
 
   it("表示に失敗すると閉じる案内を出し、ログと呼び出し元の onError に伝える", () => {

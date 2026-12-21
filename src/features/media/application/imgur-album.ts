@@ -188,18 +188,13 @@ export class ImgurAlbumResolver {
       let clientId = this.getClientId?.() ?? null;
       if (!this.getAccessToken || !this.getClientId) {
         const { container } = await import("src/service-container");
-        accessToken ??= container.config.get("imgur_access_token")?.trim() ?? null;
-        clientId ??= container.config.get("imgur_client_id")?.trim() ?? IMGUR_DEFAULT_CLIENT_ID;
+        // 未設定の既定値は空文字なので、?? では既定IDへ落ちず認可ヘッダーを作れなくなる。
+        // 空文字も未設定として扱うため || を使う（アップロード側と同じ扱い）。
+        accessToken ||= container.config.get("imgur_access_token")?.trim() || null;
+        clientId ||= container.config.get("imgur_client_id")?.trim() || IMGUR_DEFAULT_CLIENT_ID;
       }
-      clientId ??= IMGUR_DEFAULT_CLIENT_ID;
-      const authorization = accessToken
-        ? `Bearer ${accessToken}`
-        : clientId
-          ? `Client-ID ${clientId}`
-          : null;
-      if (!authorization) {
-        throw new Error("Imgur API authorization is not configured");
-      }
+      clientId ||= IMGUR_DEFAULT_CLIENT_ID;
+      const authorization = accessToken ? `Bearer ${accessToken}` : `Client-ID ${clientId}`;
 
       const response = await withTimeout(
         this.fetcher(`${IMGUR_ALBUM_API_URL}/${encodeURIComponent(albumId)}/images`, {
@@ -283,16 +278,12 @@ export class ImgurVideoResolver {
       let clientId = this.getClientId?.() ?? null;
       if (!this.getAccessToken || !this.getClientId) {
         const { container } = await import("src/service-container");
-        accessToken ??= container.config.get("imgur_access_token")?.trim() ?? null;
-        clientId ??= container.config.get("imgur_client_id")?.trim() ?? IMGUR_DEFAULT_CLIENT_ID;
+        // アルバム側と同じ理由で、空文字の設定値も未設定として既定IDへ落とす。
+        accessToken ||= container.config.get("imgur_access_token")?.trim() || null;
+        clientId ||= container.config.get("imgur_client_id")?.trim() || IMGUR_DEFAULT_CLIENT_ID;
       }
-      clientId ??= IMGUR_DEFAULT_CLIENT_ID;
-      const authorization = accessToken
-        ? `Bearer ${accessToken}`
-        : clientId
-          ? `Client-ID ${clientId}`
-          : null;
-      if (!authorization) throw new Error("Imgur API authorization is not configured");
+      clientId ||= IMGUR_DEFAULT_CLIENT_ID;
+      const authorization = accessToken ? `Bearer ${accessToken}` : `Client-ID ${clientId}`;
 
       const response = await withTimeout(
         this.fetcher(`${IMGUR_IMAGE_API_URL}/${encodeURIComponent(imageId)}`, {

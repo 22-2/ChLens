@@ -158,7 +158,22 @@ describe("TauriコメントOverlay window platform", () => {
     const platform = createTauriCommentOverlayPlatform();
     await platform.setAlwaysOnTop!(true);
     await platform.setAlwaysOnTop!(false);
-    expect(tauriMocks.window.setAlwaysOnTop.mock.calls).toEqual([[true], [false]]);
+    expect(tauriMocks.window.setAlwaysOnTop.mock.calls.slice(-2)).toEqual([[true], [false]]);
+  });
+
+  it("追従中は最前面を解除し、範囲指定へ戻すと設定を復元する", async () => {
+    vi.useFakeTimers();
+    tauriMocks.invoke.mockImplementation(async (command: string) =>
+      command === "list_comment_overlay_windows"
+        ? [{ id: "10:20", title: "動画", processPath: "C:/player.exe" }]
+        : { x: 0, y: 0, width: 800, height: 600 },
+    );
+    const platform = createTauriCommentOverlayPlatform();
+    await platform.setAlwaysOnTop!(true);
+    await platform.attachment!.setTarget("10:20");
+    expect(tauriMocks.window.setAlwaysOnTop).toHaveBeenLastCalledWith(false);
+    await platform.attachment!.setTarget(null);
+    expect(tauriMocks.window.setAlwaysOnTop).toHaveBeenLastCalledWith(true);
   });
 
   it("調整中の枠は、実況停止中なら一時表示して終了時に隠す", async () => {
@@ -238,7 +253,7 @@ describe("TauriコメントOverlay window platform", () => {
     await platform.attachment!.setTarget("10:20");
     tauriMocks.invoke.mockRejectedValue(new Error("対象が閉じました"));
     await vi.advanceTimersByTimeAsync(100);
-    expect(platform.attachment!.getState()).toEqual({
+    expect(platform.attachment!.getState()).toMatchObject({
       targetId: null,
       error: "Error: 対象が閉じました",
     });
@@ -333,6 +348,28 @@ describe("TauriコメントOverlay window platform", () => {
     expect(tauriMocks.window.setSize).toHaveBeenLastCalledWith({ width: 640, height: 128 });
   });
 
+  it("復元後に位置が変わっても表示開始時に追従先の領域を再適用する", async () => {
+    vi.useFakeTimers();
+    localStorage.setItem(
+      COMMENT_OVERLAY_ATTACHMENT_STORAGE_KEY,
+      JSON.stringify({ processPath: "C:/Apps/player.exe", title: "動画" }),
+    );
+    tauriMocks.invoke.mockImplementation(async (command: string) =>
+      command === "list_comment_overlay_windows"
+        ? [{ id: "30:40", title: "動画", processPath: "C:/Apps/player.exe" }]
+        : { x: 400, y: 200, width: 1200, height: 800 },
+    );
+    const platform = createTauriCommentOverlayPlatform();
+    await platform.restorePlacement!();
+    tauriMocks.window.setPosition.mockClear();
+    tauriMocks.window.setSize.mockClear();
+
+    await platform.show();
+    expect(tauriMocks.window.setPosition).toHaveBeenCalledWith({ x: 400, y: 200 });
+    expect(tauriMocks.window.setSize).toHaveBeenCalledWith({ width: 1200, height: 800 });
+    await platform.attachment!.setFollowing!(false);
+  });
+
   it("追従先アプリがない間は隠して待ち、起動・再起動後の窓へ自動で追従する", async () => {
     vi.useFakeTimers();
     tauriMocks.window.show.mockClear();
@@ -370,7 +407,7 @@ describe("TauriコメントOverlay window platform", () => {
     await platform.attachment!.setTarget(null);
   });
 
-  it("選んだ追従先は実行ファイルで保存し、手動指定に戻すと記憶を解除する", async () => {
+  it("手動指定に戻しても追従先を保存し、再起動後の追従切替で復元する", async () => {
     vi.useFakeTimers();
     tauriMocks.invoke.mockResolvedValue({ x: 0, y: 0, width: 800, height: 600 });
     tauriMocks.invoke.mockResolvedValueOnce([
@@ -383,7 +420,18 @@ describe("TauriコメントOverlay window platform", () => {
       title: "動画プレイヤー",
     });
     await platform.setGeometry({ x: 100, y: 100, width: 640, height: 360 });
-    expect(localStorage.getItem(COMMENT_OVERLAY_ATTACHMENT_STORAGE_KEY)).toBeNull();
+    expect(localStorage.getItem(COMMENT_OVERLAY_ATTACHMENT_STORAGE_KEY)).not.toBeNull();
+    const restarted = createTauriCommentOverlayPlatform();
+    await restarted.restorePlacement!();
+    expect(restarted.attachment!.getState()).toMatchObject({ following: false, targetId: null });
+    tauriMocks.invoke.mockImplementation(async (command: string) =>
+      command === "list_comment_overlay_windows"
+        ? [{ id: "30:40", title: "動画プレイヤー", processPath: "C:/Apps/player.exe" }]
+        : { x: 0, y: 0, width: 800, height: 600 },
+    );
+    await restarted.attachment!.setFollowing!(true);
+    expect(restarted.attachment!.getState()).toMatchObject({ following: true, targetId: "30:40" });
+    await restarted.attachment!.setFollowing!(false);
   });
 
   it("表示専用窓と過去実況窓では配置の復元や追従ループを重複起動しない", async () => {

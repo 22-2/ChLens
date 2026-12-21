@@ -1,4 +1,3 @@
-import { ReplyAll } from "lucide-react";
 import React, { useMemo, useState } from "react";
 import { extractUrlsFromMessage } from "src/core/util/url-media";
 import { useImgurAlbumMedia } from "src/features/media/application/imgur-album";
@@ -12,11 +11,14 @@ import { usePopupResCardShared } from "src/features/popup/browser/popup-res-card
 import { useIsRepeatedReply } from "src/features/popup/browser/repeated-reply-context";
 import { ResBody } from "src/features/thread/ui/ResBody";
 import type { IRes } from "src/service-container";
+import { ResDate } from "src/view/browser/components/ResDate";
+import { useResLongPress } from "src/view/browser/hooks/use-res-long-press";
 import { useViewSurface } from "src/view/browser/hooks/use-view-surface";
 import { getEventTargetElement } from "src/view/browser/utils/dom";
 import { getIdHeatColor } from "src/view/browser/utils/id-heat";
 import { resolveNgDisplayMode } from "src/view/browser/utils/ng-display-mode";
 import { getReplyHeatLevel } from "src/view/browser/utils/reply-heat";
+import { shouldOpenReplyTreeOnTap } from "src/view/browser/utils/reply-tap";
 import { decodeResponseHtml } from "src/view/browser/utils/response-format";
 
 export const PopupResCard: React.FC<StaticResCardProps> = React.memo(
@@ -47,6 +49,7 @@ export const PopupResCard: React.FC<StaticResCardProps> = React.memo(
     const isOwn = ownResNums?.has(res.num);
     const isReplyToOwn = replyToOwnResNums?.has(res.num);
     const { window: viewWindow } = useViewSurface();
+    const longPress = useResLongPress();
     const isNgTemporarilyDisabled = useIsNgTemporarilyDisabled();
     // ResItemと同じく、collapseルールの折りたたみを全体設定より優先する。
     const ngDisplayMode = resolveNgDisplayMode(useNgDisplayMode(), res.ng);
@@ -69,16 +72,9 @@ export const PopupResCard: React.FC<StaticResCardProps> = React.memo(
     // repIndex が渡された場合のみ返信数を表示する
     const repCount = repIndex?.get(res.num)?.size ?? 0;
     const replyHeat = getReplyHeatLevel(repCount);
-    const resNumClassName = `res__num${
-      replyHeat === "hot" ? " res__num--hot" : replyHeat === "warm" ? " res__num--warm" : ""
-    }`;
-    const repClassName = `res__rep${
-      replyHeat === "hot"
-        ? " res__rep--hot"
-        : replyHeat === "warm"
-          ? " res__rep--warm"
-          : " res__rep--link"
-    }`;
+    // 強調レベル名をそのままクラス名に使い、段階を足しても本文とポップアップの対応を崩さない。
+    const resNumClassName = replyHeat === "none" ? "res__num" : `res__num res__num--${replyHeat}`;
+    const repClassName = `res__rep res__rep--${replyHeat === "none" ? "link" : replyHeat}`;
     // idIndex が渡された場合のみ同一IDのレス数を表示してクリック可能にする
     const isRepeatedReply = useIsRepeatedReply(res.num);
     const idCount = res.id ? (idIndex?.get(res.id)?.size ?? 0) : 0;
@@ -124,6 +120,7 @@ export const PopupResCard: React.FC<StaticResCardProps> = React.memo(
 
     return (
       <article
+        {...longPress}
         className={[
           "res",
           isHighlighted ? "res--highlighted-persistent" : "",
@@ -132,6 +129,16 @@ export const PopupResCard: React.FC<StaticResCardProps> = React.memo(
         ]
           .filter(Boolean)
           .join(" ")}
+        onClick={(event) => {
+          // 表示中のツリーと同じ起点なら、同じ内容を重ねて開かない。
+          if (
+            displayedTreeRootResNum === treeRootResNum ||
+            !shouldOpenReplyTreeOnTap(event, res.message, repCount)
+          )
+            return;
+          event.stopPropagation();
+          onOpenRootReplyTree(res.num, event);
+        }}
         onContextMenu={(e) => {
           if (!onContextMenu) return;
           const target = getEventTargetElement(e.target, viewWindow);
@@ -169,7 +176,6 @@ export const PopupResCard: React.FC<StaticResCardProps> = React.memo(
           ) : null}
           {res.id && (
             <span
-              title={isRepeatedReply ? "このポップアップ内で同じレスに複数回返信したID" : undefined}
               className={`res__id${isRepeatedReply ? " res__id--repeated-reply" : ""}${
                 idCount >= 5 ? " res__id--freq" : idCount >= 2 ? " res__id--link" : ""
               }`}
@@ -189,17 +195,21 @@ export const PopupResCard: React.FC<StaticResCardProps> = React.memo(
                   title="単発ID（取得済みレスで1回）"
                 />
               ) : null}
-              {/* 連投は下線では目に留まりにくいため、返信の矢印を重ねた印でIDの手前に示す。 */}
+              {/* 変更理由: アイコンだけでは意味が伝わりにくいため、「自分」「返信」と同じ
+                  文字のバッジでIDの手前に示す。説明はバッジに重ねたときだけ出す。 */}
               {isRepeatedReply ? (
-                <span className="res__id-repeat" role="img" aria-label="同じレスへの連投">
-                  <ReplyAll size={12} aria-hidden="true" />
+                <span
+                  className="res__badge res__badge--repeated-reply"
+                  title="このポップアップ内で同じレスに複数回返信したID"
+                >
+                  連投
                 </span>
               ) : null}
               {res.id}
               {idCount >= 2 && `(${idCount})`}
             </span>
           )}
-          <span className="res__date">{res.date ?? res.other}</span>
+          <ResDate rawDate={res.date ?? res.other ?? ""} />
           {repCount > 0 && onRepClick && (
             <span
               className={repClassName}

@@ -43,8 +43,14 @@ export interface CommentOverlayWindowPlatform {
   /** 再起動後は保存した実行ファイルから探し直し、古いウィンドウIDは再利用しない。 */
   attachment?: {
     listWindows(): Promise<readonly CommentOverlayAttachmentWindow[]>;
-    getState(): { targetId: string | null; error: string | null; processPath?: string };
+    getState(): {
+      targetId: string | null;
+      error: string | null;
+      processPath?: string;
+      following?: boolean;
+    };
     setTarget(id: string | null): Promise<void>;
+    setFollowing?(following: boolean): Promise<void>;
   };
   /** 配置の復元はMainだけが行い、表示前と調整窓の初期化で完了を待つ。 */
   restorePlacement?(): Promise<void>;

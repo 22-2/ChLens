@@ -1,6 +1,7 @@
 import "@testing-library/jest-dom/vitest";
 
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import * as runtime from "src/app/platform/runtime";
 import { BottomPanel } from "src/view/browser/shell/BottomPanel";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
@@ -78,6 +79,15 @@ describe("BottomPanel", () => {
 
   afterEach(() => {
     cleanup();
+    vi.restoreAllMocks();
+  });
+
+  it("Androidの書き込みビューではスレ名を表示し戻る操作で閉じる", () => {
+    vi.spyOn(runtime, "isTauriAndroidBuild").mockReturnValue(true);
+    render(<BottomPanel />);
+    expect(screen.getByText("スレッド")).toBeInTheDocument();
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(mocks.closePanel).toHaveBeenCalledOnce();
   });
 
   it("スレッドでは書き込みパネルを表示する", () => {

@@ -36,6 +36,43 @@ function createResponseLayout(entries: Array<[number, number, number]>): ThreadR
   };
 }
 
+/** ミニマップを置くスクロール領域（幅1000px・高さ600px、上部バーなし）を用意する。 */
+function mountScrollPanel(): {
+  rootRef: React.RefObject<HTMLDivElement | null>;
+  scrollTo: ReturnType<typeof vi.fn>;
+} {
+  const panel = document.createElement("div");
+  panel.className = "content-area__tab-panel";
+  const host = document.createElement("div");
+  host.className = "thread-page";
+  panel.append(host);
+  document.body.append(panel);
+  Object.defineProperties(panel, {
+    clientWidth: { configurable: true, value: 1000 },
+    offsetWidth: { configurable: true, value: 1012 },
+    clientHeight: { configurable: true, value: 600 },
+    scrollHeight: { configurable: true, value: 2400 },
+    scrollTop: { configurable: true, value: 120 },
+  });
+  const scrollTo = vi.fn();
+  panel.scrollTo = scrollTo;
+  panel.getBoundingClientRect = () =>
+    ({ top: 0, left: 0, right: 1000, bottom: 600, width: 1000, height: 600 }) as DOMRect;
+  return { rootRef: { current: host }, scrollTo };
+}
+
+async function findCanvas(container: HTMLElement): Promise<HTMLCanvasElement> {
+  const canvas = await waitFor(() => {
+    const element = container.querySelector(".thread-page__minimap-canvas");
+    expect(element).toBeInTheDocument();
+    return element as HTMLCanvasElement;
+  });
+  canvas.setPointerCapture = vi.fn();
+  canvas.hasPointerCapture = vi.fn(() => true);
+  canvas.releasePointerCapture = vi.fn();
+  return canvas;
+}
+
 describe("ThreadMinimap", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -519,6 +556,155 @@ describe("ThreadMinimap", () => {
     });
     // レス順位は 2件中の2番目のままなので、高さが変わってもマーカーは中央下（450px）に留まる。
     expect(markerY()).toBe(450);
+    expect(CANVAS_CONTEXT_STUB.moveTo).toHaveBeenCalledWith(0, 599);
+  });
+  it("返信数の段階を本文と同じ意味トークンで塗り分ける", async () => {
+    const { rootRef } = mountScrollPanel();
+    const requestedTokens: string[] = [];
+    const originalGetComputedStyle = window.getComputedStyle.bind(window);
+    vi.spyOn(window, "getComputedStyle").mockImplementation((element, pseudo) => {
+      if (!(element instanceof HTMLCanvasElement)) return originalGetComputedStyle(element, pseudo);
+      return {
+        getPropertyValue: (name: string) => {
+          requestedTokens.push(name);
+          return "";
+        },
+      } as CSSStyleDeclaration;
+    });
+    const responders = (count: number) => new Set(Array.from({ length: count }, (_, i) => i));
+    const repIndex = new Map<number, Set<number>>([
+      [10, responders(2)],
+      [20, responders(3)],
+      [30, responders(5)],
+      [40, responders(10)],
+    ]);
+
+    const { container } = render(
+      <ThreadMinimap
+        rootRef={rootRef}
+        layout={createResponseLayout([
+          [10, 0, 100],
+          [20, 100, 100],
+          [30, 200, 100],
+          [40, 300, 100],
+        ])}
+        repIndex={repIndex}
+        responseCount={4}
+        activeTopBar="none"
+        onResponseClick={() => {}}
+      />,
+    );
+    await findCanvas(container);
+
+    // 2件は本文でも強調しないため三角を描かず、3・5・10件は本文のレス番号と同じトークンを読む。
+    expect(requestedTokens).toEqual(
+      expect.arrayContaining([
+        "--sys-color-res-heat-warm",
+        "--sys-color-res-heat-hot",
+        "--sys-color-res-heat-blaze",
+      ]),
+    );
+    expect(requestedTokens.some((name) => name.startsWith("--sys-color-minimap-marker"))).toBe(
+      false,
+    );
+  });
+
+  it("既読線を描き、近づけると吸着してクリックで既読線へ移動する", async () => {
+    const { rootRef, scrollTo } = mountScrollPanel();
+    const onResponseClick = vi.fn();
+    const { container } = render(
+      <ThreadMinimap
+        rootRef={rootRef}
+        layout={createResponseLayout([
+          [10, 0, 1000],
+          [20, 1000, 1000],
+        ])}
+        repIndex={new Map()}
+        responseCount={2}
+        readPosition={{ firstUnreadResNum: 20, label: "ここまで読んだ" }}
+        activeTopBar="none"
+        onResponseClick={onResponseClick}
+      />,
+    );
+    const canvas = await findCanvas(container);
+
+    // 2件中1件を読んだので、既読線はミニマップの中央（300px）に引く。
+    expect(CANVAS_CONTEXT_STUB.moveTo).toHaveBeenCalledWith(0, 300);
+
+    // 三角と同じ8px以内では既読線へ吸着し、ツールチップに本文と同じ文言を出す。
+    fireEvent.pointerMove(canvas, { clientX: 960, clientY: 306, pointerId: 1 });
+    expect(CANVAS_CONTEXT_STUB.moveTo).toHaveBeenLastCalledWith(0, 300.5);
+    expect(document.body.querySelector('[role="tooltip"]')).toHaveTextContent("ここまで読んだ");
+
+    fireEvent.pointerDown(canvas, {
+      clientX: 960,
+      clientY: 306,
+      pointerId: 1,
+      pointerType: "mouse",
+      button: 0,
+    });
+    // 押した時点ではスクロールせず、離したときに移動する。
+    expect(scrollTo).not.toHaveBeenCalled();
+    fireEvent.pointerUp(canvas, { clientX: 960, clientY: 306, pointerId: 1 });
+
+    // 既読線（未読の先頭レスの上端 1000px）を画面中央へ置く。
+    expect(scrollTo).toHaveBeenCalledWith({ top: 700, behavior: "auto" });
+    expect(onResponseClick).not.toHaveBeenCalled();
+  });
+
+  it("既読線を押したまま動かすと通常のドラッグスクロールになる", async () => {
+    const { rootRef, scrollTo } = mountScrollPanel();
+    const { container } = render(
+      <ThreadMinimap
+        rootRef={rootRef}
+        layout={createResponseLayout([
+          [10, 0, 1000],
+          [20, 1000, 1000],
+        ])}
+        repIndex={new Map()}
+        responseCount={2}
+        readPosition={{ firstUnreadResNum: 20, label: "ここから未読" }}
+        activeTopBar="none"
+        onResponseClick={() => {}}
+      />,
+    );
+    const canvas = await findCanvas(container);
+
+    fireEvent.pointerDown(canvas, {
+      clientX: 960,
+      clientY: 300,
+      pointerId: 1,
+      pointerType: "mouse",
+      button: 0,
+    });
+    fireEvent.pointerMove(canvas, { clientX: 960, clientY: 400, pointerId: 1 });
+    expect(scrollTo).toHaveBeenCalled();
+    const dragCalls = scrollTo.mock.calls.length;
+
+    fireEvent.pointerUp(canvas, { clientX: 960, clientY: 400, pointerId: 1 });
+    // ドラッグで動かした位置を保ち、離しても既読線へ戻さない。
+    expect(scrollTo).toHaveBeenCalledTimes(dragCalls);
+    expect(scrollTo).not.toHaveBeenCalledWith({ top: 700, behavior: "auto" });
+  });
+
+  it("全件既読のときは末尾に既読線を引く", async () => {
+    const { rootRef } = mountScrollPanel();
+    const { container } = render(
+      <ThreadMinimap
+        rootRef={rootRef}
+        layout={createResponseLayout([
+          [10, 0, 100],
+          [20, 100, 100],
+        ])}
+        repIndex={new Map()}
+        responseCount={2}
+        readPosition={{ firstUnreadResNum: null, label: "ここまで読んだ" }}
+        activeTopBar="none"
+        onResponseClick={() => {}}
+      />,
+    );
+    await findCanvas(container);
+
     expect(CANVAS_CONTEXT_STUB.moveTo).toHaveBeenCalledWith(0, 599);
   });
 });

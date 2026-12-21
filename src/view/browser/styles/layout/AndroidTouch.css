@@ -1,0 +1,322 @@
+/* Android端末ではタッチで押しやすい大きさに揃える。 */
+.browser-shell[data-android="true"] {
+  --android-touch-target: var(--sys-space-15);
+  --android-touch-icon: var(--sys-space-9);
+}
+
+/* タイトルバーとナビゲーションのボタンを同じ大きさにする。 */
+.browser-shell[data-android="true"] .title-bar {
+  flex-basis: calc(var(--android-touch-target) + var(--sys-space-2));
+  min-height: calc(var(--android-touch-target) + var(--sys-space-2));
+}
+
+.browser-shell[data-android="true"] .title-bar__navigation,
+.browser-shell[data-android="true"] .title-bar__refresh,
+.browser-shell[data-android="true"] .title-bar__layout-toggle,
+.browser-shell[data-android="true"] .title-bar__actions > .title-bar__navigation,
+.browser-shell[data-android="true"] .nav-bar__btn,
+.browser-shell[data-android="true"] .nav-bar__filter-toggle {
+  width: var(--android-touch-target);
+  height: var(--android-touch-target);
+}
+
+.browser-shell[data-android="true"] .title-bar__navigation svg,
+.browser-shell[data-android="true"] .title-bar__refresh svg,
+.browser-shell[data-android="true"] .title-bar__layout-toggle svg,
+.browser-shell[data-android="true"] .nav-bar__btn svg,
+.browser-shell[data-android="true"] .nav-bar__filter-toggle svg {
+  width: var(--android-touch-icon);
+  height: var(--android-touch-icon);
+}
+
+/* ステータスバーのボタンは高さと最小幅を揃える。 */
+.browser-shell[data-android="true"] .status-bar {
+  min-height: var(--android-touch-target);
+}
+
+.browser-shell[data-android="true"] .status-bar__btn {
+  min-width: var(--android-touch-target);
+  min-height: var(--android-touch-target);
+  justify-content: center;
+  padding: 0 var(--sys-space-5);
+  font-size: var(--sys-font-size-sm);
+}
+
+.browser-shell[data-android="true"] .status-bar__btn svg,
+.browser-shell[data-android="true"] .status-bar__ikioi svg {
+  width: var(--android-touch-icon);
+  height: var(--android-touch-icon);
+}
+
+/* ボトムシート上部の操作と、ボトムパネルやフローティング操作のアイコンボタン。 */
+.browser-shell[data-android="true"] .context-menu__header-action,
+.browser-shell[data-android="true"] .mobile-menu .context-menu__header-action {
+  width: var(--android-touch-target);
+  height: var(--android-touch-target);
+  flex-basis: var(--android-touch-target);
+}
+
+.browser-shell[data-android="true"] .context-menu__header-action svg {
+  width: var(--android-touch-icon);
+  height: var(--android-touch-icon);
+}
+
+.browser-shell[data-android="true"] .bottom-panel__header {
+  height: calc(var(--android-touch-target) + var(--sys-space-1));
+}
+
+.browser-shell[data-android="true"] .bottom-panel__tab {
+  height: var(--android-touch-target);
+}
+
+.browser-shell[data-android="true"] .bottom-panel__icon-btn {
+  width: var(--android-touch-target);
+  height: var(--android-touch-target);
+}
+
+/* 列見出しは並び替えの操作そのものなので、指で押せる高さと読みやすい文字の大きさにする。 */
+.browser-shell[data-android="true"] .simple-data-table__th,
+.browser-shell[data-android="true"] .thread-list__th {
+  height: var(--android-touch-target);
+  padding-top: 0;
+  padding-bottom: 0;
+  font-size: var(--sys-font-size-body);
+}
+
+/* スマホのフィルタは常時表示で閉じられないため、効かない閉じるボタンを出さない。 */
+.browser-shell[data-android="true"] .thread-page__toolbar-close {
+  display: none;
+}
+
+.browser-shell[data-android="true"] .thread-page__floating-toolbar button {
+  width: var(--android-touch-target);
+  height: var(--android-touch-target);
+}
+
+.browser-shell[data-android="true"]
+  .thread-page__floating-toolbar
+  .thread-page__floating-toolbar-handle {
+  height: var(--sys-space-9);
+}
+
+/* 長押しでメニューを開く操作と、テキスト選択が重ならないようにする。 */
+.browser-shell[data-android="true"] .thread-list__title,
+.browser-shell[data-android="true"] .res,
+.browser-shell[data-android="true"] .side-panel__response,
+.browser-shell[data-android="true"] .simple-data-table__title,
+.browser-shell[data-android="true"] .title-bar,
+.browser-shell[data-android="true"] .status-bar,
+.browser-shell[data-android="true"] .bottom-panel__header {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+/* パレットを左端、残りの操作を右端に置き、入力欄は画面上部に重ねる。 */
+.browser-shell[data-android="true"] .nav-bar--mobile {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: flex-end;
+  min-width: 0;
+  padding: var(--sys-space-2);
+  gap: var(--sys-space-2);
+}
+
+.browser-shell[data-android="true"] .nav-bar--mobile .nav-bar__palette-toggle {
+  margin-right: auto;
+}
+
+/* タッチではホバーが残ることがあるため、押している間だけ共通の反応を出す。 */
+@media (hover: none) {
+  .browser-shell[data-android="true"]
+    .nav-bar--mobile
+    > .icon-button:hover:not(:disabled):not(:active):not([aria-pressed="true"]):not(
+      [aria-expanded="true"]
+    ) {
+    background: transparent;
+    color: var(--sys-color-icon-button-fg);
+  }
+
+  .browser-shell[data-android="true"]
+    .nav-bar--mobile
+    > .icon-button:is([aria-pressed="true"], [aria-expanded="true"]):hover:not(:disabled):not(
+      :active
+    ) {
+    background: var(--sys-color-icon-button-active-bg);
+    color: var(--sys-color-icon-button-active-fg);
+  }
+
+  .browser-shell[data-android="true"] .nav-bar--mobile > .icon-button:active:not(:disabled) {
+    background: var(--sys-color-icon-button-hover-bg);
+    color: var(--sys-color-icon-button-hover-fg);
+  }
+}
+
+.browser-shell[data-android="true"] .nav-bar--mobile .nav-bar__url {
+  position: fixed;
+  top: calc(env(safe-area-inset-top) + var(--sys-space-16) + var(--sys-border-width-thin));
+  right: var(--sys-space-2);
+  left: var(--sys-space-2);
+  width: auto;
+  height: var(--sys-space-16);
+  margin: 0;
+  border-radius: var(--sys-radius-sm);
+}
+
+.browser-shell[data-android="true"] .nav-bar--mobile .nav-bar__url-input {
+  border-radius: var(--sys-radius-sm);
+  font-size: var(--sys-font-size-lg);
+}
+
+/* 候補が開いている間は入力欄と一覧をつなげ、一体のパレットにする。 */
+.browser-shell[data-android="true"] .nav-bar--mobile .nav-bar__url:has(.nav-bar__omnibar),
+.browser-shell[data-android="true"]
+  .nav-bar--mobile
+  .nav-bar__url:has(.nav-bar__omnibar)
+  .nav-bar__url-input {
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+/* フィルタの入力欄と選択操作は、タッチしやすい高さと文字に揃える。 */
+.browser-shell[data-android="true"] .thread-page__toolbar-search-input,
+.browser-shell[data-android="true"] .search-bar__input,
+.browser-shell[data-android="true"] .search-bar__scope-select {
+  height: var(--android-touch-target);
+  font-size: var(--sys-font-size-md);
+}
+
+.browser-shell[data-android="true"] .thread-page__toolbar .search-options-menu__button,
+.browser-shell[data-android="true"] .search-bar .search-options-menu__button,
+.browser-shell[data-android="true"] .search-bar__close,
+.browser-shell[data-android="true"] .thread-page__toolbar-close {
+  min-width: var(--android-touch-target);
+  height: var(--android-touch-target);
+  font-size: var(--sys-font-size-md);
+}
+
+.browser-shell[data-android="true"]
+  .thread-page__toolbar
+  .search-options-menu__button:not(.search-options-menu__button--labeled),
+.browser-shell[data-android="true"]
+  .search-bar
+  .search-options-menu__button:not(.search-options-menu__button--labeled),
+.browser-shell[data-android="true"] .search-bar__close,
+.browser-shell[data-android="true"] .thread-page__toolbar-close {
+  width: var(--android-touch-target);
+}
+
+/* 入力欄と候補は文字を大きくしつつ、一覧の行間は詰めて見渡せるようにする。 */
+.browser-shell[data-android="true"] .nav-bar--mobile .nav-bar__url-action-btn {
+  width: var(--android-touch-target);
+  height: var(--android-touch-target);
+}
+
+.browser-shell[data-android="true"] .nav-bar--mobile .nav-bar__omnibar-item {
+  min-height: var(--sys-space-13);
+  font-size: var(--sys-font-size-body);
+}
+
+.browser-shell[data-android="true"] .nav-bar--mobile .nav-bar__omnibar-url,
+.browser-shell[data-android="true"] .nav-bar--mobile .nav-bar__omnibar-section,
+.browser-shell[data-android="true"] .nav-bar--mobile .nav-bar__omnibar-count {
+  font-size: var(--sys-font-size-md);
+}
+
+/* 画面下の操作欄と書き込みパネルをキーボードの上に収める。 */
+.browser-shell[data-android="true"] {
+  height: var(--mobile-viewport-height, 100dvh);
+}
+
+.browser-shell[data-android="true"] .pane-column__chrome {
+  order: 1;
+}
+
+.browser-shell[data-android="true"] .nav-bar--mobile .nav-bar__omnibar {
+  top: 100%;
+  bottom: auto;
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+}
+
+/* Androidでは移動用ツールバーを表示しない。 */
+.browser-shell[data-android="true"] .thread-page__floating-toolbar {
+  display: none;
+}
+
+/* 書き込み中は既存の下書きと送信処理を使いながら、画面全体を編集に使う。 */
+.browser-shell[data-android="true"] .bottom-panel--write {
+  position: fixed;
+  inset: 0;
+  z-index: var(--sys-z-context-menu);
+  height: var(--mobile-viewport-height, 100dvh);
+  /* システムバーに重ねず、キーボード表示時も可視領域内に収める。 */
+  padding-top: env(safe-area-inset-top);
+  padding-bottom: env(safe-area-inset-bottom);
+  overscroll-behavior: none;
+  max-height: none;
+  border: 0;
+}
+
+.browser-shell[data-android="true"] .bottom-panel--write .bottom-panel__header {
+  height: var(--sys-space-16);
+}
+
+.browser-shell[data-android="true"] .bottom-panel__mobile-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  padding: var(--sys-space-3) var(--sys-space-4);
+  color: var(--sys-color-text);
+  font-size: var(--sys-font-size-body);
+  text-overflow: ellipsis;
+}
+
+.browser-shell[data-android="true"] .bottom-panel--write .bottom-panel__body {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.browser-shell[data-android="true"] .bottom-panel--write .write-panel,
+.browser-shell[data-android="true"] .bottom-panel--write .write-panel__form {
+  height: 100%;
+}
+
+.browser-shell[data-android="true"] .bottom-panel--write .write-panel__form {
+  min-height: 0;
+  overflow: hidden;
+  padding: var(--sys-space-4);
+}
+
+.browser-shell[data-android="true"] .write-panel__mobile-fields {
+  display: flex;
+  gap: var(--sys-space-2);
+}
+
+.browser-shell[data-android="true"] .write-panel__mobile-fields .write-panel__input {
+  height: var(--sys-space-15);
+  font-size: var(--sys-font-size-body);
+}
+
+.browser-shell[data-android="true"] .bottom-panel--write .write-panel__body-row {
+  flex: 1;
+}
+
+.browser-shell[data-android="true"] .bottom-panel--write .write-panel__textarea {
+  height: 100%;
+  padding: var(--sys-space-3);
+  padding-right: var(--sys-space-12);
+  font-size: var(--sys-font-size-lg);
+}
+
+.browser-shell[data-android="true"] .write-panel__counter {
+  color: var(--sys-color-text-muted);
+  font-size: var(--sys-font-size-sm);
+}
+
+.browser-shell[data-android="true"] .write-panel__menu-items {
+  z-index: var(--sys-z-dialog);
+}

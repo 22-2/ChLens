@@ -46,6 +46,25 @@
     border-radius var(--sys-duration-slow) var(--sys-ease-out);
 }
 
+/* スマホでは画面全体を画像に使い、枠・余白・暗幕を持たせない。操作はジェスチャだけで行う。 */
+.media-viewer--mobile {
+  padding: 0;
+  background: var(--sys-color-media-surface);
+}
+
+.media-viewer--mobile .media-viewer__chrome {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+/* ピンチと上下スワイプを自前で処理するため、ブラウザの標準操作を無効にする。 */
+.media-viewer--mobile .media-viewer__stage {
+  touch-action: none;
+}
+
 .media-viewer__toolbar {
   min-height: 40px;
   padding: var(--sys-space-3) var(--sys-space-5);
@@ -80,7 +99,7 @@
   min-width: 34px;
   border: 1px solid var(--sys-color-media-button-border);
   background: var(--sys-color-media-button-bg);
-  color: var(--sys-color-accent-fg);
+  color: var(--sys-color-fg-on-dark);
   border-radius: var(--sys-radius-md);
   cursor: pointer;
   font-size: var(--sys-font-size-sm);

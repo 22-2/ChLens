@@ -28,6 +28,7 @@ import { useLatestRef } from "src/view/browser/hooks/use-latest-ref";
 import { useViewSurface } from "src/view/browser/hooks/use-view-surface";
 import { resolveNgDisplayMode } from "src/view/browser/utils/ng-display-mode";
 import { SCROLL_LAYOUT_CORRECTION_EVENT } from "src/view/browser/utils/scroll-layout-correction";
+import { SCROLL_TO_END_REQUEST_EVENT } from "src/view/browser/utils/scroll-to-end-request";
 
 export type VirtualKey = string | number;
 
@@ -57,6 +58,8 @@ interface UseThreadVirtualListParams {
   debugKey: string;
   /** 表示中のタブか。非表示になる間に失われるスクロール位置を、表示へ戻ったときに復元する。 */
   isActive?: boolean;
+  /** コンパクト表示。左カラムとヘッダー行の有無に合わせて高さの見積もりを変える。 */
+  compact?: boolean;
 }
 
 export interface UseThreadVirtualListResult {
@@ -74,6 +77,10 @@ export interface UseThreadVirtualListResult {
 }
 
 const BODY_HORIZONTAL_PADDING = 96;
+// 変更理由: コンパクト表示は本文の字下げ（16px）がなくなる代わりに、左カラム（104px）と列の間隔（8px）が入る。
+// ヘッダー行もなくなり、上下の余白と区切り線（1px）だけが本文以外の高さになる。値は ThreadResponseCompact.css と揃える。
+const COMPACT_BODY_HORIZONTAL_PADDING = BODY_HORIZONTAL_PADDING - 16 + 104 + 8;
+const COMPACT_CHROME_HEIGHT = 13;
 const WIDTH_BUCKET_PX = 16;
 
 /** スレッド一覧の描画・計測・ジャンプをTanStack Virtualへ委ねる。 */
@@ -85,6 +92,7 @@ export function useThreadVirtualList({
   stickToEnd,
   debugKey,
   isActive = true,
+  compact = false,
 }: UseThreadVirtualListParams): UseThreadVirtualListResult {
   const { window: viewWindow } = useViewSurface();
   const isNgTemporarilyDisabled = useIsNgTemporarilyDisabled();
@@ -94,16 +102,17 @@ export function useThreadVirtualList({
   const [stickyHeaderHeight, setStickyHeaderHeight] = useState(0);
   const listenersRef = useRef(new Set<() => void>());
   const [pinnedKeys, setPinnedKeys] = useState<ReadonlySet<number>>(() => new Set());
-  const metrics = useMemo<ResHeightMetrics>(
-    () => ({
+  const metrics = useMemo<ResHeightMetrics>(() => {
+    const horizontalPadding = compact ? COMPACT_BODY_HORIZONTAL_PADDING : BODY_HORIZONTAL_PADDING;
+    return {
       ...DEFAULT_RES_HEIGHT_METRICS,
+      chromeHeight: compact ? COMPACT_CHROME_HEIGHT : DEFAULT_RES_HEIGHT_METRICS.chromeHeight,
       contentWidth:
         containerWidth > 0
-          ? Math.max(120, containerWidth - BODY_HORIZONTAL_PADDING)
+          ? Math.max(120, containerWidth - horizontalPadding)
           : DEFAULT_RES_HEIGHT_METRICS.contentWidth,
-    }),
-    [containerWidth],
-  );
+    };
+  }, [compact, containerWidth]);
   const resByNum = useMemo(() => new Map(responses.map((res) => [res.num, res])), [responses]);
   const keys = useMemo<VirtualKey[]>(() => {
     const nums: VirtualKey[] = responses.map((res) => res.num);
@@ -313,13 +322,44 @@ export function useThreadVirtualList({
     virtualizer,
   ]);
 
+  // 変更理由: 末尾へ追従したまま別タブへ移ると、追従の最後の移動による scroll 通知が届く前に
+  // 非表示になり、記録した位置が末尾より少し上（十数px）で止まることがある。戻ったときに
+  // その位置を復元すると、自動更新の末尾移動を打ち消して追従が外れ、以降の新着に追いつかなかった。
+  // 離れる直前まで末尾に留めていたかを覚えておき、その場合は位置ではなく末尾へ戻す。
+  const stuckToEndWhileActiveRef = useRef(false);
   useLayoutEffect(() => {
     const container = scrollContainerRef.current;
-    if (!isActive || !container || lastOffsetRef.current <= 0) return;
-    virtualizer.scrollToOffset(lastOffsetRef.current);
+    if (!isActive || !container) return;
+    if (stuckToEndWhileActiveRef.current && virtualizer.options.count > 0) {
+      virtualizer.scrollToEnd();
+    } else if (lastOffsetRef.current > 0) {
+      virtualizer.scrollToOffset(lastOffsetRef.current);
+    } else {
+      return;
+    }
     // 位置がすでに合っているとscrollイベントは出ず、仮想リストの内部の位置が古いまま残るため、読み直させる。
     container.dispatchEvent(new Event("scroll"));
   }, [isActive, scrollContainerRef, virtualizer]);
+  // 復元の判定より後で更新し、戻った直後の描画で追従が一時的に外れた値に上書きされる前に読む。
+  useLayoutEffect(() => {
+    if (isActive) stuckToEndWhileActiveRef.current = stickToEnd;
+  }, [isActive, stickToEnd]);
+
+  // 変更理由: 下へジャンプやジェスチャーが `scrollHeight` へ直接移動すると、未計測のレスの
+  // 推定高さが実測で伸びた分だけ、最下部の手前で止まっていた。仮想リストの scrollToEnd は
+  // 実測で高さが変わるたびに目標を最下部へ取り直すので、移動はこちらで受けて実行する。
+  useEffect(() => {
+    const container = scrollContainerRef.current;
+    if (!container) return;
+    const handleScrollToEndRequest = (event: Event) => {
+      virtualizer.scrollToEnd();
+      // 受け取ったことを伝え、呼び出し側が重ねて直接移動しないようにする。
+      event.preventDefault();
+    };
+    container.addEventListener(SCROLL_TO_END_REQUEST_EVENT, handleScrollToEndRequest);
+    return () =>
+      container.removeEventListener(SCROLL_TO_END_REQUEST_EVENT, handleScrollToEndRequest);
+  }, [scrollContainerRef, virtualizer]);
 
   const previousKeyCountRef = useRef(keys.length);
   useLayoutEffect(() => {

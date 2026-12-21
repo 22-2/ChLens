@@ -209,6 +209,13 @@
   display: none;
 }
 
+/* スレ立てモードで本文の上に置くタイトル欄。 */
+.write-panel__subject-row {
+  display: flex;
+  align-items: center;
+  gap: var(--sys-space-3);
+}
+
 .write-panel__body-row {
   /* 送信操作を本文欄の右上へ重ねるための基準にする。 */
   --write-panel-actions-width: calc(var(--sys-space-11) * 2 + var(--sys-space-4));

@@ -1,6 +1,7 @@
 import "@testing-library/jest-dom/vitest";
 
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import * as runtime from "src/app/platform/runtime";
 import { SidePanelExtract } from "src/features/thread/ui/SidePanelExtract";
 import { registerThreadResInteractions } from "src/view/browser/state/thread-res-interactions";
 import { publishThreadSnapshot, useThreadSnapshots } from "src/view/browser/state/thread-snapshot";
@@ -80,10 +81,12 @@ describe("抽出レス", () => {
     const showAnchor = vi.fn();
     const hideAnchor = vi.fn();
     const openReplies = vi.fn();
+    const openRootReplyTree = vi.fn();
     const unregister = registerThreadResInteractions("tab", page.threadUrl, {
       showAnchor,
       hideAnchor,
       openReplies,
+      openRootReplyTree,
     });
     const responses = [
       { num: 1, name: "名", mail: "", date: "", message: "最初" },
@@ -117,6 +120,19 @@ describe("抽出レス", () => {
       detail: 1,
     });
     expect(openReplies).toHaveBeenCalledWith(1, 20, 30);
+    vi.spyOn(runtime, "isTauriAndroidBuild").mockReturnValue(true);
+    fireEvent.click(screen.getByText("最初"), { clientX: 45, clientY: 55, detail: 1 });
+    expect(openRootReplyTree).toHaveBeenCalledWith(1, 45, 55);
+    openRootReplyTree.mockClear();
+    fireEvent.click(anchor.closest(".side-panel__response")!, {
+      clientX: 45,
+      clientY: 55,
+      detail: 1,
+    });
+    expect(openRootReplyTree).toHaveBeenCalledWith(2, 45, 55);
+    expect(openReplies).toHaveBeenCalledTimes(1);
+    fireEvent.click(anchor);
+    expect(openRootReplyTree).toHaveBeenCalledTimes(1);
     unregister();
   });
   it("多数のレスは表示範囲だけを描画する", () => {

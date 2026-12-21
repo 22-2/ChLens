@@ -16,6 +16,19 @@ describe("板のレス上限サービス", () => {
     request.mockReset();
     send.mockReset();
   });
+  it("同じ板設定から本文・行数・1行の投稿上限を取得する", async () => {
+    send.mockResolvedValue({
+      status: 200,
+      body: "BBS_MESSAGE_COUNT=8192\nBBS_LINE_NUMBER=16\nBBS_MAX_LINE_CHARS=120",
+    });
+    const service = createBoardResponseLimitService();
+    expect(await service.getWriteLimits("https://example.com/test/read.cgi/board/123/")).toEqual({
+      messageBytes: 8192,
+      lines: 32,
+      lineLength: 120,
+      lineUnit: "characters",
+    });
+  });
   it("SETTING.TXTが存在しない場合は小文字拡張子を試し、同一板の結果を共有する", async () => {
     send
       .mockResolvedValueOnce({ status: 404 })

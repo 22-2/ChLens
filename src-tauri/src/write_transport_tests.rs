@@ -229,7 +229,7 @@ fn 書き込み前に取得した_cookieを除外指定に従って投稿し応�
     let (mut post_stream, _) = listener.accept().unwrap();
     let post_request = receive_request(&mut post_stream);
     post_stream
-      .write_all(b"HTTP/1.1 201 Created\r\nContent-Type: text/plain\r\nContent-Length: 8\r\nConnection: close\r\n\r\naccepted")
+      .write_all(b"HTTP/1.1 201 Created\r\nContent-Type: text/plain\r\nX-Resnum: 42\r\nX-PostPlace: board/124\r\nX-Secret: hidden\r\nContent-Length: 8\r\nConnection: close\r\n\r\naccepted")
       .unwrap();
     (bootstrap_request, post_request)
   });
@@ -258,6 +258,19 @@ fn 書き込み前に取得した_cookieを除外指定に従って投稿し応�
     .contains("origin: http://127.0.0.1:"));
   assert_eq!(response.status, 201);
   assert_eq!(response.content_type.as_deref(), Some("text/plain"));
+  // 投稿結果のヘッダーだけを小文字の名前で返し、それ以外は渡さない。
+  assert_eq!(
+    response.result_headers.get("x-resnum").map(String::as_str),
+    Some("42")
+  );
+  assert_eq!(
+    response
+      .result_headers
+      .get("x-postplace")
+      .map(String::as_str),
+    Some("board/124")
+  );
+  assert_eq!(response.result_headers.len(), 2);
   assert_eq!(response.body, b"accepted");
 }
 

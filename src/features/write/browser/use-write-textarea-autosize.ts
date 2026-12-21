@@ -8,10 +8,11 @@ import { getResizeObserverForWindow } from "src/view/browser/utils/dom";
 export function useWriteTextareaAutosize(
   textareaRef: RefObject<HTMLTextAreaElement | null>,
   viewWindow: Window,
-  deps: { message: string; status: string },
+  deps: { message: string; status: string; enabled?: boolean },
 ): void {
-  const { message, status } = deps;
+  const { message, status, enabled = true } = deps;
   useLayoutEffect(() => {
+    if (!enabled) return;
     const textarea = textareaRef.current;
     if (!textarea) return;
     const resize = () => {
@@ -34,5 +35,5 @@ export function useWriteTextareaAutosize(
     const observer = ResizeObserverConstructor ? new ResizeObserverConstructor(resize) : null;
     if (textarea.parentElement) observer?.observe(textarea.parentElement);
     return () => observer?.disconnect();
-  }, [message, status, textareaRef, viewWindow]);
+  }, [enabled, message, status, textareaRef, viewWindow]);
 }

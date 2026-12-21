@@ -6,7 +6,6 @@ import { BoardListPage } from "src/view/browser/pages/BoardListPage";
 import { BookmarkListPage } from "src/view/browser/pages/BookmarkListPage";
 import { HistoryListPage } from "src/view/browser/pages/HistoryListPage";
 import { HomeTabPage } from "src/view/browser/pages/HomeTabPage";
-import { LogListPage } from "src/view/browser/pages/LogListPage";
 import { SettingsPage } from "src/view/browser/pages/SettingsPage";
 import { ThreadListPage } from "src/view/browser/pages/ThreadListPage";
 import { ThreadPage } from "src/view/browser/pages/ThreadPage";
@@ -95,10 +94,11 @@ const PAGE_RENDERERS: PageRenderers = {
     />
   ),
   logList: (_page, context) => (
-    <LogListPage
+    <HistoryListPage
       tabId={context.tab.id}
       isActive={context.isActive}
       refreshKey={context.tab.reloadKey}
+      legacyLogList
     />
   ),
   about: () => <AboutPage />,

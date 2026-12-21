@@ -62,14 +62,16 @@ function countLinkEvidence(
   responseMessages: readonly string[],
   threadUrl: string,
 ): { count: number; labeled: boolean } {
-  const normalizedUrl = threadUrl.replace(/\/+$/, "");
+  // 変更理由: 次スレ案内は http:// で書かれることがあり、https:// の板一覧URLと
+  // そのまま比べると一致しなかった。スキームを除いた「//ホスト/パス」で照合する。
+  const urlWithoutScheme = threadUrl.replace(/^https?:/, "").replace(/\/+$/, "");
   let count = 0;
   let labeled = false;
 
   // 変更理由: レス本文はHTML文字列のため、候補URLとの照合だけならDOM化せずに済む。
   // URLを板一覧の候補に限定した上で照合し、本文中の任意リンクを直接遷移先にはしない。
   for (const message of responseMessages.slice(-100)) {
-    if (!message.includes(threadUrl) && !message.includes(normalizedUrl)) {
+    if (!message.includes(urlWithoutScheme)) {
       continue;
     }
     count += 1;

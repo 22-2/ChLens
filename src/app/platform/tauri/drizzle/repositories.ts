@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, isNull, lt, ne, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, lt, ne, or, sql } from "drizzle-orm";
 import { ChURL, normalizeReadStateUrl } from "packages/chlib/src/index";
 import { getTauriDrizzleContext } from "src/app/platform/tauri/drizzle/db";
 import {
@@ -8,6 +8,7 @@ import {
   readStateTable,
   writeHistoryTable,
 } from "src/app/platform/tauri/drizzle/schema";
+import { type ViewerBoardRow } from "src/app/platform/tauri/drizzle/viewer-schema";
 import type { IReadState } from "src/service-container/interfaces";
 
 interface BBSMenuCacheRecord {
@@ -215,6 +216,18 @@ export const tauriCacheRepository = {
     );
   },
 
+  /**
+   * スレログの削除判定に使うキーとスレURLだけを返す。
+   * 本文を含む全件取得を避け、ログ削除を保存件数に比例して遅くしない。
+   */
+  async listLogIdentities(): Promise<Array<{ url: string; threadUrl: string | null }>> {
+    const { db } = await getTauriDrizzleContext();
+    return db
+      .select({ url: cacheTable.url, threadUrl: cacheTable.threadUrl })
+      .from(cacheTable)
+      .where(eq(cacheTable.kind, "thread"));
+  },
+
   async listLogs(offset: number, limit: number): Promise<CacheLogRecord[]> {
     const { db } = await getTauriDrizzleContext();
     const query = db
@@ -307,6 +320,22 @@ export const tauriHistoryRepository = {
     }
 
     await db.delete(historyTable).where(eq(historyTable.url, url));
+  },
+
+  /**
+   * スレ単位の履歴削除で照合に使う ID と URL だけを返す。
+   * 変更理由: 全履歴の列を読み込むと件数に比例して遅くなるため、照合に必要な列に絞る。
+   */
+  async listUrlIdentities(): Promise<Array<{ id: number; url: string }>> {
+    const { db } = await getTauriDrizzleContext();
+    return db.select({ id: historyTable.id, url: historyTable.url }).from(historyTable);
+  },
+
+  /** スレ単位の履歴削除で、一致した行をまとめて消す。 */
+  async removeByIds(ids: readonly number[]): Promise<void> {
+    if (ids.length === 0) return;
+    const { db } = await getTauriDrizzleContext();
+    await db.delete(historyTable).where(inArray(historyTable.id, [...ids]));
   },
 
   async get(offset: number, limit: number): Promise<HistoryRecord[]> {
@@ -656,5 +685,69 @@ export const tauriWriteHistoryRepository = {
   async clearRange(dayUnix: number): Promise<void> {
     const { db } = await getTauriDrizzleContext();
     await db.delete(writeHistoryTable).where(lt(writeHistoryTable.date, dayUnix));
+  },
+};
+
+/**
+ * 閲覧専用ビルドが同梱ログから板一覧とスレ一覧を読む。
+ * viewer_boards は閲覧専用のDBにだけあるテーブルなので、通常ビルドからは呼ばない。
+ */
+export const tauriViewerRepository = {
+  /**
+   * 正規化済みの語のどれかを本文に含むログのキー（cache.url）を返す。
+   * 本文検索用のテーブルを持たないDB（通常ビルド）では null を返し、呼び出し側が全件を調べる。
+   */
+  async findLogUrlsByNormalizedText(needles: readonly string[]): Promise<string[] | null> {
+    const { raw } = await getTauriDrizzleContext();
+    const tables = await raw.select<{ name: string }>(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'viewer_log_text'",
+    );
+    if (tables.length === 0) return null;
+    if (needles.length === 0) return [];
+
+    // LIKE のワイルドカード（% _）と区切りの \ は、語そのものとして扱うためエスケープする。
+    const patterns = needles.map(
+      (needle) => `%${needle.replace(/[\\%_]/g, (char) => `\\${char}`)}%`,
+    );
+    const condition = patterns.map(() => "body LIKE ? ESCAPE '\\'").join(" OR ");
+    const rows = await raw.select<{ url: string }>(
+      `SELECT url FROM viewer_log_text WHERE ${condition}`,
+      patterns,
+    );
+    return rows.map((row) => row.url);
+  },
+
+  async listBoards(): Promise<Array<{ boardUrl: string; title: string; category: string }>> {
+    const { raw } = await getTauriDrizzleContext();
+    const rows = await raw.select<ViewerBoardRow>(
+      "SELECT board_url, title, category FROM viewer_boards ORDER BY category, title",
+    );
+    return rows.map((row) => ({
+      boardUrl: row.board_url,
+      title: row.title,
+      category: row.category,
+    }));
+  },
+
+  async listBoardThreads(
+    boardUrl: string,
+  ): Promise<Array<{ url: string; title: string; resLength: number; lastUpdated: number }>> {
+    const { raw } = await getTauriDrizzleContext();
+    // 本文を含む列は読まず、一覧に必要な列だけを取る。
+    const rows = await raw.select<{
+      url: string;
+      title: string | null;
+      res_length: number | null;
+      last_updated: number;
+    }>(
+      "SELECT url, title, res_length, last_updated FROM cache WHERE kind = 'thread' AND board_url = ? ORDER BY last_updated DESC",
+      [boardUrl],
+    );
+    return rows.map((row) => ({
+      url: row.url,
+      title: row.title ?? row.url,
+      resLength: row.res_length ?? 0,
+      lastUpdated: row.last_updated,
+    }));
   },
 };

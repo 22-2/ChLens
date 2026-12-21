@@ -1,0 +1,32 @@
+.swipe-nav {
+  position: absolute;
+  top: 50%;
+  z-index: var(--sys-z-wheel-indicator);
+  display: flex;
+  align-items: center;
+  gap: var(--sys-space-2);
+  padding: var(--sys-space-3) var(--sys-space-4);
+  color: var(--sys-color-text-muted);
+  background: var(--sys-color-surface);
+  border: 1px solid var(--sys-color-border);
+  border-radius: var(--sys-radius-pill);
+  opacity: var(--swipe-progress);
+  pointer-events: none;
+  transition:
+    color var(--sys-duration-fast) var(--sys-ease-out),
+    border-color var(--sys-duration-fast) var(--sys-ease-out);
+}
+/* 変更理由: 指の移動量に合わせて端から滑り出し、確定量で画面内に収まる位置へ止める。 */
+.swipe-nav--back {
+  left: var(--sys-space-3);
+  transform: translate(calc((1 - var(--swipe-progress)) * -120%), -50%);
+}
+.swipe-nav--forward {
+  right: var(--sys-space-3);
+  flex-direction: row-reverse;
+  transform: translate(calc((1 - var(--swipe-progress)) * 120%), -50%);
+}
+.swipe-nav[data-ready="true"] {
+  color: var(--sys-color-accent-text);
+  border-color: var(--sys-color-accent);
+}

@@ -66,7 +66,7 @@ export interface INotificationService {
  */
 export type IHistoryService = Pick<
   typeof HistoryModule,
-  "add" | "remove" | "get" | "getByUrl" | "getAll" | "clear"
+  "add" | "remove" | "removeThread" | "get" | "getByUrl" | "getAll" | "clear"
 >;
 
 /** 書き込み履歴（Phase E、計画書 §3.6）。関数の形は core/history/WriteHistory から取る。 */
@@ -79,11 +79,16 @@ export type IWriteHistoryService = Pick<
 export type IThreadLogService = Pick<
   typeof Cache,
   | "listLogs"
+  | "scanLogResponsesPage"
+  | "scanLogResponsesOf"
+  | "findLogUrlsByNormalizedText"
   | "searchLogsPage"
   | "deleteLog"
   | "deleteLogs"
   | "getLogArchiveRecords"
   | "replaceLogArchiveRecords"
+  | "saveImportedLog"
+  | "getImportedLog"
 >;
 
 /** 投稿済みImgur画像の削除機能。ビューから機能実装を直接参照しないための境界。 */
@@ -124,6 +129,14 @@ export interface IBookmarkRootService {
 
 export interface IBoardResponseLimitService {
   get(threadUrl: string): Promise<number | null>;
+  getWriteLimits?(threadUrl: string, force?: boolean): Promise<WriteLimits | null>;
+}
+
+export interface WriteLimits {
+  messageBytes: number | null;
+  lines: number | null;
+  lineLength: number | null;
+  lineUnit: "bytes" | "characters";
 }
 
 export interface IServiceContainer {

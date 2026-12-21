@@ -1,0 +1,9 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "chlens-viewer",
+  "identifier": "com.chlens.viewer",
+  "build": { "beforeBuildCommand": "pnpm build:viewer:assets" },
+  "bundle": {
+    "resources": { "../viewer-data/e2e/chlens-viewer.db": "viewer-data/chlens-viewer.db" }
+  }
+}

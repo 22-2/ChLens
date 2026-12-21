@@ -1,7 +1,7 @@
 import { getPageIdentity } from "src/view/browser/page-type-definitions";
 import {
   getAutoRefreshPageKey,
-  resetAutoRefreshState,
+  settleAutoRefreshAfterPageChange,
 } from "src/view/browser/state/tabs/auto-refresh-pages";
 import { openInNewTabForce } from "src/view/browser/state/tabs/tab-store-reducer-open";
 import { findTabAcrossPanes } from "src/view/browser/state/tabs/tab-store-selectors";
@@ -49,7 +49,7 @@ export function navigate(
   }
 
   const nextState = updateTargetTab(state, paneId, action.tabId, (tab) =>
-    resetAutoRefreshState(pushPageToTabHistory(tab, action.page)),
+    settleAutoRefreshAfterPageChange(pushPageToTabHistory(tab, action.page)),
   );
   // 明示的なタブ指定でも、元画面の選択タブからの遷移は従来どおりペインをアクティブにする。
   return action.tabId && !action.activatePane ? nextState : { ...nextState, activePaneId: paneId };
@@ -92,7 +92,9 @@ export function navigateTab(
       ...p,
       activeTabId: action.tabId,
       tabs: p.tabs.map((t) =>
-        t.id === action.tabId ? resetAutoRefreshState(pushPageToTabHistory(t, action.page)) : t,
+        t.id === action.tabId
+          ? settleAutoRefreshAfterPageChange(pushPageToTabHistory(t, action.page))
+          : t,
       ),
     })),
     activePaneId: paneId,
@@ -109,7 +111,7 @@ export function goBack(state: TabStoreState, action: ScopedTabActionOf<"GO_BACK"
   if (tab.currentIndex <= 0) return state;
   if (tab.pinned) return state;
   return updateTargetTab(state, paneId, action.tabId, (t) =>
-    resetAutoRefreshState({
+    settleAutoRefreshAfterPageChange({
       ...t,
       currentIndex: t.currentIndex - 1,
     }),
@@ -128,7 +130,7 @@ export function goForward(
   if (tab.currentIndex >= tab.history.length - 1) return state;
   if (tab.pinned) return state;
   return updateTargetTab(state, paneId, action.tabId, (t) =>
-    resetAutoRefreshState({
+    settleAutoRefreshAfterPageChange({
       ...t,
       currentIndex: t.currentIndex + 1,
     }),
@@ -148,7 +150,7 @@ export function goToHistoryIndex(
   if (action.index === tab.currentIndex) return state;
   if (tab.pinned) return state;
   return updateTargetTab(state, paneId, action.tabId, (t) =>
-    resetAutoRefreshState({
+    settleAutoRefreshAfterPageChange({
       ...t,
       currentIndex: action.index,
     }),

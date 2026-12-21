@@ -6,7 +6,11 @@ interface ResponseNumber {
   num: number;
 }
 
-// waiting: 自動更新ON直後の再取得を待っている, fetching: その再取得中。
+// 追いつき: 流さずに全件をすぐ表示すること。次の場面で使う。
+// - 初回取得、スレの切り替え、流せない状態（非アクティブ・自動更新OFFなど）の間
+// - 溜まった分を取り込む取得（自動更新ON直後、タブ復帰直後、取得が長く止まっていた後）
+// - 一時停止中に上限を超えて溜まった分の再開時
+// waiting: 溜まった分を取り込む取得の開始を待っている, fetching: その取得中。
 type CatchUpPhase = "none" | "waiting" | "fetching";
 
 interface PlaybackState {
@@ -16,10 +20,23 @@ interface PlaybackState {
   catchUp: CatchUpPhase;
 }
 
-// 一時停止から復帰したときだけ、長時間の未表示分をすぐ表示して末尾を流す。
+// 一時停止から復帰したときだけ、長時間の未表示分を流さずにすぐ表示する。
 // 通常の更新では件数だけで追いつき処理を行うと、速いスレの表示速度が頭打ちになる。
 export const LIVE_CHAT_MAX_PENDING = 30;
-export const LIVE_CHAT_TAIL_COUNT = 10;
+
+// 取得の空白がこの倍率を超えたら、画面オフ・スリープ・非表示で自動更新が止まっていたとみなす。
+// 通常の取得間隔は設定値に通信時間が足される程度で、2倍に届くことはない。
+const SUSPENDED_INTERVAL_RATIO = 2;
+
+/** 前回の取得完了から長く空いた取得は、止まっていた間に溜まった分の取り込みとみなす。 */
+function isFetchAfterSuspension(
+  completedAt: number | null,
+  now: number,
+  intervalMs: number,
+): boolean {
+  if (completedAt === null) return false;
+  return now - completedAt > Math.max(1, intervalMs) * SUSPENDED_INTERVAL_RATIO;
+}
 
 // 少数の新着は待たせすぎず、多いときは実際の取得間隔と新着数からペースを決める。
 export function getLiveChatDelay(pendingCount: number, intervalMs: number): number {
@@ -124,10 +141,10 @@ export function useLiveChatResponses<T extends ResponseNumber>({
   const justResumed = wasPaused && !paused;
   if (wasPaused !== paused) setWasPaused(paused);
   if (justResumed && pending.length > LIVE_CHAT_MAX_PENDING) {
-    // 停止中に溜まった古い分は、再開時だけ入場動作を省いて追いつく。
-    const skippedNum = pending[pending.length - LIVE_CHAT_TAIL_COUNT - 1].num;
-    playback = { ...playback, baseline: skippedNum, released: skippedNum };
-    pending = pending.slice(-LIVE_CHAT_TAIL_COUNT);
+    // 変更理由: 停止中に溜まった分は末尾だけ流すと復帰後もしばらく表示が遅れるため、
+    // 取得の追いつきと同じく全件をすぐ表示する。
+    playback = releaseAll(playback, lastNum);
+    pending = [];
   }
   if (playback !== stored) setPlayback(playback);
   const pendingRef = useLatestRef(pending);
@@ -147,7 +164,9 @@ export function useLiveChatResponses<T extends ResponseNumber>({
     const clock = fetchClockRef.current;
     const now = viewWindow.performance.now();
     const measuredInterval =
-      clock.scope === scope && clock.completedAt !== null ? now - clock.completedAt : intervalMs;
+      clock.scope === scope && clock.completedAt !== null
+        ? Date.now() - clock.completedAt
+        : intervalMs;
     const delay = getLiveChatDelay(
       batch.length,
       measuredInterval > 0 ? measuredInterval : intervalMs,
@@ -185,9 +204,19 @@ export function useLiveChatResponses<T extends ResponseNumber>({
       fetchClockRef.current = { scope, wasFetching: isFetching, completedAt: null };
       return;
     }
-    if (clock.wasFetching && !isFetching) clock.completedAt = viewWindow.performance.now();
+    // 変更理由: スリープ中に止まる時計では空白を測れないため、取得の時刻は壁時計で記録する。
+    const now = Date.now();
+    const hasStartedFetching = !clock.wasFetching && isFetching;
+    if (hasStartedFetching && isFetchAfterSuspension(clock.completedAt, now, intervalMs)) {
+      // 変更理由: 画面オフやスリープから戻った直後の取得は、止まっていた間の数百件を
+      // 空白時間に合わせた低速で流してしまう。自動更新ON直後と同じ追いつきにして全件をすぐ表示する。
+      setPlayback((current) =>
+        current.scope === scope ? { ...current, catchUp: "fetching" } : current,
+      );
+    }
+    if (clock.wasFetching && !isFetching) clock.completedAt = now;
     clock.wasFetching = isFetching;
-  }, [scope, isFetching, viewWindow]);
+  }, [scope, isFetching, intervalMs]);
 
   useEffect(() => {
     // 最後の行の高さをResizeObserverが追従させてから、満了停止や次スレ移動を許可する。

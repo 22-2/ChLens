@@ -18,6 +18,18 @@
   }
 }
 
+/* タッチではホバーできないため、押している間に同じ色で反応を返す。 */
+.browser-shell[data-android="true"]
+  .res:where(:active):not(
+    .res--ng-highlight,
+    .res--highlighted,
+    .res--highlighted-persistent,
+    .res--highlighted-soft,
+    .res--ng-placeholder
+  ) {
+  background-color: var(--sys-color-response-hover);
+}
+
 .res:where(:focus-within):not(
     .res--ng-highlight,
     .res--highlighted,
@@ -32,19 +44,12 @@
  * The resolved state indicator preserves the row's existing background for
  * selection, highlights, and heatmap overlays while still making each state
  * visible at a glance. ResItem resolves overlapping flags before applying it.
- * 変更理由: 自分のレスはEdgeLiveViewerと同じ黄色で囲み、自分への返信は
- * 注意を促すオレンジに割り当てて、利用者が両者を直感的に区別できるようにする。
+ * 変更理由: 自分のレスは「自分」バッジだけで示し、行の枠や左端の色は付けない。
+ * 黄色い枠は実況コメントのOverlayだけで使い、スレッド表示では本文の読みやすさを優先する。
+ * 自分への返信は注意を促すオレンジの左端で示す。
  */
 .res--state-ng {
   border-inline-start-color: var(--sys-color-error);
-}
-
-.res--state-own {
-  border-inline-start-color: var(--sys-color-warning-border);
-  /* 変更理由: 左端の色だけでは長文レスや横幅の広いレスを見落とすため、
-     行全体を黄色の内側枠で囲み、EdgeLiveViewerと同じ「自分」の視認性を保つ。 */
-  box-shadow: inset 0 0 0 1px var(--sys-color-warning-border);
-  border-radius: var(--sys-radius-sm);
 }
 
 .res--state-reply-to-own {
@@ -72,27 +77,22 @@
   color: var(--sys-color-res-heat-hot);
 }
 
+/* 返信10件以上はミニマップの三角と同じ紫にし、本文とミニマップで同じ段階を示す。 */
+.res__num--blaze {
+  color: var(--sys-color-res-heat-blaze);
+}
+
 .res__name {
   font-weight: bold;
   color: var(--sys-color-success);
-}
-
-.res__name--own {
-  color: var(--sys-color-accent);
-}
-
-.res__name--reply-to-own {
-  color: var(--sys-color-warning);
 }
 
 .res__name--state-ng {
   color: var(--sys-color-error);
 }
 
-.res__name--state-own {
-  color: var(--sys-color-accent);
-}
-
+/* 変更理由: 自分のレスの名前欄は色を変えず、「自分」バッジだけで示す。
+   自分への返信の色は解決済みの状態クラスで付け、自分のレスが自分宛てでも名前欄を染めない。 */
 .res__name--state-reply-to-own {
   color: var(--sys-color-warning);
 }
@@ -119,7 +119,7 @@
   /* Use the warning hue so this marker is distinct from the owner's blue. */
   border: 1px solid transparent;
   background: var(--sys-color-warning);
-  color: var(--sys-color-accent-fg);
+  color: var(--sys-color-fg-on-dark);
 }
 
 .res__badge--ng {
@@ -151,9 +151,11 @@
   vertical-align: middle;
 }
 
+/* 年を省いた日付は一行に収め、全文はホバーのツールチップで見せる。 */
 .res__date {
   color: var(--sys-color-table-muted);
   font-size: var(--sys-font-size-sm);
+  white-space: nowrap;
 }
 
 .res__body {
@@ -234,9 +236,10 @@
   text-decoration-style: double;
 }
 
+/* 変更理由: IDの色は出現回数に応じた連続色（getIdHeatColor）をインラインで指定しており、
+   クラス側の色は常に上書きされて効いていなかった。返信数の色と混同しないよう、
+   クラスでは操作できることと強さ（太字）だけを示す。 */
 .res__id--link {
-  /* Repeated IDs use the warm heat color as an intermediate emphasis. */
-  color: var(--sys-color-res-heat-warm);
   cursor: pointer;
 }
 
@@ -245,14 +248,13 @@
 .res__rep--link:hover,
 .res__rep--warm:hover,
 .res__rep--hot:hover,
+.res__rep--blaze:hover,
 .res__open-root-tree-btn:hover {
   text-decoration: underline;
 }
 
 .res__id--freq {
-  /* Frequent IDs use the hot color to call out high-volume posters. */
   cursor: pointer;
-  color: var(--sys-color-res-heat-hot);
   font-weight: 600;
 }
 
@@ -261,16 +263,18 @@
   margin-left: var(--sys-space-4);
 }
 
-/* IDの出現回数による色を保ち、同じ宛先への複数返信は太字と印で区別する。 */
+/* IDの出現回数による色を保ち、同じ宛先への複数返信は太字とバッジで区別する。 */
 .res__id--repeated-reply {
   font-weight: 700;
 }
 
-/* 変更理由: 二重下線は細くて見逃しやすいため、色を継承するアイコンで連投を示す。 */
-.res__id-repeat {
-  display: inline-flex;
+/* 変更理由: アイコンでは意味が伝わりにくいため文字のバッジにする。塗りつぶすと
+   「自分」「返信」のバッジと競合するので、枠線だけにしてIDの出現回数の色を引き継ぐ。 */
+.res__badge--repeated-reply {
   margin-inline-end: var(--sys-space-2);
-  vertical-align: middle;
+  border: 1px solid currentColor;
+  background: transparent;
+  color: inherit;
 }
 
 .res__rep--link {
@@ -279,7 +283,8 @@
 }
 
 .res__rep--warm,
-.res__rep--hot {
+.res__rep--hot,
+.res__rep--blaze {
   font-weight: 600;
   cursor: pointer;
 }
@@ -290,6 +295,10 @@
 
 .res__rep--hot {
   color: var(--sys-color-res-heat-hot);
+}
+
+.res__rep--blaze {
+  color: var(--sys-color-res-heat-blaze);
 }
 
 .res__rep--disabled {
@@ -448,7 +457,7 @@
   inset: 0;
   place-items: center;
   background: var(--sys-color-overlay-media-bg);
-  color: var(--sys-color-accent-fg);
+  color: var(--sys-color-fg-on-dark);
   pointer-events: none;
 }
 .res__thumb:has(+ .res__inline-image--loading) .res__inline-image-loading {
@@ -483,7 +492,7 @@
   padding: var(--sys-space-2);
   border: 0;
   border-radius: var(--sys-radius-sm);
-  color: var(--sys-color-accent-fg);
+  color: var(--sys-color-fg-on-dark);
   background: var(--sys-color-media-badge-bg);
   cursor: pointer;
 }
@@ -629,7 +638,7 @@
   z-index: var(--sys-z-local-raised);
   display: grid;
   place-items: center;
-  color: var(--sys-color-accent-fg);
+  color: var(--sys-color-fg-on-dark);
   pointer-events: none;
 }
 
@@ -648,7 +657,7 @@
   border-radius: var(--sys-radius-pill);
   padding: var(--sys-space-1) var(--sys-space-4);
   background: var(--sys-color-media-badge-bg);
-  color: var(--sys-color-accent-fg);
+  color: var(--sys-color-fg-on-dark);
   font-size: 10px;
   font-weight: 700;
   line-height: 1.4;
@@ -660,6 +669,27 @@
   appearance: none;
   color: inherit;
   cursor: pointer;
+}
+
+/* プレーヤーとサムネイルが離れていても、展開中の動画を見分けられるようにする。 */
+.res__thumb--video[aria-pressed="true"]::before {
+  content: "プレビュー中";
+  position: absolute;
+  inset: 50% auto auto 50%;
+  z-index: var(--sys-z-local-raised);
+  transform: translate(-50%, -50%);
+  white-space: nowrap;
+  border-radius: var(--sys-radius-pill);
+  padding: var(--sys-space-1) var(--sys-space-4);
+  background: var(--sys-color-media-badge-bg);
+  color: var(--sys-color-fg-on-dark);
+  font-size: var(--sys-font-size-xs);
+  font-weight: 700;
+  pointer-events: none;
+}
+
+.res__thumb--video[aria-pressed="true"] .res__thumb-play {
+  display: none;
 }
 
 .res__thumb--post {
@@ -710,7 +740,7 @@
   box-sizing: border-box;
   padding: var(--sys-space-2);
   background: var(--sys-color-media-badge-bg);
-  color: var(--sys-color-accent-fg);
+  color: var(--sys-color-fg-on-dark);
   font-size: var(--sys-font-size-xs);
   text-align: center;
   pointer-events: none;
@@ -790,7 +820,7 @@
   border-radius: var(--sys-radius-pill);
   padding: var(--sys-space-1) var(--sys-space-4);
   background: var(--sys-color-media-badge-bg);
-  color: var(--sys-color-accent-fg);
+  color: var(--sys-color-fg-on-dark);
   font-size: var(--sys-font-size-xs);
   font-weight: 600;
   line-height: 1.4;
@@ -841,7 +871,7 @@
   margin: -20px 0 0 -20px;
   border-radius: var(--sys-radius-pill);
   background: var(--sys-color-media-play-bg);
-  color: var(--sys-color-accent-fg);
+  color: var(--sys-color-fg-on-dark);
   font-size: var(--sys-font-size-lg);
   line-height: 1;
 }
@@ -943,7 +973,7 @@
   width: 1.15em;
   height: 1.15em;
   border-radius: var(--sys-radius-pill);
-  color: var(--sys-color-accent-fg);
+  color: var(--sys-color-fg-on-dark);
   font-size: var(--sys-font-size-xs);
   font-weight: 900;
   line-height: 1;

@@ -1,0 +1,15 @@
+{
+  "location": "https://example.net/test/read.cgi/boardbeta/1700000003/",
+  "title": "ベータ板のスレ",
+  "fetchtime": 1700003000000,
+  "thread_array": [
+    {
+      "num": 1,
+      "id": "id0001",
+      "mname": "名無しさん",
+      "mail": "",
+      "timestamp": 1700000000000,
+      "body": "ベータ板だけにある固有の語句"
+    }
+  ]
+}

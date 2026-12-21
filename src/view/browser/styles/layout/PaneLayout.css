@@ -22,6 +22,16 @@
   border-left: 1px solid var(--sys-color-border);
 }
 
+/* 上下分割では、ペインを縦に積んで境界線を上辺へ移す。 */
+.pane-row[data-pane-direction="column"] {
+  flex-direction: column;
+}
+
+.pane-row[data-pane-direction="column"] > .pane-column + .pane-column {
+  border-left: none;
+  border-top: 1px solid var(--sys-color-border);
+}
+
 .pane-column:not(:only-child)[data-active="true"] {
   box-shadow: inset 0 2px 0 0 var(--sys-color-accent);
 }

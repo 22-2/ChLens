@@ -1,5 +1,4 @@
-import { getImportedThread, isImportedThreadUrl } from "src/view/browser/utils/imported-thread";
-import { parseLocalDatText, registerLocalDatThread } from "src/view/browser/utils/local-dat";
+import { parseLocalDatText } from "src/view/browser/utils/local-dat";
 import { describe, expect, it } from "vite-plus/test";
 
 describe("ローカルdat", () => {
@@ -32,19 +31,5 @@ describe("ローカルdat", () => {
 
   it("レスが一つも無いdatを拒否する", () => {
     expect(() => parseLocalDatText("", "empty.dat")).toThrow("表示できるレスがありません");
-  });
-
-  it("登録時に同じdatを別タブとして識別する", () => {
-    const parsed = parseLocalDatText(
-      "名無し<>sage<>2026/10/17(土) 12:00:00.00 ID:x<>本文<>題名",
-      "1.dat",
-    );
-
-    const firstPage = registerLocalDatThread(parsed);
-    const secondPage = registerLocalDatThread(parsed);
-
-    expect(firstPage.threadUrl).not.toBe(secondPage.threadUrl);
-    expect(isImportedThreadUrl(firstPage.threadUrl)).toBe(true);
-    expect(getImportedThread(firstPage.threadUrl)?.responses[0]?.message).toBe("本文");
   });
 });

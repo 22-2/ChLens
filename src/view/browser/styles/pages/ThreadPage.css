@@ -53,6 +53,16 @@
   z-index: calc(var(--sys-z-minimap) + 1);
 }
 
+/*
+ * 変更理由: フィルタバーを画面上端へ移したときは、タイトルバーの上に重ねて表示する。
+ * 左右の位置と幅は本文ペインに合わせて JavaScript が与える（fixed はペインの境界を越えるため）。
+ */
+.thread-page__filter-bar--viewport {
+  position: fixed;
+  top: 0;
+  z-index: calc(var(--sys-z-minimap) + 1);
+}
+
 .thread-page__responses {
   padding: 0 0 var(--sys-space-10);
 }
@@ -102,6 +112,8 @@
   width: 100%;
   height: 100%;
   cursor: pointer;
+  /* タッチのドラッグをスクロールに奪われず、ポインタ操作として受け取る。 */
+  touch-action: none;
   opacity: 0.82;
   pointer-events: auto;
   transition: opacity var(--sys-duration-slow);
@@ -149,22 +161,15 @@
   cursor: pointer;
 }
 
-.thread-page__floating-toolbar button:hover:not(:disabled) {
+/* 移動ハンドル以外の操作ボタンは .icon-button を付け、ホバー・押下・無効の色を共通の規則に任せる。
+   ここで状態の色を重ねると、押下中のホバーで有効色が消えるなど他のボタンと食い違うため。 */
+.thread-page__floating-toolbar-handle:hover {
   background: var(--sys-color-icon-button-hover-bg);
   color: var(--sys-color-icon-button-hover-fg);
 }
 
 .thread-page__floating-toolbar button:focus-visible {
   outline: var(--sys-border-width-strong) solid var(--sys-color-focus-ring);
-}
-
-.thread-page__floating-toolbar button:disabled {
-  color: var(--sys-color-text-disabled);
-  cursor: default;
-}
-
-.thread-page__floating-toolbar button[aria-pressed="true"] {
-  color: var(--sys-color-icon-button-active-fg);
 }
 
 .thread-page__floating-toolbar .thread-page__floating-toolbar-handle {
@@ -292,6 +297,17 @@
   color: var(--sys-color-text);
 }
 
+.thread-page__toolbar-close {
+  display: grid;
+  flex: none;
+  width: var(--sys-space-10);
+  height: var(--sys-space-10);
+  place-items: center;
+  border: 0;
+  background: transparent;
+  color: var(--sys-color-text-muted);
+}
+
 .thread-page__toolbar-search-input::placeholder {
   color: var(--sys-color-placeholder);
 }
@@ -300,7 +316,8 @@
   border-color: var(--sys-color-focus-ring);
 }
 
-.thread-page__replay-position {
+.thread-page__replay-position,
+.thread-page__read-position {
   display: flex;
   align-items: center;
   gap: var(--sys-space-4);
@@ -310,8 +327,15 @@
   scroll-margin-block: 80px;
 }
 
+/* 変更理由: 既読位置の色を再生位置線とは別の意味トークンにして、ミニマップの既読線と対応させる。 */
+.thread-page__read-position {
+  color: var(--sys-color-read-position);
+}
+
 .thread-page__replay-position::before,
-.thread-page__replay-position::after {
+.thread-page__replay-position::after,
+.thread-page__read-position::before,
+.thread-page__read-position::after {
   content: "";
   flex: 1;
   border-top: 2px solid currentColor;

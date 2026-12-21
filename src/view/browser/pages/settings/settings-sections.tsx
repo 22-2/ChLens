@@ -189,6 +189,13 @@ const ALL_SETTINGS_SECTIONS = [
         options: COLOR_SCHEME_OPTIONS,
       },
       {
+        kind: "string",
+        key: "accent_color_id",
+        title: "アクセント色",
+        description: "カラースキームとは別に、ボタンや選択中の表示に使う色を選びます。",
+        widget: "accent_palette",
+      },
+      {
         kind: "divider",
         id: "thread-filter",
         title: "フィルタ",
@@ -226,6 +233,18 @@ const ALL_SETTINGS_SECTIONS = [
           { const: "auto", title: "自動" },
           { const: "manual", title: "手動" },
         ],
+      },
+      {
+        kind: "divider",
+        id: "res-layout",
+        title: "レスの表示",
+      },
+      {
+        kind: "boolean",
+        key: "thread_compact_layout",
+        title: "レスをコンパクトに表示する",
+        description:
+          "返信先の要約を1行にし、本文の先頭にある返信先のアンカー行を省きます。一度に表示できるレスが増えます。",
       },
       {
         kind: "divider",

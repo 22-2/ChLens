@@ -1,3 +1,4 @@
+import { isTauriAndroidBuild } from "src/app/platform/runtime";
 import type { useTabCommandRunner } from "src/features/tabs/browser/use-tab-command-runner";
 import { clearCachedThreadReadState } from "src/features/thread-list/ui/thread-list-cache";
 import { runCommandRequest } from "src/view/browser/commands/command-runtime";
@@ -7,6 +8,7 @@ import type { useToast } from "src/view/browser/hooks/use-toast";
 import type { useViewSurface } from "src/view/browser/hooks/use-view-surface";
 import { tabActions } from "src/view/browser/state/tabs/tab-store-actions";
 import type { useTabStore } from "src/view/browser/state/tabs/use-tab-store";
+import { requestExternalLink } from "src/view/browser/utils/external-link";
 import type { OmnibarSuggestion } from "src/view/browser/utils/omnibar";
 
 import type { OmnibarSuggestionMenuAction } from "./omnibar-suggestion-menu";
@@ -54,7 +56,11 @@ export function runOmnibarSuggestionMenuAction(
       });
       return;
     case "open-in-browser":
-      deps.viewSurface.window.open(action.url, "_blank", "noopener,noreferrer");
+      if (isTauriAndroidBuild()) {
+        requestExternalLink(action.url);
+      } else {
+        deps.viewSurface.window.open(action.url, "_blank", "noopener,noreferrer");
+      }
       return;
   }
 }

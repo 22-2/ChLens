@@ -1,0 +1,101 @@
+/*
+ * コンパクト表示: レス番号・時刻などのメタ情報を本文の左カラムへ寄せ、ヘッダー行の高さをなくす。
+ * 変更理由: 一度に表示できるレスを増やすため。通常表示のDOMとCSSは変えず、.res--compact のときだけ適用する。
+ * 左カラムの幅は、仮想リストの高さ見積もり（use-thread-virtual-list.ts）と同じ値を使う。
+ */
+.res--compact {
+  display: grid;
+  grid-template-columns: var(--sys-thread-compact-meta-width) minmax(0, 1fr);
+  column-gap: var(--sys-space-4);
+  padding-block: var(--sys-space-2);
+  /* 変更理由: ヘッダー行をなくすとレスの切れ目が見分けにくいため、レスごとに薄い区切り線を引く。 */
+  border-block-end: var(--sys-border-width-thin) solid var(--sys-color-divider-subtle);
+}
+
+.res--compact > .res__header {
+  grid-column: 1;
+  align-content: flex-start;
+  gap: var(--sys-space-1) var(--sys-space-3);
+  min-width: 0;
+}
+
+/* 既定でない名前は左カラムの幅に収め、長いときは省略する。 */
+.res--compact .res__name {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.res--compact > .res__main {
+  grid-column: 2;
+  min-width: 0;
+}
+
+/* 左カラムで本文を字下げしていた余白は不要になる。 */
+.res--compact .res__body {
+  padding-inline-start: 0;
+}
+
+/* IDは本文の右上へ回り込ませ、探しやすさを保ったまま行を増やさない。 */
+.res--compact .res__main > .res__id {
+  float: right;
+  margin-inline-start: var(--sys-space-4);
+}
+
+/* 返信先の要約があるときは、要約と同じ行の右端にIDを置き、IDのための行を増やさない。 */
+.res--compact .res__main-lead {
+  display: flex;
+  align-items: center;
+  gap: var(--sys-space-4);
+}
+
+.res--compact .res__main-lead > .res__reply-preview {
+  flex: 1 1 0;
+  min-width: 0;
+  width: auto;
+}
+
+.res--compact .res__main-lead > .res__id {
+  float: none;
+  flex: none;
+  margin: 0;
+}
+
+/* 日付が切り替わる位置の区切り行。レスごとの日付を省く代わりに、その日の最初のレスの上へ置く。 */
+.res-date-divider {
+  display: flex;
+  align-items: center;
+  gap: var(--sys-space-6);
+  padding: var(--sys-space-3) var(--sys-space-8);
+  color: var(--sys-color-text-muted);
+  font-size: var(--sys-font-size-xs);
+}
+
+.res-date-divider::before,
+.res-date-divider::after {
+  content: "";
+  flex: 1;
+  border-top: var(--sys-border-width-thin) solid var(--sys-color-border);
+}
+
+/*
+ * 次の行が未読バー・再生位置線・日付の区切り行のときは、それらが切れ目を示すため、レスの区切り線を消す。
+ * 変更理由: 2本の線が並んで重なって見えるのを避ける。線は消すが、高さは変えないよう色だけを透明にする。
+ */
+.virtual-res-list__item:has(
+    + .virtual-res-list__item
+      > :is(.thread-page__read-position, .thread-page__replay-position, .res-date-divider)
+  )
+  > .res--compact {
+  border-block-end-color: transparent;
+}
+
+/*
+ * 一番下のレスには区切り線を出さない。下に続くレスがないため、線だけが残って見える。
+ * 変更理由: 仮想リストは描画範囲の最後の行が最後の子になる。途中をスクロールしているときの最後の行は
+ * 範囲外に描画されるため見えず、最下部まで来たときだけ最後のレスに効く。
+ */
+.virtual-res-list__item:last-child > .res--compact {
+  border-block-end-color: transparent;
+}

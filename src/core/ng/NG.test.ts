@@ -145,6 +145,38 @@ hide:
   });
 });
 
+describe("数値文字参照を含むレス", () => {
+  beforeEach(() => configStore.clear());
+
+  it("Shift_JISのDATで数値文字参照になった絵文字も、絵文字を書いたルールで判定する", () => {
+    configStore.set("ngwords", 'hide:\n  when body contains "ゲラゲラ🤪"');
+    const { invalidateCache, isNGThread } = createNG(deps);
+    invalidateCache();
+
+    expect(
+      isNGThread(
+        { num: 43, name: "名無し", mail: "", message: "ゲラゲラ&#129322;無料で使わせて<br>くれる" },
+        "title",
+        "https://example.com/test/read.cgi/board/1/",
+      ),
+    ).toMatchObject({ type: "Body" });
+  });
+
+  it("名前付き文字参照は従来どおり書き換えずに判定する", () => {
+    configStore.set("ngwords", 'hide:\n  when body contains "&gt;&gt;1"');
+    const { invalidateCache, isNGThread } = createNG(deps);
+    invalidateCache();
+
+    expect(
+      isNGThread(
+        { num: 2, name: "名無し", mail: "", message: "&gt;&gt;1 見て" },
+        "title",
+        "https://example.com/test/read.cgi/board/1/",
+      ),
+    ).not.toBeNull();
+  });
+});
+
 describe("類似画像NG", () => {
   beforeEach(() => configStore.clear());
 

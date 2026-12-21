@@ -61,6 +61,8 @@
   --ref-color-blue-900: #0000cc;
   --ref-color-blue-link: #1a0dab;
   --ref-color-purple-700: #681da8;
+  /* 返信が多いレスの強調専用。暗い紫（purple-700）は小さな三角だと沈んで見えるため、彩度の高い赤紫にする。 */
+  --ref-color-blaze: #c026d3;
   --ref-color-yellow-100: #ffffcc;
   --ref-color-yellow-200: #fff5a8;
   --ref-color-yellow-50: #fef7e0;
@@ -90,6 +92,7 @@
   --ref-color-dark-blue-600: #1a6fc4;
   --ref-color-dark-blue-700: #1558a4;
   --ref-color-dark-purple-300: #c58af9;
+  --ref-color-dark-blaze: #e879f9;
   --ref-color-dark-yellow-100: #3c3a1e;
   --ref-color-dark-yellow-300: #5f5720;
   --ref-color-dark-yellow-600: #fdd663;
@@ -99,6 +102,26 @@
   --ref-color-dark-orange-700: #fba94c;
   --ref-color-dark-red-600: #f28b82;
   --ref-color-dark-bookmark-yellow: #fdd663;
+
+  /* Berry-newの暗い面と赤紫、淡い紫のリンクを再現する。ライトは同系色で読みやすく調整する。 */
+  --ref-color-berry-base: #0a0a0a;
+  --ref-color-berry-raised: #1c1c1c;
+  --ref-color-berry-control: #272727;
+  --ref-color-berry-border: #444;
+  --ref-color-berry-muted: #a4a4aa;
+  --ref-color-berry-text: #f5f5f5;
+  --ref-color-berry-accent: #aa234b;
+  --ref-color-berry-accent-hover: #8e1c3e;
+  --ref-color-berry-link: #bea5d2;
+  --ref-color-berry-selection: #6e0a50;
+  --ref-color-berry-light-surface: #fff9fa;
+  --ref-color-berry-light-raised: #f8eef1;
+  --ref-color-berry-light-control: #f0dfe5;
+  --ref-color-berry-light-border: #ddc1ca;
+  --ref-color-berry-light-muted: #725c64;
+  --ref-color-berry-light-text: #2d2025;
+  --ref-color-berry-light-accent: #982044;
+  --ref-color-berry-light-accent-hover: #761936;
 
   /* ミッドナイトは暗い青灰色の面と紫寄りのアクセントで階層を作る。 */
   --ref-color-midnight-base: #10131a;
@@ -118,6 +141,26 @@
   --ref-color-midnight-light-text: #202738;
   --ref-color-midnight-light-accent: #51489d;
   --ref-color-midnight-light-accent-hover: #40377e;
+
+  /* アクセント色の選択肢。Tailwind CSS の500番台を基準にし、themes.css の data-accent で選ぶ。 */
+  --ref-color-accent-red-500: #ef4444;
+  --ref-color-accent-orange-500: #f97316;
+  --ref-color-accent-amber-500: #f59e0b;
+  --ref-color-accent-yellow-500: #eab308;
+  --ref-color-accent-lime-500: #84cc16;
+  --ref-color-accent-green-500: #22c55e;
+  --ref-color-accent-emerald-500: #10b981;
+  --ref-color-accent-teal-500: #14b8a6;
+  --ref-color-accent-cyan-500: #06b6d4;
+  --ref-color-accent-sky-500: #0ea5e9;
+  --ref-color-accent-blue-500: #3b82f6;
+  --ref-color-accent-indigo-500: #6366f1;
+  --ref-color-accent-violet-500: #8b5cf6;
+  --ref-color-accent-purple-500: #a855f7;
+  --ref-color-accent-fuchsia-500: #d946ef;
+  --ref-color-accent-pink-500: #ec4899;
+  --ref-color-accent-rose-500: #f43f5e;
+  --ref-color-accent-slate-500: #64748b;
 
   /* Reference effects and typography. */
   --ref-color-alpha-black-05: rgb(0 0 0 / 5%);
@@ -191,6 +234,8 @@
   /* 展開画像が本文全体を占めないよう、元画像の比率を保ったまま大きさを制限する。 */
   --ref-thread-inline-image-max-width: 480px;
   --ref-thread-inline-image-max-height: 60vh;
+  /* コンパクト表示の左カラム。4桁のレス番号と「hh:mm:ss」が1行に収まる幅にする。 */
+  --ref-thread-compact-meta-width: 104px;
   --ref-space-1: 2px;
   --ref-space-2: 4px;
   --ref-space-3: 6px;
@@ -288,6 +333,7 @@
   --sys-size-range-thumb-inset: var(--ref-space-4);
   --sys-thread-inline-image-max-width: var(--ref-thread-inline-image-max-width);
   --sys-thread-inline-image-max-height: var(--ref-thread-inline-image-max-height);
+  --sys-thread-compact-meta-width: var(--ref-thread-compact-meta-width);
   /* 狭いサイドパネルでも3列ほど並び、画像の内容を見分けられる大きさにする。 */
   --sys-size-side-panel-image-tile: calc(var(--ref-space-16) * 2);
   /* 縦長のサイドパネルでは本文欄の高さを確保し、数行の返信を見渡せるようにする。 */

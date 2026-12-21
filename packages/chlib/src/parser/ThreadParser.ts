@@ -1,3 +1,5 @@
+import { DomUtils, parseDocument } from "htmlparser2";
+
 import type { ChURL } from "../url/ChURL";
 import { decodeCharReference } from "../utils/entities";
 import { toCanonicalThread } from "./ThreadModelAdapter";
@@ -264,12 +266,87 @@ const parseCurrentNetThread = (text: string): ParsedThread | null => {
   return thread.res.length > 0 ? thread : null;
 };
 
+const hasClass = (classes: string | undefined, name: string): boolean =>
+  (classes ?? "").split(/\s+/).includes(name);
+
+/** ボタンとtime要素を使う新しいread.cgiのレス形式を解析する。 */
+const parseButtonNetThread = (text: string): ParsedThread | null => {
+  // 旧形式の通常更新ではHTMLパーサーを起動せず、従来の解析結果と速度を保つ。
+  if (!/<button\b[^>]*\bclass=["'][^"']*\bpostid\b/i.test(text)) return null;
+
+  const document = parseDocument(text, { decodeEntities: false });
+  const posts = DomUtils.findAll(
+    (element) =>
+      element.name === "div" &&
+      /^\d+$/.test(element.attribs.id ?? "") &&
+      hasClass(element.attribs.class, "post"),
+    document.children,
+  );
+  const thread: ParsedThread = { res: [] };
+  const title = DomUtils.findOne(
+    (element) => element.attribs.id === "threadtitle",
+    document.children,
+  );
+  if (title)
+    thread.title = removeNeedlessFromTitle(
+      decodeCharReference(DomUtils.getInnerHTML(title, { decodeEntities: false })),
+    );
+
+  for (const post of posts) {
+    const findClass = (name: string) =>
+      DomUtils.findOne((element) => hasClass(element.attribs.class, name), post.children);
+    const header = findClass("post-header");
+    const username = findClass("postusername");
+    const content = findClass("post-content");
+    if (!header || !username || !content) continue;
+
+    const bold = DomUtils.findOne((element) => element.name === "b", username.children);
+    const mailLink = bold
+      ? DomUtils.findOne(
+          (element) => element.name === "a" && /^mailto:/i.test(element.attribs.href ?? ""),
+          bold.children,
+        )
+      : null;
+    const name = bold
+      ? DomUtils.getInnerHTML(bold, { decodeEntities: false }).replace(
+          /<\/?(?:a|font)\b[^>]*>/gi,
+          "",
+        )
+      : "";
+    const date = DomUtils.findOne(
+      (element) => hasClass(element.attribs.class, "date"),
+      header.children,
+    );
+    const uid = DomUtils.findOne(
+      (element) => hasClass(element.attribs.class, "uid"),
+      header.children,
+    );
+    // IDの子要素にある投稿数はIDそのものではないため、直下のテキストだけを使う。
+    const uidText = uid?.children
+      .filter((child) => child.type === "text")
+      .map((child) => child.data)
+      .join("")
+      .trim();
+    const id = normalizeHtmlPostId(post.attribs["data-userid"]) ?? normalizeHtmlPostId(uidText);
+    thread.res.push({
+      name: normalizeResName(name),
+      mail: mailLink?.attribs.href?.replace(/^mailto:/i, "") ?? "",
+      message: DomUtils.getInnerHTML(content, { decodeEntities: false }).replace(/^ /, ""),
+      other: [date ? DomUtils.textContent(date).trim() : "", uidText].filter(Boolean).join(" "),
+      ...(id ? { id } : {}),
+    });
+  }
+
+  if (text.includes('<div class="stoplight stopred stopdone">')) thread.expired = true;
+  return thread.res.length > 0 ? thread : null;
+};
+
 export const parseNetThread = (text: string): ParsedThread | null => {
   let titleReg = /<h1 [^<>]*>(.*)\n?<\/h1>/;
   let reg: RegExp;
   let separator: string;
 
-  const currentThread = parseCurrentNetThread(text);
+  const currentThread = parseButtonNetThread(text) ?? parseCurrentNetThread(text);
   if (currentThread) return currentThread;
 
   if (

@@ -23,6 +23,7 @@ function TopBarHarness({
   const [filter, setFilter] = useState<ThreadFilter>("all");
   const {
     activeTopBar,
+    filterBarPlacement,
     closeTopBar,
     closeTopBarPreservingFilter,
     openFilterToolbar,
@@ -40,6 +41,7 @@ function TopBarHarness({
   return (
     <div>
       <output data-testid="active-top-bar">{activeTopBar}</output>
+      <output data-testid="filter-bar-placement">{filterBarPlacement}</output>
       <output data-testid="search-focus-key">{searchFocusKey}</output>
       <output data-testid="suppress-initial-focus">{String(suppressInitialFocus)}</output>
       <output data-testid="search-query">{searchQuery}</output>
@@ -130,16 +132,39 @@ describe("useThreadTopBar", () => {
     expect(screen.getByTestId("active-top-bar")).toHaveTextContent("filter");
   });
 
-  it("対象タブへのフィルタバー開閉操作でフィルタバーを開閉する", () => {
+  it("フィルタボタンは閉じる、スレ上端、画面上端の順に切り替え、画面上端から閉じる", () => {
     render(<TopBarHarness />);
-
-    fireEvent.click(screen.getByRole("button", { name: "set filter" }));
 
     act(() => {
       toggleFilterForTab(window, "tab-1");
     });
-
     expect(screen.getByTestId("active-top-bar")).toHaveTextContent("filter");
+    expect(screen.getByTestId("filter-bar-placement")).toHaveTextContent("thread");
+
+    act(() => {
+      toggleFilterForTab(window, "tab-1");
+    });
+    expect(screen.getByTestId("active-top-bar")).toHaveTextContent("filter");
+    expect(screen.getByTestId("filter-bar-placement")).toHaveTextContent("viewport");
+
+    act(() => {
+      toggleFilterForTab(window, "tab-1");
+    });
+    expect(screen.getByTestId("active-top-bar")).toHaveTextContent("none");
+    expect(screen.getByTestId("filter-bar-placement")).toHaveTextContent("thread");
+  });
+
+  it("絞り込み中のフィルタボタンは画面上端へ移してから閉じ、閉じると絞り込みを解除する", () => {
+    render(<TopBarHarness />);
+
+    fireEvent.click(screen.getByRole("button", { name: "open filter" }));
+    fireEvent.click(screen.getByRole("button", { name: "set filter" }));
+    act(() => {
+      toggleFilterForTab(window, "tab-1");
+    });
+
+    expect(screen.getByTestId("filter-bar-placement")).toHaveTextContent("viewport");
+    expect(screen.getByTestId("filter")).toHaveTextContent("image");
 
     act(() => {
       toggleFilterForTab(window, "tab-1");
@@ -147,6 +172,39 @@ describe("useThreadTopBar", () => {
 
     expect(screen.getByTestId("active-top-bar")).toHaveTextContent("none");
     expect(screen.getByTestId("filter")).toHaveTextContent("all");
+  });
+
+  it("画面上端から閉じた後に開き直すと、スレ上端から始まる", () => {
+    render(<TopBarHarness />);
+
+    fireEvent.click(screen.getByRole("button", { name: "open filter" }));
+    act(() => {
+      toggleFilterForTab(window, "tab-1");
+    });
+    expect(screen.getByTestId("filter-bar-placement")).toHaveTextContent("viewport");
+
+    act(() => {
+      toggleFilterForTab(window, "tab-1");
+    });
+    fireEvent.click(screen.getByRole("button", { name: "open filter" }));
+
+    expect(screen.getByTestId("active-top-bar")).toHaveTextContent("filter");
+    expect(screen.getByTestId("filter-bar-placement")).toHaveTextContent("thread");
+  });
+
+  it("常時表示のときはフィルタボタンでスレ上端と画面上端を行き来し、閉じない", () => {
+    render(<TopBarHarness pinnedOpen />);
+
+    act(() => {
+      toggleFilterForTab(window, "tab-1");
+    });
+    expect(screen.getByTestId("filter-bar-placement")).toHaveTextContent("viewport");
+
+    act(() => {
+      toggleFilterForTab(window, "tab-1");
+    });
+    expect(screen.getByTestId("filter-bar-placement")).toHaveTextContent("thread");
+    expect(screen.getByTestId("active-top-bar")).toHaveTextContent("filter");
   });
 
   it("別タブや非アクティブなスレッドには開閉操作を届けない", () => {

@@ -15,6 +15,12 @@ const ANCHOR_REG =
   /(?:(?:&gt;|＞){1,2}|>>)([\d\uff10-\uff19]+(?:[-\u30fc][\d\uff10-\uff19]+)?(?:\s*[,、]\s*[\d\uff10-\uff19]+(?:[-\u30fc][\d\uff10-\uff19]+)?)*)/g;
 const FW_NUM_REG = /[\uff10-\uff19]/g;
 
+/** 複数指定や範囲指定は、展開結果が1件でも単独アンカーとして扱わない。 */
+export function hasSingleSimpleReplyAnchor(message: string): boolean {
+  const matches = [...message.matchAll(ANCHOR_REG)];
+  return matches.length === 1 && /^[\d\uff10-\uff19]+$/.test(matches[0][1]);
+}
+
 export function parseReplyAnchorTargets(message: string): number[] {
   const targets: number[] = [];
   ANCHOR_REG.lastIndex = 0;

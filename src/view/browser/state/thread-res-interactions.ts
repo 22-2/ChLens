@@ -3,6 +3,7 @@ export interface ThreadResInteractions {
   showAnchor: (targets: number[], rect: DOMRect, label: string) => void;
   hideAnchor: () => void;
   openReplies: (resNum: number, x: number, y: number) => void;
+  openRootReplyTree: (resNum: number, x: number, y: number) => void;
 }
 const entries = new Map<string, { threadUrl: string; handlers: ThreadResInteractions }>();
 

@@ -21,6 +21,25 @@ const CONFIG_STRING_NAME = "ngwords";
 const GENERAL_DEBUG_CONFIG_KEY = "debug_log";
 const logger = createLogger("NG");
 
+const NUMERIC_CHAR_REFERENCE_PATTERN = /&#(?:(\d+)|[xX]([\dA-Fa-f]+));/g;
+
+/**
+ * レスの文字列にある数値文字参照（&#129322; など）だけを文字へ戻す。
+ *
+ * 変更理由: Shift_JISのDATでは絵文字など表せない文字が数値文字参照のまま届くため、
+ * 画面では「ゲラゲラ🤪」と見えても、ルールに書いた絵文字と本文が一致しなかった。
+ * &gt; などの名前付き参照は、既存の正規表現ルールが前提にしている場合があるため残す。
+ */
+function decodeNumericCharReferences(value: string): string {
+  if (!value.includes("&#")) return value;
+  return value.replace(NUMERIC_CHAR_REFERENCE_PATTERN, (match, dec?: string, hex?: string) => {
+    const codePoint = dec != null ? Number.parseInt(dec, 10) : Number.parseInt(hex ?? "", 16);
+    // 範囲外の値は fromCodePoint が例外を投げるため、元の表記のまま照合する。
+    if (!Number.isInteger(codePoint) || codePoint < 0 || codePoint > 0x10ffff) return match;
+    return String.fromCodePoint(codePoint);
+  });
+}
+
 /** NG 判定と設定の読み書きに必要なサービス。呼び出し側が渡す（C-2）。 */
 export type NGDeps = Pick<CorePorts, "config" | "message" | "notice">;
 
@@ -229,10 +248,10 @@ export function createNG(deps: NGDeps) {
     title: string,
     url: string,
   ): ResponseRuleContext {
-    const name = toText(raw.name);
-    const mail = toText(raw.mail);
-    const other = toText(raw.other);
-    const body = toText(raw.message);
+    const name = decodeNumericCharReferences(toText(raw.name));
+    const mail = decodeNumericCharReferences(toText(raw.mail));
+    const other = decodeNumericCharReferences(toText(raw.other));
+    const body = decodeNumericCharReferences(toText(raw.message));
     const anchorCount =
       typeof raw.anchorCount === "number" && Number.isFinite(raw.anchorCount)
         ? raw.anchorCount

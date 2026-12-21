@@ -15,13 +15,23 @@ export function getPopupViewportBounds(
   targetDocument: Document = targetWindow.document,
 ): PopupViewportBounds {
   const statusBar = targetDocument.querySelector(".status-bar");
-  let bottom = targetWindow.innerHeight;
+  const viewport = targetWindow.visualViewport;
+  let bottom = viewport ? viewport.offsetTop + viewport.height : targetWindow.innerHeight;
 
   if (isHTMLElementInWindow(statusBar, targetWindow)) {
     const statusBarRect = statusBar.getBoundingClientRect();
     if (statusBarRect.height > 0 && statusBarRect.top >= 0 && statusBarRect.top < bottom) {
       bottom = statusBarRect.top;
     }
+  }
+
+  // Androidのナビゲーションは画面下にあるため、その上端までに収める。
+  const mobileBar = targetDocument.querySelector(
+    '.browser-shell[data-android="true"] .nav-bar--mobile',
+  );
+  if (isHTMLElementInWindow(mobileBar, targetWindow)) {
+    const rect = mobileBar.getBoundingClientRect();
+    if (rect.height > 0 && rect.top >= 0 && rect.top < bottom) bottom = rect.top;
   }
 
   return {
@@ -33,6 +43,9 @@ export function getPopupViewportBounds(
     height: Math.max(0, bottom),
   };
 }
+
+/** Androidのポップアップが画面を占拠しないよう、表示領域に対する高さの上限比率を決める。 */
+const ANDROID_POPUP_MAX_HEIGHT_RATIO = 0.5;
 
 /**
  * ポップアップ要素がビューポートからはみ出さないよう位置を補正する。
@@ -47,7 +60,7 @@ function adjustPopupOverflow(
   targetDocument: Document,
   aboveY?: number,
 ): void {
-  const rect = el.getBoundingClientRect();
+  let rect = el.getBoundingClientRect();
   // 変更理由: 非表示タブ（display:none）の中では寸法も座標も0になり、左上にはみ出していると誤判定して
   // 位置を margin へ書き換えていた。表示された時のResizeObserverで正しい寸法を測り直せば足りるので、
   // 寸法が無い間は補正せず、保存されている位置をそのまま残す。
@@ -55,6 +68,13 @@ function adjustPopupOverflow(
     return;
   }
   const viewport = getPopupViewportBounds(targetWindow, targetDocument);
+  if (targetDocument.querySelector('.browser-shell[data-android="true"]')) {
+    // 高いポップアップは位置だけでは収まらないため、本文を内側でスクロールできる高さに制限する。
+    // 画面の大半を覆うと背後のスレが見えなくなるので、表示領域の半分程度までに抑える。
+    const fitHeight = Math.max(0, viewport.height - margin * 2);
+    el.style.maxHeight = `${Math.min(fitHeight, viewport.height * ANDROID_POPUP_MAX_HEIGHT_RATIO)}px`;
+    rect = el.getBoundingClientRect();
+  }
   // offsetParent の viewport 上の位置を取得し、absolute 座標系での補正量を計算する。
   // offsetParent が null (body 直下など) の場合は {left:0, top:0} とみなす。
   const cb = el.offsetParent?.getBoundingClientRect() ?? { left: 0, top: 0 };
@@ -105,12 +125,13 @@ export function useAdjustOverflow(
   ref: RefObject<HTMLElement | null>,
   margin = 8,
   aboveY?: number,
+  enabled = true,
 ): void {
   // 変更理由: useEffectは描画後に遅れて走るため、はみ出した位置が一瞬見えてから補正されてガクッと動いていた。
   // useLayoutEffectで描画直後の初回補正を画面に出る前に終わらせる。
   useLayoutEffect(() => {
     const el = ref.current;
-    if (!el) return;
+    if (!el || !enabled) return;
 
     const targetDocument = el.ownerDocument;
     const targetWindow = targetDocument.defaultView ?? globalThis.window;
@@ -118,6 +139,8 @@ export function useAdjustOverflow(
     adjust();
 
     targetWindow.addEventListener("resize", adjust);
+    targetWindow.visualViewport?.addEventListener("resize", adjust);
+    targetWindow.visualViewport?.addEventListener("scroll", adjust);
 
     const ResizeObserverConstructor = targetWindow.ResizeObserver;
     const resizeObserver =
@@ -130,7 +153,9 @@ export function useAdjustOverflow(
 
     return () => {
       targetWindow.removeEventListener("resize", adjust);
+      targetWindow.visualViewport?.removeEventListener("resize", adjust);
+      targetWindow.visualViewport?.removeEventListener("scroll", adjust);
       resizeObserver?.disconnect();
     };
-  }, [aboveY, margin, ref]);
+  }, [aboveY, enabled, margin, ref]);
 }

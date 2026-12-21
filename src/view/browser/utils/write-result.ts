@@ -2,10 +2,20 @@ import {
   isWriteResultPageUrl as isChLibWriteResultPageUrl,
   resolveWriteAuthCodeUrl as resolveChLibWriteAuthCodeUrl,
 } from "packages/chlib/src/index";
+import { createLogger } from "src/app/logger";
 import type { WriteConfirmationPage } from "src/view/browser/utils/write-confirmation";
 
+const logger = createLogger("write");
+
 export type WriteResultMessage =
-  | { type: "success"; message?: number | string }
+  | {
+      type: "success";
+      message?: number | string;
+      /** 掲示板が X-Resnum で返した投稿先のレス番号。 */
+      resNum?: number;
+      /** 次スレへ転送されたときに X-PostPlace で返る投稿先（`板/スレッドキー`）。 */
+      postPlace?: string;
+    }
   | { type: "confirm"; page?: WriteConfirmationPage }
   | { type: "auth-code"; code: string; url: string }
   | { type: "error"; message?: string };
@@ -107,4 +117,29 @@ export function classifyWriteResult(page: WriteResultPageData): WriteResultMessa
   }
 
   return null;
+}
+
+/** X-Resnum の値を正のレス番号として読む。数字以外なら使わない。 */
+export function parseResNumHeader(rawValue: string | undefined): number | undefined {
+  if (rawValue == null || !/^\d+$/.test(rawValue.trim())) return undefined;
+  const resNum = Number(rawValue.trim());
+  return Number.isSafeInteger(resNum) && resNum > 0 ? resNum : undefined;
+}
+
+/**
+ * 投稿したスレのURLが X-PostPlace（`板/スレッドキー`）と同じスレを指すか。
+ * X-PostPlace が無いときは、投稿したスレにそのまま書き込まれたとみなす。
+ */
+export function isPostedToThread(postPlace: string | undefined, threadUrl: string): boolean {
+  if (postPlace == null || postPlace === "") return true;
+  let pathname: string;
+  try {
+    pathname = new URL(threadUrl).pathname;
+  } catch (error) {
+    logger.error("投稿先の照合でスレッドURLを解釈できませんでした:", { threadUrl, error });
+    return false;
+  }
+  const segments = pathname.split("/").filter((segment) => segment !== "");
+  const [board, key] = postPlace.split("/");
+  return segments.some((segment, index) => segment === board && segments[index + 1] === key);
 }

@@ -2,6 +2,7 @@ import "@testing-library/jest-dom/vitest";
 import "fake-indexeddb/auto";
 
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import * as runtime from "src/app/platform/runtime";
 import * as snapshots from "src/features/thread-list/ui/thread-list-snapshots";
 import { container } from "src/service-container";
 import type { BookmarkUpdatedHandler } from "src/test-support/navigation-bar-mocks";
@@ -35,6 +36,7 @@ import {
 } from "src/view/browser/commands/command-palette-store";
 import { registerFilterToggle } from "src/view/browser/extension/page-actions";
 import { NavigationBar } from "src/view/browser/shell/NavigationBar";
+import * as clipboard from "src/view/browser/utils/clipboard";
 import {
   setFilterToolbarOpen,
   setFilterToolbarPinned,
@@ -147,6 +149,149 @@ describe("NavigationBar", () => {
     bookmarkState.urls = new Set<string>();
     viewTab.history = [...defaultHistory];
     viewTab.currentIndex = 1;
+  });
+
+  it("Androidでは操作バーからパレットとメニューを開閉する", async () => {
+    const android = vi.spyOn(runtime, "isTauriAndroidBuild").mockReturnValue(true);
+    render(<NavigationBar mobileWriteAction={<button aria-label="書き込みパネルを開閉" />} />);
+
+    expect(screen.queryByPlaceholderText("URLを入力")).not.toBeInTheDocument();
+    expect(
+      Array.from(
+        document.querySelectorAll(".nav-bar--mobile > button"),
+        (button) => button.getAttribute("aria-label") ?? button.getAttribute("title"),
+      ),
+    ).toEqual(["コマンドパレット", "書き込みパネルを開閉", "更新", "フィルターを開閉", "メニュー"]);
+    expect(screen.getByRole("button", { name: "書き込みパネルを開閉" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "更新" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "フィルターを開閉" })).toBeInTheDocument();
+    const palette = screen.getByRole("button", { name: "コマンドパレット" });
+    fireEvent.click(palette);
+    const input = await screen.findByPlaceholderText("URLを入力");
+    expect(input).toHaveFocus();
+    expect(await screen.findByRole("option", { name: "コマンド モード" })).toBeInTheDocument();
+    expect(palette).toHaveAttribute("aria-pressed", "true");
+    fireEvent.pointerDown(palette);
+    fireEvent.click(palette);
+    expect(screen.queryByPlaceholderText("URLを入力")).not.toBeInTheDocument();
+
+    const menu = screen.getByTitle("メニュー");
+    expect(menu.querySelector("svg")).toBeInTheDocument();
+    expect(menu).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(menu);
+    expect(menu).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("button", { name: "設定を開く" })).toBeInTheDocument();
+    android.mockRestore();
+  });
+
+  it("ホームの先頭にクリップボードのスレURLを表示して開く", async () => {
+    const url = "https://example.com/test/read.cgi/board/1234567890/";
+    const read = vi.spyOn(clipboard, "readClipboardText").mockResolvedValue(url);
+    try {
+      render(<NavigationBar />);
+      openUrlBar();
+      const option = await screen.findByRole("option", { name: /クリップボードのURLを開く/ });
+      const list = screen.getByRole("listbox", { name: "候補" });
+      expect(within(list).getAllByRole("option")[0]).toBe(option);
+      fireEvent.click(option);
+      expect(dispatchMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: expect.any(String),
+          page: expect.objectContaining({
+            type: "thread",
+            threadUrl: expect.stringContaining("1234567890"),
+          }),
+        }),
+      );
+    } finally {
+      read.mockRestore();
+    }
+  });
+
+  it("クリップボードがURLでない場合はホームに候補を表示しない", async () => {
+    const read = vi.spyOn(clipboard, "readClipboardText").mockResolvedValue("URLではない文字列");
+    try {
+      render(<NavigationBar />);
+      openUrlBar();
+      await waitFor(() => expect(read).toHaveBeenCalled());
+      expect(
+        screen.queryByRole("option", { name: /クリップボードのURLを開く/ }),
+      ).not.toBeInTheDocument();
+    } finally {
+      read.mockRestore();
+    }
+  });
+
+  it("クリップボードの候補を矢印キーで選んで開ける", async () => {
+    const read = vi
+      .spyOn(clipboard, "readClipboardText")
+      .mockResolvedValue("https://example.com/test/read.cgi/board/1234567890/");
+    try {
+      render(<NavigationBar />);
+      openUrlBar();
+      const input = await screen.findByPlaceholderText("URLを入力");
+      const option = await screen.findByRole("option", { name: /クリップボードのURLを開く/ });
+      fireEvent.keyDown(input, { key: "ArrowDown" });
+      fireEvent.keyDown(input, { key: "ArrowUp" });
+      expect(option).toHaveAttribute("aria-selected", "true");
+      fireEvent.keyDown(input, { key: "Enter" });
+      expect(dispatchMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          page: expect.objectContaining({ type: "thread" }),
+        }),
+      );
+    } finally {
+      read.mockRestore();
+    }
+  });
+
+  it("Androidのパレット候補はキーボード表示時も下部の操作バーを避ける", async () => {
+    const android = vi.spyOn(runtime, "isTauriAndroidBuild").mockReturnValue(true);
+    const viewport = Object.assign(new EventTarget(), { height: 500, offsetTop: 0 });
+    vi.stubGlobal("visualViewport", viewport);
+    try {
+      render(<NavigationBar />);
+      const bar = document.querySelector<HTMLElement>(".nav-bar--mobile")!;
+      Object.defineProperty(bar, "offsetHeight", { value: 52 });
+      fireEvent.click(screen.getByRole("button", { name: "コマンドパレット" }));
+      const popup = (await screen.findByRole("listbox", { name: "候補" })).parentElement!;
+      expect(popup.style.getPropertyValue("--omnibar-available-height")).toBe("448px");
+      viewport.height = 300;
+      viewport.dispatchEvent(new Event("resize"));
+      expect(popup.style.getPropertyValue("--omnibar-available-height")).toBe("248px");
+    } finally {
+      vi.unstubAllGlobals();
+      android.mockRestore();
+    }
+  });
+
+  it("Androidでは現在の画面で利用できない更新とフィルタを表示しない", () => {
+    const android = vi.spyOn(runtime, "isTauriAndroidBuild").mockReturnValue(true);
+    viewTab.history = [{ type: "settings", title: "設定" }];
+    viewTab.currentIndex = 0;
+    render(<NavigationBar />);
+
+    expect(screen.getByRole("button", { name: "コマンドパレット" })).toBeInTheDocument();
+    expect(screen.getByTitle("メニュー")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "更新" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "フィルターを開閉" })).not.toBeInTheDocument();
+    android.mockRestore();
+  });
+
+  it("可視領域が縮むと候補欄の高さを追従させる", () => {
+    const viewport = Object.assign(new EventTarget(), { height: 500, offsetTop: 0 });
+    vi.stubGlobal("visualViewport", viewport);
+    try {
+      render(<NavigationBar />);
+      openUrlBar();
+      const popup = screen.getByRole("listbox", { name: "候補" }).parentElement!;
+      expect(popup.style.getPropertyValue("--omnibar-available-height")).toBe("500px");
+      viewport.height = 300;
+      viewport.dispatchEvent(new Event("resize"));
+      expect(popup.style.getPropertyValue("--omnibar-available-height")).toBe("300px");
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("URLバー候補は『タイトル URL』の並びで表示し、お気に入りを優先する", async () => {
@@ -302,6 +447,10 @@ describe("NavigationBar", () => {
       await screen.findByRole("status", { name: "表示 50 件 / 一致 70 件" }),
     ).toHaveTextContent("50 / 70");
     expect(screen.getAllByRole("option")).toHaveLength(50);
+    const list = screen.getByRole("listbox", { name: "候補" });
+    const count = screen.getByRole("status", { name: "表示 50 件 / 一致 70 件" });
+    expect(list.parentElement).toBe(count.parentElement);
+    expect(list).not.toContainElement(count);
     fireEvent.change(screen.getByPlaceholderText("お気に入りを検索..."), {
       target: { value: "保存済み 0" },
     });
@@ -690,13 +839,9 @@ describe("NavigationBar", () => {
       });
     });
 
-    // URLバー側に複製しても、既存のメニュー操作は引き続き表示する。
+    // 操作はURLバーに集約し、メニュー上段には重複させない。
     fireEvent.click(screen.getByTitle("メニュー"));
-    expect(
-      screen.getByRole("button", {
-        name: "お気に入りから削除",
-      }),
-    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "お気に入りから削除" })).not.toBeInTheDocument();
   });
 
   it("設定ボタンをメニューのアイコン操作列に表示する", () => {
@@ -739,7 +884,7 @@ describe("NavigationBar", () => {
       button.getAttribute("title"),
     );
 
-    expect(buttons).toEqual(["フィルターを開閉", "メニュー"]);
+    expect(buttons).toEqual(["メニュー"]);
     expect(screen.queryByTitle("2ペインで表示")).not.toBeInTheDocument();
   });
 
@@ -753,7 +898,7 @@ describe("NavigationBar", () => {
     expect(within(actions).getByTitle("戻る")).toBeInTheDocument();
     expect(within(actions).getByTitle("進む")).toBeInTheDocument();
     expect(within(actions).getByTitle("更新")).toBeInTheDocument();
-    expect(within(actions).getByTitle("お気に入りに追加")).toBeInTheDocument();
+    expect(within(actions).queryByTitle("お気に入りに追加")).not.toBeInTheDocument();
   });
 
   it("更新の右クリックメニューから過去の一覧と最新の一覧を切り替える", async () => {
@@ -873,6 +1018,10 @@ describe("NavigationBar", () => {
   });
 
   it("URLバーの開閉ボタンの左にあるフィルタボタンで対象タブのフィルターを切り替える", () => {
+    viewTab.history = [
+      { type: "threadList", title: "板", boardUrl: "https://example.com/board/", boardTitle: "板" },
+    ];
+    viewTab.currentIndex = 0;
     const toggle = vi.fn();
     const dispose = registerFilterToggle(window, viewTab.id, toggle);
     render(<NavigationBar />);
@@ -884,6 +1033,10 @@ describe("NavigationBar", () => {
   });
 
   it("フィルタバーが開いている間はフィルタボタンを押下状態にして色を変える", () => {
+    viewTab.history = [
+      { type: "threadList", title: "板", boardUrl: "https://example.com/board/", boardTitle: "板" },
+    ];
+    viewTab.currentIndex = 0;
     render(<NavigationBar />);
     const filterButton = screen.getByRole("button", { name: "フィルターを開閉" });
 
@@ -898,7 +1051,11 @@ describe("NavigationBar", () => {
     expect(filterButton).toHaveAttribute("aria-pressed", "false");
   });
 
-  it("フィルタバーが常時表示のスレではフィルタボタンを出さない", () => {
+  it("フィルタバーが常時表示のスレ一覧ではフィルタボタンを出さない", () => {
+    viewTab.history = [
+      { type: "threadList", title: "板", boardUrl: "https://example.com/board/", boardTitle: "板" },
+    ];
+    viewTab.currentIndex = 0;
     render(<NavigationBar />);
     expect(screen.getByRole("button", { name: "フィルターを開閉" })).toBeInTheDocument();
 
@@ -981,12 +1138,12 @@ describe("NavigationBar", () => {
     dispose();
   });
 
-  it("メニュー上部のお気に入りで現在スレッドのブックマークを切り替える", async () => {
+  it("URLバーのお気に入りで現在スレッドのブックマークを切り替える", async () => {
     render(<NavigationBar />);
 
-    fireEvent.click(screen.getByTitle("メニュー"));
+    openUrlBar();
     const starButton = screen.getByRole("button", {
-      name: "お気に入りに追加",
+      name: "このページをブックマークに追加",
     });
 
     expect(starButton).toHaveAttribute("aria-pressed", "false");
@@ -1006,16 +1163,15 @@ describe("NavigationBar", () => {
         expect.objectContaining({ targetWindow: expect.any(Object) }),
       );
     });
-    fireEvent.click(screen.getByTitle("メニュー"));
     expect(
       screen.getByRole("button", {
-        name: "お気に入りから削除",
+        name: "このページをブックマークから削除",
       }),
     ).toHaveAttribute("aria-pressed", "true");
 
     fireEvent.click(
       screen.getByRole("button", {
-        name: "お気に入りから削除",
+        name: "このページをブックマークから削除",
       }),
     );
 
@@ -1032,7 +1188,7 @@ describe("NavigationBar", () => {
     });
   });
 
-  it("板一覧ページでもメニュー上部のお気に入りから板をブックマークできる", async () => {
+  it("板一覧ページでもURLバーから板をブックマークできる", async () => {
     viewTab.history = [
       {
         type: "threadList",
@@ -1045,10 +1201,10 @@ describe("NavigationBar", () => {
 
     render(<NavigationBar />);
 
-    fireEvent.click(screen.getByTitle("メニュー"));
+    openUrlBar();
     fireEvent.click(
       screen.getByRole("button", {
-        name: "お気に入りに追加",
+        name: "このページをブックマークに追加",
       }),
     );
 
@@ -1073,10 +1229,10 @@ describe("NavigationBar", () => {
 
     render(<NavigationBar />);
 
-    fireEvent.click(screen.getByTitle("メニュー"));
+    openUrlBar();
     fireEvent.click(
       screen.getByRole("button", {
-        name: "お気に入りに追加",
+        name: "このページをブックマークに追加",
       }),
     );
 
@@ -1088,11 +1244,10 @@ describe("NavigationBar", () => {
     });
     expect(toastErrorMock).not.toHaveBeenCalledWith("ブックマーク状態の同期に失敗しました");
 
-    fireEvent.click(screen.getByTitle("メニュー"));
     await waitFor(() => {
       expect(
         screen.getByRole("button", {
-          name: "お気に入りから削除",
+          name: "このページをブックマークから削除",
         }),
       ).toHaveAttribute("aria-pressed", "true");
     });

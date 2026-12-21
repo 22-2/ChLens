@@ -1,0 +1,16 @@
+{
+  "$schema": "../gen/schemas/mobile-schema.json",
+  "identifier": "android",
+  "description": "Androidの本画面に必要な権限",
+  "platforms": ["android"],
+  "windows": ["main"],
+  "permissions": [
+    "core:default",
+    "clipboard-manager:allow-read-text",
+    "sql:default",
+    "sql:allow-execute",
+    "core:app:allow-exit",
+    "opener:allow-open-url",
+    "opener:allow-default-urls"
+  ]
+}

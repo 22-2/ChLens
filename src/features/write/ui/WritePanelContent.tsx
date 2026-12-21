@@ -1,6 +1,8 @@
 import { ArrowBigUp } from "lucide-react";
+import { canCreateThread } from "packages/chlib/src/index";
 import React, { useCallback, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { isTauriAndroidBuild } from "src/app/platform/runtime";
 import { MediaViewerContainer } from "src/features/media/ui/MediaViewerContainer";
 import { useImgurUpload } from "src/features/write/browser/use-imgur-upload";
 import { useWrite } from "src/features/write/browser/use-write";
@@ -15,16 +17,19 @@ import {
 } from "src/features/write/browser/use-write-session";
 import { useWriteTextareaAutosize } from "src/features/write/browser/use-write-textarea-autosize";
 import { WriteAuthDialog } from "src/features/write/ui/WriteAuthDialog";
+import { WriteCounter } from "src/features/write/ui/WriteCounter";
 import { WriteEditorElsewhere } from "src/features/write/ui/WriteEditorElsewhere";
 import { WriteImagePreviews } from "src/features/write/ui/WriteImagePreviews";
 import { WriteMoreMenu } from "src/features/write/ui/WriteMoreMenu";
 import { WriteSettingsDialog } from "src/features/write/ui/WriteSettingsDialog";
 import { WriteWarningDialog } from "src/features/write/ui/WriteWarningDialog";
+import type { IThread } from "src/service-container/interfaces";
 import { OperationStatusItem } from "src/view/browser/components/OperationStatusItem";
 import { useOptionalBottomPanel } from "src/view/browser/hooks/use-bottom-panel";
 import { useConfigBooleanSetting } from "src/view/browser/hooks/use-config-boolean-setting";
 import { useToast } from "src/view/browser/hooks/use-toast";
 import { useViewSurface } from "src/view/browser/hooks/use-view-surface";
+import { tabActions } from "src/view/browser/state/tabs/tab-store-actions";
 import { useTabStore } from "src/view/browser/state/tabs/use-tab-store";
 import { sanitizeUrlsInText } from "src/view/browser/utils/url-tracking";
 import { bindWriteConfirmationFrame } from "src/view/browser/utils/write-confirmation";
@@ -32,6 +37,21 @@ import { bindWriteConfirmationFrame } from "src/view/browser/utils/write-confirm
 const WRITE_SUBMIT_CTRL_ENTER_KEY = "write_submit_ctrl_enter";
 const WRITE_SANITIZE_URLS_ON_PASTE_KEY = "write_sanitize_urls_on_paste";
 const noop = () => {};
+
+/**
+ * 下部パネルをスレ一覧で開いたときは、その板へのスレ立て欄として使う。
+ * スレ立ては表示中の板だけが対象なので、ペインの外にある別窓・サイドの編集欄では扱わない。
+ */
+function useThreadCreateBoard(surface: WriteSurface) {
+  const { viewPage } = useTabStore();
+  // Android版はスレ立てを初版の範囲外にしている（docs/plans/android-personal-build-plan.md）。
+  return surface === "bottom" &&
+    !isTauriAndroidBuild() &&
+    viewPage.type === "threadList" &&
+    canCreateThread(viewPage.boardUrl)
+    ? viewPage
+    : null;
+}
 
 /**
  * 書き込み欄を置く場所。下部パネルはペインに属し、サイドパネルと別窓はペインの外にある。
@@ -50,8 +70,10 @@ export const WritePanelContent: React.FC<WritePanelContentProps> = ({
   ...props
 }) => {
   const { isWindowOpen, editorPlace } = useWriteSessionControls();
+  const threadCreateBoard = useThreadCreateBoard(surface);
   // メイン窓の場所は、別窓がなく編集欄の場所と一致するときだけ編集欄を持つ。
-  if (surface !== "window" && (isWindowOpen || editorPlace !== surface)) {
+  // スレ立ては下部パネルだけで扱うため、レス投稿の編集欄の置き場所に関わらず出す。
+  if (!threadCreateBoard && surface !== "window" && (isWindowOpen || editorPlace !== surface)) {
     return <WriteEditorElsewhere place={surface} />;
   }
   return <WritePanelEditor surface={surface} {...props} />;
@@ -64,8 +86,10 @@ const WritePanelEditor: React.FC<WritePanelContentProps & { surface: WriteSurfac
 }) => {
   // 別窓とサイドの編集欄はペインの下部パネルに属さないため、フォーカス要求はセッション側を使う。
   const isInPane = surface === "bottom";
+  const isMobile = isInPane && isTauriAndroidBuild();
   const isWindow = surface === "window";
-  const { viewPage } = useTabStore();
+  const { viewPage, viewTab, dispatch } = useTabStore();
+  const threadCreateBoard = useThreadCreateBoard(surface);
   // 変更理由: 設定DialogのPortal先も書き込み窓と同じDocumentへ置き、別窓で
   // メイン窓のテーマ境界へ戻らないようにする。
   const viewSurface = useViewSurface();
@@ -87,12 +111,28 @@ const WritePanelEditor: React.FC<WritePanelContentProps & { surface: WriteSurfac
     setEditorBusy,
   } = useWriteSessionControls();
   const fallbackThreadUrl = viewPage.type === "thread" ? viewPage.threadUrl : "";
-  const threadUrl = selectedThreadUrl ?? fallbackThreadUrl;
+  // スレ立てモードでは投稿先が板になる。下書きも板のURLで分けて、レスの下書きと混ぜない。
+  const threadUrl = threadCreateBoard?.boardUrl ?? selectedThreadUrl ?? fallbackThreadUrl;
+  const [subject, setSubject] = useState("");
   const draft = useWriteDraft(threadUrl);
   const { setDraft } = useWriteDraftActions();
   const handleDraftChange = useCallback(
     (nextMessage: string) => setDraft(threadUrl, nextMessage),
     [setDraft, threadUrl],
+  );
+  const handleThreadCreated = useCallback(
+    (thread: IThread | null) => {
+      setSubject("");
+      if (!thread) {
+        toast.info("スレッドを立てました。一覧に反映されるまで時間がかかることがあります");
+        return;
+      }
+      toast.success("スレッドを立てました");
+      dispatch(
+        tabActions.openInNewTab({ type: "thread", title: thread.title, threadUrl: thread.url }),
+      );
+    },
+    [dispatch, toast],
   );
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const writePanelFocusRequestId = bottomPanel?.writePanelFocusRequestId ?? null;
@@ -128,10 +168,13 @@ const WritePanelEditor: React.FC<WritePanelContentProps & { surface: WriteSurfac
   } = useWrite(threadUrl, {
     draft,
     onDraftChange: handleDraftChange,
-    tabId: targets.find((target) => target.threadUrl === threadUrl)?.tabId,
+    tabId: threadCreateBoard
+      ? viewTab.id
+      : targets.find((target) => target.threadUrl === threadUrl)?.tabId,
+    threadCreate: threadCreateBoard ? { subject, onCreated: handleThreadCreated } : undefined,
   });
 
-  useWriteTextareaAutosize(textareaRef, viewWindow, { message, status });
+  useWriteTextareaAutosize(textareaRef, viewWindow, { message, status, enabled: !isMobile });
 
   const isSubmitting = status === "submitting";
   const previewId = useId();
@@ -370,6 +413,45 @@ const WritePanelEditor: React.FC<WritePanelContentProps & { surface: WriteSurfac
                 if (file) void runImgurUpload(async () => file);
               }}
             />
+            {isMobile && (
+              <div className="write-panel__mobile-fields">
+                <input
+                  className="write-panel__input"
+                  aria-label="名前"
+                  placeholder="名前"
+                  value={name}
+                  onChange={(event) => setName(event.target.value)}
+                  disabled={isSubmitting || isImgurUploading}
+                />
+                <input
+                  className="write-panel__input"
+                  aria-label="メール"
+                  placeholder="E-mail"
+                  value={mail}
+                  onChange={(event) => setMail(event.target.value)}
+                  disabled={isSubmitting || isImgurUploading}
+                />
+                <button
+                  type="submit"
+                  className="write-panel__btn write-panel__btn--primary"
+                  disabled={!canSubmit || isSubmitting || isImgurUploading}
+                >
+                  書き込む
+                </button>
+              </div>
+            )}
+            {threadCreateBoard && (
+              <label className="write-panel__subject-row">
+                <span className="write-panel__field-label">タイトル</span>
+                <input
+                  className="write-panel__input"
+                  value={subject}
+                  onChange={(event) => setSubject(event.target.value)}
+                  disabled={isSubmitting || isImgurUploading}
+                  placeholder={`${threadCreateBoard.boardTitle || "この板"}に立てるスレッドのタイトル`}
+                />
+              </label>
+            )}
             <div className="write-panel__body-row">
               <textarea
                 ref={textareaRef}
@@ -381,19 +463,27 @@ const WritePanelEditor: React.FC<WritePanelContentProps & { surface: WriteSurfac
                 onChange={(e) => setMessage(e.target.value)}
                 onKeyDown={handleTextareaKeyDown}
                 disabled={isSubmitting || isImgurUploading}
-                placeholder={threadUrl ? "本文を入力..." : "スレッドを開いてから書き込んでください"}
+                placeholder={
+                  threadCreateBoard
+                    ? "1の本文を入力..."
+                    : threadUrl
+                      ? "本文を入力..."
+                      : "スレッドを開いてから書き込んでください"
+                }
               />
               {/* 送信操作は本文欄の右上に固定して重ね、本文は右パディングで文字と重ならないようにする。 */}
               <div className="write-panel__side">
-                <button
-                  type="submit"
-                  className="write-panel__btn write-panel__btn--primary"
-                  disabled={!canSubmit || isSubmitting || isImgurUploading}
-                  aria-label="書き込む"
-                  title="書き込む"
-                >
-                  <ArrowBigUp size={18} aria-hidden="true" />
-                </button>
+                {!isMobile && (
+                  <button
+                    type="submit"
+                    className="write-panel__btn write-panel__btn--primary"
+                    disabled={!canSubmit || isSubmitting || isImgurUploading}
+                    aria-label={threadCreateBoard ? "スレッドを立てる" : "書き込む"}
+                    title={threadCreateBoard ? "スレッドを立てる" : "書き込む"}
+                  >
+                    <ArrowBigUp size={18} aria-hidden="true" />
+                  </button>
+                )}
                 <WriteMoreMenu
                   open={isMenuOpen}
                   onOpenChange={setIsMenuOpen}
@@ -408,6 +498,7 @@ const WritePanelEditor: React.FC<WritePanelContentProps & { surface: WriteSurfac
                 />
               </div>
             </div>
+            {isMobile && <WriteCounter threadUrl={threadUrl} message={message} />}
             {status === "error" && (
               <button
                 type="button"

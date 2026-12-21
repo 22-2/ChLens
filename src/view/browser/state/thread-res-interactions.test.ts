@@ -4,8 +4,18 @@ import { getThreadResInteractions, registerThreadResInteractions } from "./threa
 
 describe("抽出レスのポップアップ操作", () => {
   it("対象タブとスレだけに操作を渡し、古い画面の解除で新しい登録を消さない", () => {
-    const old = { showAnchor: vi.fn(), hideAnchor: vi.fn(), openReplies: vi.fn() };
-    const current = { showAnchor: vi.fn(), hideAnchor: vi.fn(), openReplies: vi.fn() };
+    const old = {
+      showAnchor: vi.fn(),
+      hideAnchor: vi.fn(),
+      openReplies: vi.fn(),
+      openRootReplyTree: vi.fn(),
+    };
+    const current = {
+      showAnchor: vi.fn(),
+      hideAnchor: vi.fn(),
+      openReplies: vi.fn(),
+      openRootReplyTree: vi.fn(),
+    };
     const removeOld = registerThreadResInteractions("tab", "https://example.com/old", old);
     const removeCurrent = registerThreadResInteractions("tab", "https://example.com/new", current);
     removeOld();

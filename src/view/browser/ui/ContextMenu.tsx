@@ -2,8 +2,10 @@ import { ChevronRight } from "lucide-react";
 import { ContextMenu as RadixContextMenu } from "radix-ui";
 import type { ReactNode, RefObject } from "react";
 import React, { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { isTauriAndroidBuild } from "src/app/platform/runtime";
 import { usePopupCloseBehavior } from "src/view/browser/hooks/use-popup-close-behavior";
 import { useViewSurface } from "src/view/browser/hooks/use-view-surface";
+import { MobileContextMenu } from "src/view/browser/ui/MobileContextMenu";
 import { getEventTargetElement } from "src/view/browser/utils/dom";
 
 export interface ContextMenuItem {
@@ -21,6 +23,8 @@ export interface ContextMenuItem {
   disabled?: boolean;
   checked?: boolean;
   danger?: boolean;
+  /** 設定を続けて変更できるよう、選択後もメニューを開いたままにする。 */
+  keepOpen?: boolean;
   separator?: boolean;
   onSelect?: () => void;
   onAuxSelect?: (button: number) => void;
@@ -62,7 +66,15 @@ const MenuPortal: React.FC<{
   );
 
 /** Radix ContextMenuを既存の座標・popup lifecycle APIへ適合させる共通wrapper。 */
-export const ContextMenu: React.FC<Props> = ({
+export const ContextMenu: React.FC<Props> = (props) => {
+  // Androidでは座標に依存せず、指で選びやすい画面下部のメニューを使う。
+  if (isTauriAndroidBuild()) {
+    return <MobileContextMenu items={props.items} onClose={props.onClose} header={props.header} />;
+  }
+  return <DesktopContextMenu {...props} />;
+};
+
+const DesktopContextMenu: React.FC<Props> = ({
   x,
   y,
   items,
@@ -138,7 +150,7 @@ export const ContextMenu: React.FC<Props> = ({
           onClick={() => {
             if (item.submenu && item.submenu.length > 0) return;
             if (!item.disabled) item.onSelect?.();
-            onClose();
+            if (!item.keepOpen) onClose();
           }}
           onAuxClick={(event) => {
             // 右クリックはコンテキストメニューに渡し、中クリックだけを選択として閉じる。
@@ -197,7 +209,14 @@ export const ContextMenu: React.FC<Props> = ({
       }
 
       return enableKeyboardNavigation ? (
-        <RadixContextMenu.Item key={item.id} asChild disabled={item.disabled}>
+        <RadixContextMenu.Item
+          key={item.id}
+          asChild
+          disabled={item.disabled}
+          onSelect={(event) => {
+            if (item.keepOpen) event.preventDefault();
+          }}
+        >
           {button}
         </RadixContextMenu.Item>
       ) : (

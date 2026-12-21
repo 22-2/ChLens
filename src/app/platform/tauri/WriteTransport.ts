@@ -16,6 +16,8 @@ interface TauriWriteTransportResponse {
   status: number;
   url: string;
   contentType: string | null;
+  /** 投稿結果を示す応答ヘッダー（X-Resnum など）。名前は小文字。 */
+  resultHeaders: Record<string, string>;
   body: number[];
 }
 
@@ -60,7 +62,10 @@ export async function fetchTauriWrite(request: TauriWriteTransportRequest): Prom
   return {
     status: response.status,
     url: response.url,
-    headers: response.contentType ? { "content-type": response.contentType } : {},
+    headers: {
+      ...response.resultHeaders,
+      ...(response.contentType ? { "content-type": response.contentType } : {}),
+    },
     // サーバーが結果ページの文字コードを明示していれば、フォームの送信文字コードより優先する。
     body: decodeResponseBody(
       response.body,

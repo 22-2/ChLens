@@ -1,6 +1,7 @@
 import "@testing-library/jest-dom/vitest";
 
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import * as runtime from "src/app/platform/runtime";
 import { NgStatusProvider, useNgStatus } from "src/features/ng/browser/use-ng-status";
 import {
   PopupResCardScope,
@@ -37,6 +38,7 @@ vi.mock("src/service-container/index", () => ({
 
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
   ngMocks.configValue = "soft-ng";
   ngMocks.configUpdatedCallback = undefined;
 });
@@ -146,6 +148,38 @@ function TemporarilyDisabledNgCard({ res }: { res: IRes }) {
 }
 
 describe("PopupResCard", () => {
+  it("Androidではアンカーを含むレスからツリーを開き、同じツリーを重ねない", () => {
+    vi.spyOn(runtime, "isTauriAndroidBuild").mockReturnValue(true);
+    const onRepClick = vi.fn();
+    const onOpenRootReplyTree = vi.fn();
+    const props = {
+      res: { ...BASE_RES, message: "&gt;&gt;3 本文" },
+      messageProtocol: "https:",
+      anchorPreviewDepth: 0,
+      repIndex: new Map([[10, new Set([11])]]),
+      onRepClick,
+      onOpenRootReplyTree,
+      resolveReplyTreeRoot: () => 3,
+      onUrlClick: () => {},
+      onUrlContextMenu: () => {},
+      onIdLinkClick: () => {},
+      onAnchorClick: () => {},
+      onAnchorHover: () => {},
+      onAnchorLeave: () => {},
+    };
+    const { container, rerender } = render(<PopupResCard {...props} />);
+    fireEvent.click(container.querySelector(".res__body")!);
+    expect(onOpenRootReplyTree).toHaveBeenCalledTimes(1);
+    onOpenRootReplyTree.mockClear();
+    fireEvent.click(container.querySelector("a.res__thumb")!);
+    expect(onOpenRootReplyTree).not.toHaveBeenCalled();
+    rerender(<PopupResCard {...props} displayedTreeRootResNum={3} />);
+    fireEvent.click(container.querySelector(".res__body")!);
+    expect(onOpenRootReplyTree).not.toHaveBeenCalled();
+    rerender(<PopupResCard {...props} res={BASE_RES} resolveReplyTreeRoot={() => 10} />);
+    fireEvent.click(container.querySelector(".res__body")!);
+    expect(onOpenRootReplyTree).toHaveBeenCalledWith(10, expect.anything());
+  });
   it("ポップアップ内でも自分レスと自分への返信バッヂを表示する", () => {
     const { container } = render(
       <PopupResCard

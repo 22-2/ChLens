@@ -7,6 +7,7 @@ import {
   Eye,
   FileJson,
   Filter,
+  FolderInput,
   Hash,
   History,
   Import,
@@ -38,6 +39,8 @@ import {
   type CommandTarget,
   executeCommandRequest,
 } from "src/view/browser/commands/command-runtime";
+import { importSikiLogFolder } from "src/view/browser/commands/import-siki-folder";
+import { openLogFiles } from "src/view/browser/commands/open-log-files";
 import {
   getOpenUrlFromCommandId,
   getOpenUrlInNewTabFromCommandId,
@@ -67,17 +70,9 @@ import {
   parseInternalBrowserPage,
   parseInternalBrowserPageStrict,
 } from "src/view/browser/utils/link-routing";
-import {
-  parseLocalDatFile,
-  registerLocalDatThread,
-  selectLocalDatFile,
-} from "src/view/browser/utils/local-dat";
+import { localDatImportFormat } from "src/view/browser/utils/local-dat";
 import { getManualRefreshScopeKey, runManualRefresh } from "src/view/browser/utils/manual-refresh";
-import {
-  parseSikiLogFile,
-  registerSikiLogThread,
-  selectSikiLogFile,
-} from "src/view/browser/utils/siki-log";
+import { sikiLogImportFormat } from "src/view/browser/utils/siki-log";
 import {
   createBoardPage,
   createQuickAccessPage,
@@ -207,55 +202,6 @@ async function importOpenThreadTabs(context: BrowserCommandContext): Promise<voi
   );
 }
 
-async function openSikiLogFile(context: BrowserCommandContext): Promise<void> {
-  const file = await selectSikiLogFile();
-  if (!file) {
-    return;
-  }
-
-  try {
-    const parsed = await parseSikiLogFile(file);
-    const page = registerSikiLogThread(parsed);
-    // 変更理由: Sikiログは通信で再取得できないため、選択直後に本文を登録してから
-    // 通常のスレッドタブ経路へ渡し、既存の検索・アンカー・ポップアップ表示を共有する。
-    context.dispatch(tabActions.openInNewTab(page));
-    getCommandToast(context).success(`Sikiログ「${parsed.title}」を開きました`);
-  } catch (error: unknown) {
-    // ファイル選択後の解析失敗は画面上でも知らせつつ、元のエラーをログへ残す。
-    logger.error("Sikiログを開けませんでした", {
-      fileName: file.name,
-      error,
-    });
-    getCommandToast(context).error(
-      error instanceof Error ? error.message : "Sikiログを開けませんでした",
-    );
-  }
-}
-
-async function openLocalDatFile(context: BrowserCommandContext): Promise<void> {
-  const file = await selectLocalDatFile();
-  if (!file) {
-    return;
-  }
-
-  try {
-    const parsed = await parseLocalDatFile(file);
-    const page = registerLocalDatThread(parsed);
-    // 変更理由: datはファイルだけで再取得できないため、Sikiログと同じく本文を登録してから
-    // 通常のスレッドタブ経路へ渡し、検索・アンカー・NG表示を共有する。
-    context.dispatch(tabActions.openInNewTab(page));
-    getCommandToast(context).success(`datファイル「${parsed.title}」を開きました`);
-  } catch (error: unknown) {
-    logger.error("datファイルを開けませんでした", {
-      fileName: file.name,
-      error,
-    });
-    getCommandToast(context).error(
-      error instanceof Error ? error.message : "datファイルを開けませんでした",
-    );
-  }
-}
-
 async function copyWithNotice(
   context: BrowserCommandContext,
   text: string,
@@ -369,7 +315,7 @@ const CORE_COMMAND_DEFINITIONS: readonly BrowserCommandDefinition[] = [
     id: "navigation.open-history",
     label: "閲覧履歴を開く",
     englishLabel: "Open Browsing History",
-    keywords: ["history", "最近見た"],
+    keywords: ["history", "最近見た", "過去ログ", "archive", "log"],
     group: "navigation",
     icon: History,
     run: (context) => openQuickAccessPage(context, createQuickAccessPage("historyList")),
@@ -390,27 +336,41 @@ const CORE_COMMAND_DEFINITIONS: readonly BrowserCommandDefinition[] = [
     keywords: ["過去ログ", "archive", "log"],
     group: "navigation",
     icon: Archive,
-    run: (context) => openQuickAccessPage(context, createQuickAccessPage("logList")),
+    // 旧コマンドのショートカットを残しつつ、入口を統合した履歴へ揃える。
+    run: (context) => openQuickAccessPage(context, createQuickAccessPage("historyList")),
   },
   {
     id: "navigation.open-siki-log",
     label: "Sikiの掲示板ログファイルを開く",
     englishLabel: "Open Siki Board Log File",
-    description: "SikiのJSONログを読み込み、スレッドを新しいタブで開きます",
+    description:
+      "SikiのJSONログをログとして保存し、スレッドを新しいタブで開きます。複数のファイルをまとめて選べます",
     keywords: ["Siki", "ログ", "JSON", "過去ログ", "ファイル"],
     group: "navigation",
     icon: FileJson,
-    run: openSikiLogFile,
+    run: (context) => openLogFiles(context, sikiLogImportFormat),
+  },
+  {
+    id: "navigation.import-siki-log-folder",
+    label: "Sikiのlogフォルダをまとめて取り込む",
+    englishLabel: "Import Siki Log Folder",
+    description:
+      "Sikiのlogフォルダ内のスレッドログと既読位置をログへ保存します。同じスレの版違いはレスが多い版を残します",
+    keywords: ["Siki", "ログ", "フォルダ", "一括", "既読", "過去ログ", "取り込み"],
+    group: "navigation",
+    icon: FolderInput,
+    run: (context) => importSikiLogFolder(context),
   },
   {
     id: "navigation.open-local-dat",
     label: "ローカルのdatファイルを開く",
     englishLabel: "Open Local DAT File",
-    description: "ローカルに保存されたdatファイルを読み込み、スレッドを新しいタブで開きます",
-    keywords: ["dat", "ファイル", "ローカル", "過去ログ", "Shift_JIS"],
+    description:
+      "ローカルに保存されたdatファイルをログとして保存し、スレッドを新しいタブで開きます。複数のファイルをまとめて選べます",
+    keywords: ["dat", "ファイル", "ローカル", "過去ログ", "Shift_JIS", "複数"],
     group: "navigation",
     icon: FileJson,
-    run: openLocalDatFile,
+    run: (context) => openLogFiles(context, localDatImportFormat),
   },
   {
     id: "navigation.import-open-thread-tabs",

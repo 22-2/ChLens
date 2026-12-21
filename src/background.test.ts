@@ -25,6 +25,7 @@ const backgroundMocks = vi.hoisted(() => ({
     remove: vi.fn(),
   },
   action: { onClicked: { addListener: vi.fn() } },
+  webRequest: { onHeadersReceived: { addListener: vi.fn() } },
 }));
 
 vi.mock("webextension-polyfill", () => ({

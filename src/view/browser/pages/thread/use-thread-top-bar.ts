@@ -10,6 +10,9 @@ const SEARCH_TOGGLE_EVENT = "thread-search-toggle";
 
 export type TopBarMode = "none" | "filter";
 
+/** フィルタバーをスレ上端に置くか、画面上端へ移すか。 */
+export type FilterBarPlacement = "thread" | "viewport";
+
 interface UseThreadTopBarParams {
   tabId: string;
   isActive: boolean;
@@ -17,12 +20,13 @@ interface UseThreadTopBarParams {
   setSearchQuery: (query: string) => void;
   clearFilter: () => void;
   hasActiveFilter?: boolean;
-  /** 設定がONのとき、バーを常時表示し、閉じる操作とタイトルバーからの切り替えを受け付けない。 */
+  /** 設定がONのとき、バーを常時表示し、閉じる操作を受け付けない。フィルタボタンは上端の切り替えだけを行う。 */
   pinnedOpen?: boolean;
 }
 
 interface UseThreadTopBarResult {
   activeTopBar: TopBarMode;
+  filterBarPlacement: FilterBarPlacement;
   closeTopBar: () => void;
   closeTopBarPreservingFilter: () => void;
   openFilterToolbar: () => void;
@@ -55,9 +59,14 @@ export function useThreadTopBar({
   const [suppressInitialFocus, setSuppressInitialFocus] = useState(
     () => pinnedOpen && searchQuery.trim() === "" && !hasActiveFilter,
   );
+  // 変更理由: 画面上端への移動は開いている間だけ有効にし、閉じたら次回は必ずスレ上端から開く。
+  const [filterBarPlacement, setFilterBarPlacement] = useState<FilterBarPlacement>("thread");
   // 利用者の操作でバーの状態が変わったら、以降は通常どおり入力欄へフォーカスする。
   const setActiveTopBar = useCallback((mode: TopBarMode) => {
     setSuppressInitialFocus(false);
+    if (mode === "none") {
+      setFilterBarPlacement("thread");
+    }
     setActiveTopBarState(mode);
   }, []);
 
@@ -100,17 +109,22 @@ export function useThreadTopBar({
   }, [isFilterActive, pinnedOpen, setActiveTopBar]);
 
   const toggleFilterToolbar = useCallback(() => {
-    // 検索欄を同じツールバーへ統合したので、フィルタ操作は表示状態だけを反転させる。
-    // 変更理由: 常時表示のときはタイトルバーからの切り替えを無視する。
-    if (pinnedOpen) {
+    // 変更理由: フィルタボタンは「閉じる → スレ上端 → 画面上端」の順に切り替える。
+    // 常時表示のときは閉じる状態が無いため、スレ上端と画面上端を行き来する。
+    if (activeTopBar !== "filter") {
+      setActiveTopBar("filter");
       return;
     }
-    if (activeTopBar === "filter") {
-      closeTopBar();
-    } else {
-      setActiveTopBar("filter");
+    if (filterBarPlacement === "thread") {
+      setFilterBarPlacement("viewport");
+      return;
     }
-  }, [activeTopBar, closeTopBar, pinnedOpen, setActiveTopBar]);
+    if (pinnedOpen) {
+      setFilterBarPlacement("thread");
+      return;
+    }
+    closeTopBar();
+  }, [activeTopBar, closeTopBar, filterBarPlacement, pinnedOpen, setActiveTopBar]);
 
   const openFilterToolbar = useCallback(() => {
     // 変更理由: ホイールなどの「開くだけでよい」導線では toggle だと閉じ戻り得るため、
@@ -148,6 +162,7 @@ export function useThreadTopBar({
 
   return {
     activeTopBar,
+    filterBarPlacement,
     closeTopBar,
     closeTopBarPreservingFilter,
     openFilterToolbar,

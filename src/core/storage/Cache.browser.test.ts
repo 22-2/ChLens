@@ -11,6 +11,7 @@ const rows = new Map<string, Row>();
 
 function matchesRange(value: unknown, query: unknown): boolean {
   if (query == null) return true;
+  if (typeof query === "string") return value === query;
   const range = query as {
     upper?: number;
     upperOpen?: boolean;
@@ -157,6 +158,43 @@ describe("Cache browser log branch", () => {
     expect(cache.resLength).toBe(5);
   });
 
+  it("取り込んだログを閲覧ログとして保存し、本文を読み戻せる", async () => {
+    const { default: Cache } = await import("src/core/storage/Cache");
+    const key = "https://ex.com/test/read.cgi/board/1/?read_crx_siki=abc";
+
+    await Cache.saveImportedLog({
+      key,
+      threadUrl: key,
+      title: "取り込みスレ",
+      boardUrl: "https://ex.com/board/",
+      responses: [{ num: 1, message: "取り込み本文" }],
+    });
+
+    const logs = await Cache.listLogs();
+    expect(logs).toHaveLength(1);
+    expect(logs[0]).toMatchObject({ threadUrl: key, title: "取り込みスレ", resLength: 1 });
+    await expect(Cache.getImportedLog(key)).resolves.toEqual({
+      title: "取り込みスレ",
+      responses: [{ num: 1, message: "取り込み本文" }],
+    });
+    // ログ検索は parsed.res の本文から見つけられる。
+    const found = await Cache.searchLogsPage("取り込み本文", 0, 10);
+    expect(found.logs.map((log) => log.threadUrl)).toEqual([key]);
+  });
+
+  it("同じキーで取り込み直すと上書きし、未保存のキーは null を返す", async () => {
+    const { default: Cache } = await import("src/core/storage/Cache");
+    const key = "https://ex.com/test/read.cgi/board/1/?read_crx_dat=abc";
+    const input = { key, threadUrl: key, title: "題", boardUrl: "" };
+
+    await Cache.saveImportedLog({ ...input, responses: [{ num: 1, message: "古い" }] });
+    await Cache.saveImportedLog({ ...input, responses: [{ num: 1, message: "新しい" }] });
+
+    expect(await Cache.listLogs()).toHaveLength(1);
+    expect((await Cache.getImportedLog(key))?.responses).toEqual([{ num: 1, message: "新しい" }]);
+    await expect(Cache.getImportedLog("https://ex.com/none")).resolves.toBeNull();
+  });
+
   it("本文のないdat落ち状態だけを保存しログ本文として扱わない", async () => {
     const { default: Cache } = await import("src/core/storage/Cache");
     const state = new Cache("https://ex.com/board/dat/1.dat");
@@ -301,6 +339,64 @@ describe("Cache browser log branch", () => {
     expect(await store.get("https://ex.com/b/subject.txt")).not.toBeNull();
   });
 
+  it("deleteLog matches the same thread saved with a different protocol, hash, or query", async () => {
+    const { default: Cache } = await import("src/core/storage/Cache");
+    await saveThreadLog({
+      key: "http://ex.com/b/dat/1.dat",
+      threadUrl: "http://ex.com/test/read.cgi/b/1/?g=10#res5",
+      title: "target",
+      boardUrl: "http://ex.com/b/",
+      lastUpdated: 100,
+    });
+    await saveThreadLog({
+      key: "https://ex.com/b/dat/2.dat",
+      threadUrl: "https://ex.com/test/read.cgi/b/2/",
+      title: "other",
+      boardUrl: "https://ex.com/b/",
+      lastUpdated: 200,
+    });
+
+    // 一覧の行URLは正規化済みで、保存時のquery/hashを持たない。
+    await expect(Cache.deleteLog("https://ex.com/test/read.cgi/b/1/")).resolves.toBe(1);
+
+    const remainingLogs = await Cache.listLogs();
+    expect(remainingLogs.map((log) => log.threadUrl)).toEqual([
+      "https://ex.com/test/read.cgi/b/2/",
+    ]);
+  });
+
+  it("deleteLog uses the thread_url index instead of loading every log body", async () => {
+    const { default: Cache } = await import("src/core/storage/Cache");
+    await saveThreadLog({
+      key: "https://ex.com/b/dat/1.dat",
+      threadUrl: "https://ex.com/test/read.cgi/b/1/",
+      title: "target",
+      boardUrl: "https://ex.com/b/",
+      lastUpdated: 100,
+      data: "重い本文",
+    });
+    const listLogsSpy = vi.spyOn(Cache, "listLogs");
+
+    await expect(Cache.deleteLog("https://ex.com/test/read.cgi/b/1/")).resolves.toBe(1);
+
+    expect(listLogsSpy).not.toHaveBeenCalled();
+    listLogsSpy.mockRestore();
+  });
+
+  it("deleteLog falls back to the thread identity for logs without thread_url", async () => {
+    const { default: Cache } = await import("src/core/storage/Cache");
+    // thread_url 導入前のログは dat キーだけを持つ。
+    await store.put({
+      url: "https://ex.com/b/dat/1.dat",
+      kind: "thread",
+      data: "旧ログ本文",
+      last_updated: 100,
+    });
+
+    await expect(Cache.deleteLog("https://ex.com/test/read.cgi/b/1/")).resolves.toBe(1);
+    expect(await store.get("https://ex.com/b/dat/1.dat")).toBeNull();
+  });
+
   it("exports and restores the full log cache including body and parsed data", async () => {
     const { default: Cache } = await import("src/core/storage/Cache");
 
@@ -395,5 +491,29 @@ describe("Cache browser log branch", () => {
     const second = await Cache.searchLogsPage("needle", first.nextOffset, 1);
     expect(second.logs.map((log) => log.title)).toEqual(["older"]);
     expect(second.hasMore).toBe(false);
+  });
+
+  it("本文検索用にレス本文だけをページ単位で読み出す", async () => {
+    const { default: Cache } = await import("src/core/storage/Cache");
+    await saveThreadLog({
+      key: "https://example.com/b/dat/1.dat",
+      threadUrl: "https://example.com/test/read.cgi/b/1/",
+      title: "タイトルだけの語",
+      boardUrl: "https://example.com/b/",
+      parsed: {
+        res: [
+          { number: 3, message: "<b>猫</b>" },
+          { number: 4, message: "犬" },
+        ],
+      },
+      lastUpdated: 100,
+    });
+    const page = await Cache.scanLogResponsesPage(0, 1);
+    expect(page.logs[0]?.responses).toEqual([
+      { number: 3, text: "猫" },
+      { number: 4, text: "犬" },
+    ]);
+    expect(page.nextOffset).toBe(1);
+    expect((await Cache.scanLogResponsesPage(page.nextOffset, 1)).logs).toEqual([]);
   });
 });

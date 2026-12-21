@@ -22,6 +22,12 @@
   scrollbar-gutter: auto;
 }
 
+.content-area__tab-panel:has(.simple-data-table__scroller) {
+  /* 履歴・ログ・お気に入りの一覧は表の中でスクロールするため、外側のパネルにはスクロールバーが出ない。
+     スクロールバー用の空きを予約すると、右端に何もない空白ができる。 */
+  scrollbar-gutter: auto;
+}
+
 .content-area__tab-panel:has(.thread-page) {
   scrollbar-width: none;
   scrollbar-gutter: auto;

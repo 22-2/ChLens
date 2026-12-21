@@ -65,6 +65,11 @@ interface UseAutoNextThreadOptions {
   /** コメント流し中は画面操作を待たせないため、候補確定後すぐ移動する。 */
   skipMoveDelay?: boolean;
   followThread: (thread: Pick<IThread, "title" | "url">) => void;
+  /**
+   * 本流監視の状態をスレ画面の作り直しを越えて保つためのキー（タブID）。
+   * 省略すると、監視の状態はこのフックの中だけに持つ。
+   */
+  watchStoreKey?: string;
   /** 探索を継続できず終了したとき、自動更新の停止を通知する。 */
   onSearchExhausted?: () => void;
   toast?: Pick<IToastService, "info">;
@@ -92,6 +97,26 @@ interface NextThreadSearchSession {
   request: ReturnType<typeof container.board.getThreads> | null;
 }
 
+/**
+ * 本流監視の状態をタブごとに保持する。
+ *
+ * 変更理由: 次スレへ移るとタブの履歴位置とURLが変わり、スレ画面ごと作り直される。
+ * 監視の状態をフックの state だけに持っていたため、移動した瞬間に消えて本流監視が
+ * 一度も走らず、分裂したスレの本流へ乗り換えられなかった。移動先の画面が
+ * 同じ状態を読み直せるよう、画面の外に置く。
+ */
+const mainstreamWatchStore = new Map<string, MainstreamWatchState>();
+
+function readStoredMainstreamWatch(
+  watchStoreKey: string | undefined,
+  threadUrl: string,
+): MainstreamWatchState | null {
+  if (watchStoreKey == null) return null;
+  const stored = mainstreamWatchStore.get(watchStoreKey);
+  // 監視の対象は移動先のスレだけなので、別のスレを開いた画面には引き継がない。
+  return stored?.currentThreadUrl === threadUrl ? stored : null;
+}
+
 function getNextThreadSearchRetryMs(session: NextThreadSearchSession): number {
   // 次スレが立つ直後は見つけやすくするため細かく確認し、その後は板一覧への負荷を抑える。
   return Date.now() - session.startedAt < NEXT_THREAD_SEARCH_FAST_DURATION_MS
@@ -113,6 +138,7 @@ export function useAutoNextThread({
   canAutoScroll,
   skipMoveDelay = false,
   followThread,
+  watchStoreKey,
   onSearchExhausted,
   toast = container.toast,
 }: UseAutoNextThreadOptions): {
@@ -122,9 +148,24 @@ export function useAutoNextThread({
   selectPendingCandidate: (candidate: ThreadSearchCandidate) => void;
 } {
   const { window: viewWindow, document: viewDocument } = useViewSurface();
-  const [status, setStatus] = useState<AutoNextThreadStatus>("idle");
+  const [initialWatchState] = useState(() => readStoredMainstreamWatch(watchStoreKey, threadUrl));
+  const [status, setStatus] = useState<AutoNextThreadStatus>(
+    initialWatchState ? "watching" : "idle",
+  );
   const [pendingMove, setPendingMove] = useState<PendingAutoNextThreadMove | null>(null);
-  const [watchState, setWatchState] = useState<MainstreamWatchState | null>(null);
+  const [watchState, setWatchStateValue] = useState<MainstreamWatchState | null>(initialWatchState);
+  // 次スレへの移動と同じ描画で元の画面が閉じ、effect が走らないことがあるため、
+  // 画面外の保存先には state の更新と同時に書く。
+  const setWatchState = useCallback(
+    (next: MainstreamWatchState | null) => {
+      if (watchStoreKey != null) {
+        if (next) mainstreamWatchStore.set(watchStoreKey, next);
+        else mainstreamWatchStore.delete(watchStoreKey);
+      }
+      setWatchStateValue(next);
+    },
+    [watchStoreKey],
+  );
   const lastSearchKeyRef = useRef<string | null>(null);
   const searchSessionRef = useRef<NextThreadSearchSession | null>(null);
   const searchDeadlineTimerRef = useRef<number | null>(null);
@@ -224,7 +265,7 @@ export function useAutoNextThread({
     setWatchState(null);
     setPendingMove(null);
     setStatus("idle");
-  }, [autoRefreshEnabled, featureEnabled]);
+  }, [autoRefreshEnabled, featureEnabled, setWatchState]);
 
   useEffect(() => {
     if (watchState == null) {
@@ -238,14 +279,12 @@ export function useAutoNextThread({
     mainstreamSnapshotRef.current = null;
     setWatchState(null);
     setStatus("idle");
-  }, [threadUrl, watchState]);
+  }, [setWatchState, threadUrl, watchState]);
 
   const moveToCandidate = useCallback(
     (candidate: NextThreadMatch, pending: PendingAutoNextThreadMove) => {
-      followThreadRef.current(candidate.thread);
-      toast.info(`次スレへ移動しました: ${candidate.thread.title}`);
-      setPendingMove(null);
       // 慎重モードの廃止後は標準・積極のどちらも、自動移動先へ監視を引き継いで本流候補を確認する。
+      // 移動先の画面が初期表示で監視を読み直せるよう、移動より先に監視の状態を保存する。
       mainstreamPendingCandidateRef.current = null;
       mainstreamSnapshotRef.current = null;
       setWatchState({
@@ -256,8 +295,11 @@ export function useAutoNextThread({
         startedAt: Date.now(),
       });
       setStatus("watching");
+      setPendingMove(null);
+      followThreadRef.current(candidate.thread);
+      toast.info(`次スレへ移動しました: ${candidate.thread.title}`);
     },
-    [toast],
+    [setWatchState, toast],
   );
 
   const cancelPendingMove = useCallback(() => {
@@ -549,6 +591,7 @@ export function useAutoNextThread({
     };
   }, [
     autoRefreshEnabled,
+    setWatchState,
     canAutoScroll,
     featureEnabled,
     expired,
@@ -681,6 +724,7 @@ export function useAutoNextThread({
     };
   }, [
     autoRefreshEnabled,
+    setWatchState,
     canAutoScroll,
     featureEnabled,
     isDocumentVisible,

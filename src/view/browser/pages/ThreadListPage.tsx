@@ -1,5 +1,6 @@
 import React, { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createLogger } from "src/app/logger";
+import { isTauriAndroidBuild } from "src/app/platform/runtime";
 import {
   readBookmarkStatus,
   useBookmarkRevision,
@@ -16,6 +17,7 @@ import { WheelScrollIndicator } from "src/features/thread/ui/WheelScrollIndicato
 import {
   buildDisplayThreads,
   buildThreadSections,
+  countSearchMatchedThreads,
   countThreadListFlags,
   filterVisibleThreads,
   getThreadRowClassName,
@@ -45,6 +47,7 @@ import {
   useSelectedThreadListSnapshot,
 } from "src/features/thread-list/ui/thread-list-snapshots";
 import { TAB_COMMAND_IDS } from "src/view/browser/commands/tab-command-runtime";
+import { PullRefreshIndicator } from "src/view/browser/components/PullRefreshIndicator";
 import { SearchBar } from "src/view/browser/components/SearchBar";
 import { SimpleDataTable } from "src/view/browser/components/SimpleDataTable";
 import {
@@ -289,6 +292,8 @@ export const ThreadListPage: React.FC<Props> = ({
   // 設定項目は持たず常に有効にする。誤操作防止のためリンクやテキスト選択中などは除外する。
   const handleDoubleClick = useCallback(
     (e: React.MouseEvent) => {
+      // Androidでは連続タップで一覧が意図せず更新されないようにする。
+      if (isTauriAndroidBuild()) return;
       const target = e.target as HTMLElement;
 
       // リンク、ボタン、入力系要素などは除外
@@ -334,21 +339,29 @@ export const ThreadListPage: React.FC<Props> = ({
     () => filterVisibleThreads(displayThreads, isNgTemporarilyDisabled),
     [displayThreads, isNgTemporarilyDisabled],
   );
+  const searchMatchedCount = useMemo(
+    () => countSearchMatchedThreads(visibleDisplayThreads),
+    [visibleDisplayThreads],
+  );
 
   useEffect(() => {
     // 変更理由: 一覧の検索・NG適用後に実際に見えているスレ数を示し、
     // ステータスバーの件数と画面上の一覧件数を一致させる。
     setPageCount(pageCountKey, {
       kind: "threadList",
-      count: loading && threads.length === 0 ? null : visibleDisplayThreads.length,
+      count: loading && threads.length === 0 ? null : searchMatchedCount,
     });
     return () => setPageCount(pageCountKey, null);
-  }, [loading, pageCountKey, setPageCount, threads.length, visibleDisplayThreads.length]);
+  }, [loading, pageCountKey, searchMatchedCount, setPageCount, threads.length]);
 
-  const threadSections = useMemo(
-    () => buildThreadSections(visibleDisplayThreads, isNgTemporarilyDisabled),
-    [isNgTemporarilyDisabled, visibleDisplayThreads],
-  );
+  const threadSections = useMemo(() => {
+    const sections = buildThreadSections(visibleDisplayThreads, isNgTemporarilyDisabled);
+    if (!isTauriAndroidBuild()) return sections;
+    // 件数は操作バーに表示されるため、通常一覧の見出しを省いて本文を広くする。
+    return sections.map((section) =>
+      section.key === "normal" ? { ...section, label: undefined } : section,
+    );
+  }, [isNgTemporarilyDisabled, visibleDisplayThreads]);
 
   useEffect(() => {
     // 件数表示は検索/ソートの表示結果ではなく、取得済み一覧全体を基準にする。
@@ -400,12 +413,21 @@ export const ThreadListPage: React.FC<Props> = ({
           onQueryChange={setSearchQuery}
           searchOptions={searchOptions}
           onSearchOptionsChange={setSearchOptions}
-          hitCount={visibleDisplayThreads.length}
+          hitCount={searchMatchedCount}
           autoFocus={false}
         />
       }
       onDoubleClick={handleDoubleClick}
     >
+      <PullRefreshIndicator
+        edge="top"
+        containerRef={effectiveScrollContainerRef}
+        enabled={isActive}
+        loading={loading}
+        error={error}
+        scopeKey={manualRefreshScopeKey}
+        onRefresh={requestManualRefresh}
+      />
       <WheelScrollIndicator
         {...wheelPagination}
         threshold={WHEEL_THRESHOLD}
@@ -429,7 +451,7 @@ export const ThreadListPage: React.FC<Props> = ({
         sections={threadSections}
         getRowKey={({ thread }) => thread.url}
         getRowTooltip={({ thread }) => thread.title}
-        getRowClassName={({ thread }) => getThreadRowClassName(thread, isNgTemporarilyDisabled)}
+        getRowClassName={(row) => getThreadRowClassName(row, isNgTemporarilyDisabled)}
         onRowClick={handleThreadClick}
         onRowMiddleClick={openThreadInNewTab}
         onRowContextMenu={({ thread }, x, y) => openContextMenu(thread, x, y)}

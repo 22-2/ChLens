@@ -1,4 +1,5 @@
-import React, { useEffect } from "react";
+import React, { useEffect, useLayoutEffect, useRef } from "react";
+import { isTauriAndroidBuild } from "src/app/platform/runtime";
 import { useArchiveReplayMainThreadSync } from "src/features/archive-replay/browser/use-main-thread-sync";
 import { AutoScrollPaneStatesProvider } from "src/features/auto-refresh/browser/use-auto-scroll-state";
 import { BookmarkRootSelectorDialog } from "src/features/bookmark/ui/BookmarkRootSelectorDialog";
@@ -23,11 +24,27 @@ import { useAnyFilterToolbarOpen } from "src/view/browser/utils/filter-toolbar-o
 import { applyBBSMenuToItestServerMap } from "src/view/browser/utils/itest-server-map";
 
 export const BrowserApp: React.FC = () => {
+  const shellRef = useRef<HTMLDivElement>(null);
   const theme = useTheme();
   const isZenMode = useZenMode();
   // 変更理由: 垂直モードではタイトルバーをペイン単位にするため、シェル側の共通表示を切り替える。
   const shellTabBarOrientation = useTabBarOrientation();
   useNotificationListener();
+
+  useLayoutEffect(() => {
+    const shell = shellRef.current;
+    const viewport = window.visualViewport;
+    if (!isTauriAndroidBuild() || !shell || !viewport) return;
+    // AndroidではIME表示時にレイアウト画面が縮まないため、パネルごと可視範囲に収める。
+    const update = () =>
+      shell.style.setProperty("--mobile-viewport-height", `${viewport.height}px`);
+    update();
+    viewport.addEventListener("resize", update);
+    return () => {
+      viewport.removeEventListener("resize", update);
+      shell.style.removeProperty("--mobile-viewport-height");
+    };
+  }, []);
 
   // 変更理由: URL解決用のサーバー対応表は板一覧から更新し、画面の操作中は同期参照できるようにする。
   // 前回セッションの localStorage キャッシュがあるため、ここでの取得は
@@ -60,12 +77,14 @@ export const BrowserApp: React.FC = () => {
               {/* data-theme を使ってダークモード CSS 変数を切り替える */}
               <WindowScopeProvider windowId={MAIN_WINDOW_ID}>
                 <div
+                  ref={shellRef}
                   className="browser-shell"
                   data-theme={theme}
                   data-tab-orientation={shellTabBarOrientation}
                   data-zen-mode={isZenMode ? "true" : "false"}
+                  data-android={isTauriAndroidBuild() ? "true" : "false"}
                 >
-                  <WindowNavigationBridge />
+                  <WindowNavigationBridge manageBrowserHistory={!isTauriAndroidBuild()} />
                   {/* 変更理由: 本文を覆う範囲を減らし、通知を上部バー直下の右端へ寄せる。
                     URL入力はタイトルバー内でピルと入れ替わるだけで行が増えないため、
                     入力中でも通知の位置は変えない。 */}

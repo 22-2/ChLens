@@ -95,6 +95,47 @@ describe("ThreadParser", () => {
     });
   });
 
+  it("ボタンとtime要素を使う新しいHTMLから本文とレス情報を解析する", () => {
+    const html = `
+      <h1 id="threadtitle" itemprop="headline">架空のスレ &amp; 話題</h1>
+      <div id="1" class="clear post" data-userid="ID:first">
+        <div class="post-header"><div>
+          <details class="post-menu"><summary></summary><form><button>操作</button></form></details>
+          <button class="postid">1</button>
+          <span class="postusername"><meta><b><a href="mailto:sage">名無しさん</a></b></span>
+        </div><span class="post-meta"><time class="date">2026/11/24(火) 12:00:00</time>
+          <button class="uid">ID:first<span class="uid-count">(3回目)</span></button>
+        </span></div>
+        <div class="post-content"> 本文<br><div>入れ子 <a href="https://example.com/">リンク</a></div>末尾</div>
+      </div>
+      <div id="2" class="post clear"><div class="post-header">
+        <button class="postid">2</button><span class="postusername"><b></b></span>
+        <time class="date">2026/11/24(火) 12:01:00</time><button class="uid">ID:???</button>
+        </div><div class="post-content">二つ目</div></div>
+      <footer><br>read.cgi ver 07.8.31</footer>`;
+
+    const parsed = parseNetThread(html);
+
+    expect(parsed).toEqual({
+      title: "架空のスレ & 話題",
+      res: [
+        {
+          name: "名無しさん",
+          mail: "sage",
+          message: '本文<br><div>入れ子 <a href="https://example.com/">リンク</a></div>末尾',
+          other: "2026/11/24(火) 12:00:00 ID:first",
+          id: "first",
+        },
+        {
+          name: "名無し",
+          mail: "",
+          message: "二つ目",
+          other: "2026/11/24(火) 12:01:00 ID:???",
+        },
+      ],
+    });
+  });
+
   it("任意ドメインのread.cgiスレッドURLはdat取得経路で解析する", () => {
     const url = new ChURL("http://bbs.example.test/test/read.cgi/flaming/1000000002/");
     const datText = "<> <>2026/08/27(木) 12:00:00.00 ID:abc<>本文<>スレタイ\n";

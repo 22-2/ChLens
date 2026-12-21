@@ -3,9 +3,17 @@ import {
   getWindowPanes,
   MAX_PANES,
 } from "src/view/browser/state/tabs/tab-store-selectors";
-import type { TabAction, TabStoreState } from "src/view/browser/state/tabs/tab-store-types";
-import { MAIN_WINDOW_ID } from "src/view/browser/state/tabs/window-model";
+import type {
+  PaneSplitSide,
+  TabAction,
+  TabStoreState,
+} from "src/view/browser/state/tabs/tab-store-types";
+import { MAIN_WINDOW_ID, type PaneDirection } from "src/view/browser/state/tabs/window-model";
 import { createHomeTab } from "src/view/browser/types";
+
+function getSplitDirection(side: PaneSplitSide): PaneDirection {
+  return side === "top" || side === "bottom" ? "column" : "row";
+}
 
 /** タブをペイン・窓へ移し、必要なら新しいペインを同時に作る。 */
 export function transferTab(
@@ -80,7 +88,8 @@ export function transferTab(
     targetPaneId = to.newPaneId;
     const index = panes.findIndex((pane) => pane.id === to.splitPaneId);
     // 元のペインと移動先を同時に更新し、途中の描画でタブを失わない。
-    panes.splice(index + (to.side === "right" ? 1 : 0), 0, {
+    const after = to.side === "right" || to.side === "bottom";
+    panes.splice(index + (after ? 1 : 0), 0, {
       id: to.newPaneId,
       windowId: to.windowId,
       tabs: [tab],
@@ -97,9 +106,15 @@ export function transferTab(
     tabs.splice(insertAt, 0, tab);
     panes[targetIndex] = { ...target, tabs, activeTabId: tab.id };
   }
-  const windows = state.windows.filter(
-    (window) => !removeSourceWindow || window.id !== sourceWindowId,
-  );
+  const windows = state.windows
+    .filter((window) => !removeSourceWindow || window.id !== sourceWindowId)
+    .map((window) =>
+      // 変更理由: ペインは最大2枚なので、窓ごとに左右か上下かの向きを1つ持てば並びを表せる。
+      // ドロップした辺に合わせて、分割先の窓の向きを決め直す。
+      splitting && window.id === to.windowId
+        ? { ...window, paneDirection: getSplitDirection(to.side) }
+        : window,
+    );
   if (creating) windows.push({ id: to.newWindowId, kind: "aux", activePaneId: to.newPaneId });
   const bottomPanels =
     state.bottomPanels && removeSourcePane

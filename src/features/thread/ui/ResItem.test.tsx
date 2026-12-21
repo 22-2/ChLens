@@ -1,6 +1,7 @@
 import "@testing-library/jest-dom/vitest";
 
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import * as runtime from "src/app/platform/runtime";
 import { NgStatusProvider } from "src/features/ng/browser/use-ng-status";
 import { ResItem, type ResItemProps } from "src/features/thread/ui/ResItem";
 import type { IRes } from "src/service-container/interfaces";
@@ -42,6 +43,7 @@ vi.mock("src/service-container/index", () => ({
 
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
   ngMocks.configValue = "soft-ng";
   ngMocks.configUpdatedCallback = undefined;
   ngMocks.configUpdatedCallbacks.clear();
@@ -84,6 +86,51 @@ const BASE_RES: IRes = {
 };
 
 describe("ResItem", () => {
+  it("Androidではアンカーを含むレスのタップでツリーを開き、リンクやIDの操作を優先する", () => {
+    const android = vi.spyOn(runtime, "isTauriAndroidBuild").mockReturnValue(true);
+    const onRepClick = vi.fn();
+    const onOpenRootReplyTree = vi.fn();
+    const onIdClick = vi.fn();
+    const { container } = renderNgRes(
+      { ...BASE_RES, id: "example", message: "&gt;&gt;2 本文" },
+      { repCount: 0, onRepClick, onOpenRootReplyTree, onIdClick },
+    );
+    fireEvent.click(container.querySelector(".res__header")!, { clientX: 42, clientY: 60 });
+    expect(onOpenRootReplyTree).toHaveBeenCalledWith(
+      1,
+      expect.objectContaining({ clientX: 42, clientY: 60 }),
+    );
+    onOpenRootReplyTree.mockClear();
+    fireEvent.click(screen.getByText("リンク"));
+    fireEvent.click(container.querySelector(".res__id")!);
+    expect(onIdClick).toHaveBeenCalledOnce();
+    expect(onOpenRootReplyTree).not.toHaveBeenCalled();
+    const selection = vi
+      .spyOn(window, "getSelection")
+      .mockReturnValue({ isCollapsed: false } as Selection);
+    fireEvent.click(container.querySelector(".res__header")!);
+    expect(onOpenRootReplyTree).not.toHaveBeenCalled();
+    selection.mockRestore();
+    android.mockReturnValue(false);
+    fireEvent.click(container.querySelector(".res__header")!);
+    expect(onOpenRootReplyTree).not.toHaveBeenCalled();
+  });
+
+  it("Androidでは本文にアンカーがなくても返信のあるレスならツリーを開く", () => {
+    vi.spyOn(runtime, "isTauriAndroidBuild").mockReturnValue(true);
+    const onOpenRootReplyTree = vi.fn();
+    const { container } = renderNgRes(BASE_RES, { repCount: 1, onOpenRootReplyTree });
+    fireEvent.click(container.querySelector(".res__body")!);
+    expect(onOpenRootReplyTree).toHaveBeenCalledWith(1, expect.anything());
+  });
+
+  it("Androidではアンカーも返信もないレスのタップでツリーを開かない", () => {
+    vi.spyOn(runtime, "isTauriAndroidBuild").mockReturnValue(true);
+    const onOpenRootReplyTree = vi.fn();
+    const { container } = renderNgRes(BASE_RES, { onOpenRootReplyTree });
+    fireEvent.click(container.querySelector(".res__body")!);
+    expect(onOpenRootReplyTree).not.toHaveBeenCalled();
+  });
   it("取得済みレスで1回のIDだけ卵を表示する", () => {
     const single = renderNgRes({ ...BASE_RES, id: "example-id" }, { idCount: 1 });
     expect(screen.getByRole("img", { name: "単発ID" })).toHaveAttribute(
@@ -300,6 +347,34 @@ describe("ResItem", () => {
 
     expect(containerQueryByClass("res__num")).toHaveClass("res__num--hot");
     expect(screen.getByText("返信(5)")).toHaveClass("res__rep--hot");
+
+    // 10件以上はミニマップの三角と同じ3段階目（紫）にそろえる。
+    rerender(
+      <ResItem
+        res={BASE_RES}
+        idPos={0}
+        idCount={0}
+        repCount={10}
+        isOwn={false}
+        isReplyToOwn={false}
+        isImageBlurred={false}
+        imageBlurRadius={4}
+        miniAa={false}
+        messageProtocol="https:"
+        onIdClick={() => {}}
+        onRepClick={() => {}}
+        onUrlClick={() => true}
+        onUrlContextMenu={() => true}
+        onAnchorClick={() => {}}
+        onAnchorHover={() => {}}
+        onAnchorLeave={() => {}}
+        onContextMenu={() => {}}
+      />,
+    );
+
+    expect(containerQueryByClass("res__num")).toHaveClass("res__num--blaze");
+    expect(containerQueryByClass("res__num")).not.toHaveClass("res__num--hot");
+    expect(screen.getByText("返信(10)")).toHaveClass("res__rep--blaze");
   });
 
   it("本文リンクは既定メニューを使い、画像はビューアのメニューを開く", () => {
@@ -566,6 +641,40 @@ describe("ResItem", () => {
   });
 });
 
+describe("コンパクト表示", () => {
+  afterEach(cleanup);
+
+  const target = {
+    num: 1,
+    name: "名無し",
+    message: "元のレス",
+    date: "2026/01/01(木) 10:00:00",
+  } as IRes;
+  const reply = {
+    num: 2,
+    name: "名無し",
+    message: "&gt;&gt;1<br>それな",
+    date: "2026/01/01(木) 10:01:00",
+  } as IRes;
+  const resMap = new Map([
+    [1, target],
+    [2, reply],
+  ]);
+
+  // 本文のHTML化はこのテストでは差し替えているため、アンカー行の除去は reply-preview.test.ts で確かめる。
+  it("有効なときだけコンパクト表示のクラスを付ける", () => {
+    const compact = renderNgRes(reply, { compact: true, resMap });
+    expect(compact.container.querySelector(".res--compact")).not.toBeNull();
+    expect(compact.container.querySelector(".res__reply-preview")).not.toBeNull();
+    expect(compact.container.querySelector(".res__reply-preview-number")?.textContent).toBe("#1");
+    compact.unmount();
+
+    const normal = renderNgRes(reply, { resMap });
+    expect(normal.container.querySelector(".res--compact")).toBeNull();
+    expect(normal.container.querySelector(".res__reply-preview-number")?.textContent).toBe("#1");
+  });
+});
+
 function containerQueryByClass(className: string): HTMLElement {
   const el = document.querySelector(`.${className}`);
   if (!(el instanceof HTMLElement)) {
@@ -579,14 +688,23 @@ function renderNgRes(
   entryProps: Partial<
     Pick<
       ResItemProps,
-      "animateEntry" | "onEntryDisplayed" | "ngRevealed" | "onNgRevealedChange" | "idCount"
+      | "animateEntry"
+      | "onEntryDisplayed"
+      | "ngRevealed"
+      | "onNgRevealedChange"
+      | "idCount"
+      | "repCount"
+      | "onRepClick"
+      | "onOpenRootReplyTree"
+      | "onIdClick"
+      | "compact"
+      | "resMap"
     >
   > = {},
 ) {
   return render(
     <NgStatusProvider>
       <ResItem
-        {...entryProps}
         res={res}
         idPos={0}
         idCount={entryProps.idCount ?? 0}
@@ -605,6 +723,7 @@ function renderNgRes(
         onAnchorHover={() => {}}
         onAnchorLeave={() => {}}
         onContextMenu={() => {}}
+        {...entryProps}
       />
     </NgStatusProvider>,
   );

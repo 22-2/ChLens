@@ -37,6 +37,8 @@ export function ToastProvider({
           key={record.id}
           className="browser-toast"
           data-kind={record.kind}
+          // 通知本文のタップでも、その通知だけを閉じられるようにする。
+          onClick={() => toastStore.dismiss(record.id, targetWindow)}
           onOpenChange={(open) => {
             if (!open) {
               toastStore.dismiss(record.id, targetWindow);
@@ -49,7 +51,11 @@ export function ToastProvider({
           }
         >
           <RadixToast.Title className="browser-toast__title">{record.message}</RadixToast.Title>
-          <RadixToast.Close className="browser-toast__close" aria-label="通知を閉じる">
+          <RadixToast.Close
+            className="browser-toast__close"
+            aria-label="通知を閉じる"
+            onClick={(event) => event.stopPropagation()}
+          >
             ×
           </RadixToast.Close>
         </RadixToast.Root>

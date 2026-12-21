@@ -243,6 +243,30 @@ describe("ResMediaGallery", () => {
     expect(onUrlClick).not.toHaveBeenCalled();
   });
 
+  it("展開中の動画だけを選択状態にし、切り替えや閉じる操作に追従する", () => {
+    render(
+      <ResMediaGallery
+        urls={["https://example.com/video.mp4", "https://youtu.be/TestVideo01"]}
+        onUrlClick={() => {}}
+      />,
+    );
+    const native = screen.getByRole("button", { name: "Video を展開する" });
+    const youtube = screen.getByRole("button", { name: "YouTube を展開する" });
+    expect(native).toHaveAttribute("aria-pressed", "false");
+    expect(youtube).toHaveAttribute("aria-pressed", "false");
+
+    fireEvent.click(native);
+    expect(native).toHaveAttribute("aria-pressed", "true");
+    expect(youtube).toHaveAttribute("aria-pressed", "false");
+
+    fireEvent.click(youtube);
+    expect(native).toHaveAttribute("aria-pressed", "false");
+    expect(youtube).toHaveAttribute("aria-pressed", "true");
+
+    fireEvent.click(screen.getByRole("button", { name: "閉じる" }));
+    expect(youtube).toHaveAttribute("aria-pressed", "false");
+  });
+
   it("直リンク動画をクリックするとレス内 video を開閉する", () => {
     const rawUrl =
       "https://video.twimg.com/amplify_video/0000000000000000000/vid/avc1/1280x720/test-video.mp4?tag=14";

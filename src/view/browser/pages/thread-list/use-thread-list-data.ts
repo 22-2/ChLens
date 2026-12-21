@@ -11,6 +11,11 @@ import type { IThread } from "src/service-container/interfaces";
 import { consumeManualRefresh } from "src/view/browser/utils/manual-refresh";
 
 const logger = createLogger("view/browser");
+// 同じタブの履歴へ戻ったときだけ直前の一覧を使い、初めて開く板は従来どおり取得する。
+const sessionLists = new Map<
+  string,
+  { threads: IThread[]; at: number; board: typeof container.board }
+>();
 
 interface UseThreadListDataOptions {
   boardUrl: string;
@@ -39,17 +44,22 @@ export function useThreadListData({
   visitedBoardRef,
   resolvedBoardTitlesRef,
 }: UseThreadListDataOptions) {
+  const cachedList = sessionLists.get(manualRefreshScopeKey);
+  const initialList = useRef(cachedList?.board === container.board ? cachedList : undefined);
+  const restoreOnMount = useRef(initialList.current !== undefined);
   const previousRefreshKeyRef = useRef(refreshKey);
   const requestIdRef = useRef(0);
-  const initialFetchFinishedRef = useRef(false);
-  const [threads, setThreads] = useState<IThread[]>([]);
-  const [loading, setLoading] = useState(true);
+  const initialFetchFinishedRef = useRef(initialList.current !== undefined);
+  const [threads, setThreads] = useState<IThread[]>(() => initialList.current?.threads ?? []);
+  const [loading, setLoading] = useState(initialList.current === undefined);
   const [showRefreshOverlay, setShowRefreshOverlay] = useState(false);
   const [isAutoRefreshing, setIsAutoRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // ステータスバーに出す最終読み込み時刻。キャッシュ表示は実際の読み込みではないため含めない。
   // 板を添えて持ち、板が変わった直後に前の板の時刻を出さないようにする。
-  const [loadedState, setLoadedState] = useState<{ boardUrl: string; at: number } | null>(null);
+  const [loadedState, setLoadedState] = useState<{ boardUrl: string; at: number } | null>(() =>
+    initialList.current ? { boardUrl, at: initialList.current.at } : null,
+  );
 
   const fetchThreads = useCallback(async () => {
     const requestId = ++requestIdRef.current;
@@ -95,7 +105,15 @@ export function useThreadListData({
         void setThreadListCache(boardUrl, result.threads);
         // 取得できた一覧だけを履歴に残し、警告付きの空結果は保存しない。
         void saveThreadListSnapshot(boardUrl, result.threads).then(onSnapshotSaved);
-        setLoadedState({ boardUrl, at: Date.now() });
+        const at = Date.now();
+        sessionLists.delete(manualRefreshScopeKey);
+        sessionLists.set(manualRefreshScopeKey, {
+          threads: result.threads,
+          at,
+          board: container.board,
+        });
+        if (sessionLists.size > 100) sessionLists.delete(sessionLists.keys().next().value!);
+        setLoadedState({ boardUrl, at });
       }
       // 戻る操作直後は「取得成功 + 注意メッセージ」が返る場合があるため、
       // 一覧を描画できる件数がある間はエラー文言を出さずUIの連続性を優先する。
@@ -152,7 +170,7 @@ export function useThreadListData({
   // 変更理由: 通信が先に完了した場合、遅れて届くキャッシュで最新結果を上書きしない。
   useEffect(() => {
     let cancelled = false;
-    initialFetchFinishedRef.current = false;
+    initialFetchFinishedRef.current = restoreOnMount.current;
     void (async () => {
       const cached = await getThreadListCache(boardUrl);
       if (!cancelled && !initialFetchFinishedRef.current && cached && cached.length > 0) {
@@ -165,11 +183,30 @@ export function useThreadListData({
   }, [boardUrl]);
 
   useEffect(() => {
+    if (restoreOnMount.current) {
+      restoreOnMount.current = false;
+      let cancelled = false;
+      const requestId = requestIdRef.current;
+      // 一覧を閉じている間の既読変更は通知を受け取れないため、ローカルDBから復元する。
+      void container.readState
+        .getByBoard(boardUrl)
+        .then((states) => {
+          if (cancelled || requestId !== requestIdRef.current) return;
+          const byUrl = new Map(states.map((state) => [state.url, state]));
+          setThreads((current) =>
+            current.map((thread) => ({ ...thread, readState: byUrl.get(thread.url) })),
+          );
+        })
+        .catch((error: unknown) => logger.error("スレ一覧の既読情報を復元できませんでした", error));
+      return () => {
+        cancelled = true;
+      };
+    }
     void fetchThreads();
     return () => {
       requestIdRef.current += 1;
     };
-  }, [fetchThreads]);
+  }, [boardUrl, fetchThreads]);
 
   useEffect(() => {
     // NG設定が更新されたら、一覧のスレッドに対しても判定を再実行する。

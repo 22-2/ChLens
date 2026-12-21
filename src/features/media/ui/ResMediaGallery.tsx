@@ -1,6 +1,7 @@
 import { AppWindow, Copy, Download, ExternalLink, Eye, EyeOff, Trash2 } from "lucide-react";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createLogger } from "src/app/logger";
+import { isTauriAndroidBuild } from "src/app/platform/runtime";
 import {
   type ExternalMediaEmbed,
   shouldOpenYouTubeExternally,
@@ -219,8 +220,9 @@ export function ResMediaGallery({
     );
   };
   // 複数画像のレスはインライン展開だと縦に長くなり比較しづらいため、クリックでビューアを開く。
+  // スマホでは枚数に関わらず、専用のビューアで見られるようにインライン展開しない。
   const openImage = (url: string) => {
-    if (onToggleImage && imageUrls.length <= 1) {
+    if (onToggleImage && imageUrls.length <= 1 && !isTauriAndroidBuild()) {
       onToggleImage(url);
       return;
     }

@@ -27,12 +27,20 @@ test("板からスレへの遷移と再読み込み後もフィルターが対�
   await expect(toggle).toHaveAttribute("aria-pressed", "false");
   await toggle.click();
   await expect(toggle).toHaveAttribute("aria-pressed", "true");
+  // スレのフィルタボタンは「閉じる → スレ上端 → 画面上端 → 閉じる」と切り替わるため、
+  // 画面上端へ移した後の3回目で閉じる。
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-pressed", "true");
   await toggle.click();
   await expect(toggle).toHaveAttribute("aria-pressed", "false");
   await page.getByTestId("title-bar-title").click();
   await url.fill(second.threadUrl);
   await url.press("Enter");
   await expect(page.getByTestId("title-bar-title")).toHaveText("二つ目のテストスレ");
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-pressed", "true");
+  // スレのフィルタボタンは「閉じる → スレ上端 → 画面上端 → 閉じる」と切り替わるため、
+  // 画面上端へ移した後の3回目で閉じる。
   await toggle.click();
   await expect(toggle).toHaveAttribute("aria-pressed", "true");
   await toggle.click();

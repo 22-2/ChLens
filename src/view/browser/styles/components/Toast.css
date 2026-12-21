@@ -28,6 +28,7 @@
   color: var(--sys-color-text);
   box-shadow: var(--sys-shadow-popup);
   font-size: var(--sys-font-size-sm);
+  cursor: pointer;
 }
 
 .browser-toast[data-kind="success"] {

@@ -173,6 +173,19 @@ describe("MediaViewer", () => {
     expect(container.querySelector('[title="最大化"]')).toBeNull();
   });
 
+  it("スマホではボタンやラベルを出さず、画面全体で画像を表示する", () => {
+    vi.stubGlobal("__CHLENS_TAURI_ANDROID_BUILD__", true);
+    try {
+      const { container } = renderMediaViewer();
+      expect(container.querySelector(".media-viewer")).toHaveClass("media-viewer--mobile");
+      expect(container.querySelector(".media-viewer__toolbar")).toBeNull();
+      expect(screen.queryByRole("button")).toBeNull();
+      expect(screen.queryByText("https://example.com/image.jpg")).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("オーバーレイを閉じる mousedown を背後のポップアップへ伝播させない", () => {
     const onDocumentMouseDown = vi.fn();
     const onOverlayClick = vi.fn();

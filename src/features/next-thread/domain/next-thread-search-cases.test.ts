@@ -423,3 +423,21 @@ describe("移動後の本流監視の移動先制約", () => {
     }
   });
 });
+
+describe("http:// で書かれた次スレ案内", () => {
+  it.each(MODES)("%s では https:// の板一覧にある番号なしの反省会スレへ移動する", (mode) => {
+    const source = thread("【TX】アイカツ!(再)→ポケモン(終)", 0);
+    const candidate = thread("【TX】ポケモン(終)★反省会", 1);
+    // 1000レス目の案内は http:// で書かれ、板一覧の URL は https:// のまま届く。
+    const responseMessages = [
+      `【TX】ポケモン(終)★反省会 <br> ${candidate.url.replace(/^https:/, "http:")} `,
+    ];
+    const match = findNextThreadMatch([candidate], source, {
+      mode,
+      responseMessages,
+      responseLimit: 1000,
+    });
+    expect(match?.thread.url).toBe(candidate.url);
+    expect(match?.reasons).toContain("explicit-link");
+  });
+});

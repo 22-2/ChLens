@@ -16,6 +16,7 @@ import {
 import { getSearchError, SearchOptionsMenu } from "src/view/browser/components/SearchOptionsMenu";
 import { SidePanelMessage } from "src/view/browser/components/SidePanelMessage";
 import { ThreadSnapshotGate } from "src/view/browser/components/ThreadSnapshotGate";
+import { useResLongPress } from "src/view/browser/hooks/use-res-long-press";
 import { useUrlHandlers } from "src/view/browser/hooks/use-url-handlers";
 import { useTabDispatch, useTabViewState } from "src/view/browser/state/tabs/use-tab-store";
 import { getThreadResInteractions } from "src/view/browser/state/thread-res-interactions";
@@ -23,6 +24,7 @@ import { buildExtractResMenu } from "src/view/browser/state/thread-res-menu";
 import type { ThreadSnapshot } from "src/view/browser/state/thread-snapshot";
 import type { ThreadPage } from "src/view/browser/types";
 import { ContextMenu, type ContextMenuItem } from "src/view/browser/ui/ContextMenu";
+import { shouldOpenReplyTreeOnTap } from "src/view/browser/utils/reply-tap";
 import { decodeResponseHtml } from "src/view/browser/utils/response-format";
 import {
   compileSearch,
@@ -48,7 +50,8 @@ interface ExtractEntryProps {
   ngResNums: ReadonlySet<number>;
   urlHandlers: UrlHandlers;
   onContextMenu: (event: MouseEvent, response: ExtractResponse) => void;
-  onOpenReplies: (event: MouseEvent<HTMLButtonElement>, resNum: number) => void;
+  onOpenReplies: (event: MouseEvent<HTMLElement>, resNum: number) => void;
+  onOpenRootReplyTree: (event: MouseEvent<HTMLElement>, resNum: number) => void;
 }
 
 // 抽出した1件。本文は本文と同じ部品で描き、リンク・アンカー・画像の操作を揃える。
@@ -63,7 +66,9 @@ function ExtractEntry({
   urlHandlers,
   onContextMenu,
   onOpenReplies,
+  onOpenRootReplyTree,
 }: ExtractEntryProps) {
+  const longPress = useResLongPress();
   const decoded = useMemo(
     () => decodeResponseHtml(response, snapshot.messageProtocol),
     [response, snapshot.messageProtocol],
@@ -73,7 +78,12 @@ function ExtractEntry({
   const replyCount = snapshot.replyIndex.get(response.num)?.size ?? 0;
   return (
     <div
+      {...longPress}
       className="side-panel__entry side-panel__response"
+      onClick={(event) => {
+        if (!shouldOpenReplyTreeOnTap(event, response.message, replyCount)) return;
+        onOpenRootReplyTree(event, response.num);
+      }}
       onContextMenu={(event) => {
         // 本文の中のリンクや画像は、ブラウザ既定メニューではなく本文と同じ操作を使う。
         const target = event.target instanceof Element ? event.target : null;
@@ -241,6 +251,15 @@ function ExtractResults({
                       event.stopPropagation();
                       const rect = event.currentTarget.getBoundingClientRect();
                       getThreadResInteractions(tabId, threadUrl)?.openReplies(
+                        resNum,
+                        event.detail ? event.clientX : rect.left,
+                        event.detail ? event.clientY : rect.bottom,
+                      );
+                    }}
+                    onOpenRootReplyTree={(event, resNum) => {
+                      event.stopPropagation();
+                      const rect = event.currentTarget.getBoundingClientRect();
+                      getThreadResInteractions(tabId, threadUrl)?.openRootReplyTree(
                         resNum,
                         event.detail ? event.clientX : rect.left,
                         event.detail ? event.clientY : rect.bottom,

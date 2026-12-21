@@ -2,6 +2,9 @@ import type { Dispatch, RefObject } from "react";
 import type { WorkspaceWindow } from "src/view/browser/state/tabs/window-model";
 import type { Page, Pane, Tab, TabViewState } from "src/view/browser/types";
 
+/** タブをドロップして新しいペインを作る位置。left/right は左右、top/bottom は上下に分割する。 */
+export type PaneSplitSide = "left" | "right" | "top" | "bottom";
+
 export interface SidePanelState {
   isOpen: boolean;
   width: number;
@@ -20,7 +23,7 @@ export interface TabStoreState {
   windows: WorkspaceWindow[];
   bottomPanels?: Record<string, BottomPanelLayoutState>;
   sidePanel?: SidePanelState;
-  // 横並びのペイン群。配列順がそのまま画面上の左→右の並び。
+  // ペイン群。配列順がそのまま画面上の左→右（上下分割の窓では上→下）の並び。
   panes: Pane[];
   // フォーカス中のペイン。タブ追加/キーボード操作などの暗黙の対象になる。
   activePaneId: string;
@@ -146,7 +149,7 @@ export type TabAction =
       tabId: string;
       to:
         | { newWindowId: string; newPaneId: string }
-        | { windowId: string; splitPaneId: string; newPaneId: string; side: "left" | "right" }
+        | { windowId: string; splitPaneId: string; newPaneId: string; side: PaneSplitSide }
         | { windowId: string; paneId: string; index: number };
     }
   | { type: typeof TAB_ACTION_TYPES.CLOSE_WORKSPACE_WINDOW; windowId: string }

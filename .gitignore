@@ -159,3 +159,7 @@ dist
 /screenshots/ui/
 myfiles/
 .VSCodeCounter/
+
+# 閲覧専用ビルドが同梱するログ入りDB（Sikiのログから生成する。容量が大きいため管理しない）
+viewer-data/
+viewer-dist/

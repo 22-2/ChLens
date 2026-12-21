@@ -9,6 +9,18 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 describe("getPopupViewportBounds", () => {
+  it("Androidのナビゲーションバー上端を表示範囲の下端にする", () => {
+    const shell = document.createElement("div");
+    shell.className = "browser-shell";
+    shell.dataset.android = "true";
+    const bar = document.createElement("div");
+    bar.className = "nav-bar--mobile";
+    bar.getBoundingClientRect = () => ({ top: 600, bottom: 648, height: 48 }) as DOMRect;
+    shell.append(bar);
+    document.body.append(shell);
+    expect(getPopupViewportBounds().bottom).toBe(600);
+    shell.remove();
+  });
   beforeEach(() => {
     Object.defineProperty(window, "innerWidth", {
       configurable: true,
@@ -84,6 +96,32 @@ describe("useAdjustOverflow", () => {
     document.body.innerHTML = "";
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
+  });
+
+  it("Androidではポップアップの高さを表示領域の半分までに抑える", () => {
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: 400 });
+    Object.defineProperty(window, "innerHeight", { configurable: true, value: 800 });
+    const shell = document.createElement("div");
+    shell.className = "browser-shell";
+    shell.dataset.android = "true";
+    document.body.append(shell);
+    // jsdomでは寸法が0になり補正が早期returnされるため、表示中のポップアップとして寸法を与える。
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      if (this.dataset.testid === "popup") {
+        return { left: 10, top: 10, right: 210, bottom: 110, width: 200, height: 100 } as DOMRect;
+      }
+      return { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 } as DOMRect;
+    });
+    function Harness() {
+      const ref = useRef<HTMLDivElement>(null);
+      useAdjustOverflow(ref, 8);
+      return <div ref={ref} data-testid="popup" style={{ left: 10, top: 10 }} />;
+    }
+    const { getByTestId } = render(<Harness />, { container: shell });
+    // 表示領域800pxの半分で、余白を引いた高さ（784px）より小さい400pxに制限される。
+    expect((getByTestId("popup") as HTMLElement).style.maxHeight).toBe("400px");
   });
 
   it.each([

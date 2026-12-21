@@ -6,6 +6,7 @@ import {
   Pin,
   PinOff,
   RotateCcw,
+  Search,
   Trash2,
   X,
 } from "lucide-react";
@@ -232,6 +233,25 @@ export const TabContextMenu: React.FC<Props> = ({ tab, position, onClose }) => {
         ),
       );
       result.push({ id: "sep-copy", separator: true });
+      // 対象が非選択タブでも、そのタブを選んでから同じペインの検索画面を開く。
+      for (const [searchType, label] of [
+        ["next", "次スレ候補を検索"],
+        ["related", "関連スレを検索"],
+      ] as const) {
+        result.push({
+          id: `search-${searchType}-thread`,
+          label,
+          icon: <Search />,
+          onSelect: () => {
+            viewWindow.dispatchEvent(
+              new CustomEvent("chlens:tab-thread-search", {
+                detail: { tabId: tab.id, paneId: owner?.id, searchType },
+              }),
+            );
+            dispatch({ ...tabActions.selectTab(tab.id), paneId: owner?.id });
+          },
+        });
+      }
       result.push({
         id: "to-board",
         label: "板を開く",

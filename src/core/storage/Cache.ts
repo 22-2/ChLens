@@ -1,3 +1,4 @@
+import { getThreadRecordKey, getThreadUrlAliases } from "packages/chlib/src/index";
 import { createLogger } from "src/app/logger";
 import { platform } from "src/app/platform";
 import type { ObjectStore } from "src/app/platform/types";
@@ -6,6 +7,23 @@ import { getTauriRepositories, isTauriRuntime } from "src/core/storage/TauriDriz
 import { stripHtml } from "src/core/util/strip-html";
 
 const logger = createLogger("core/storage");
+
+interface ThreadLogIdentity {
+  /** キャッシュキー（dat パスなど）。削除対象のキー。 */
+  url: string;
+  /** スレを再表示するためのURL。旧データでは dat キーで代替する。 */
+  threadUrl: string | null;
+}
+
+/** 保存済みスレURLが、削除対象のスレと同じ表記・同じスレIDかを判定する。 */
+function isSameThreadLog(
+  targetAliases: ReadonlySet<string>,
+  targetRecordKey: string | null,
+  candidateUrl: string,
+): boolean {
+  if (targetAliases.has(candidateUrl)) return true;
+  return targetRecordKey != null && getThreadRecordKey(candidateUrl) === targetRecordKey;
+}
 
 /**
  * キャッシュデータを管理するクラス
@@ -60,8 +78,40 @@ export interface LogArchiveRecord {
   kind: "thread";
 }
 
+/**
+ * ファイルから取り込んだログ。
+ * 変更理由: Sikiログやdatは通信で再取得できないため、本文ごとログとして保存し、
+ * ログ一覧から開き直せるようにする。本文の型は view 側（IRes）に依存させない。
+ */
+export interface ImportedLogInput {
+  /** 保存キー。実スレのdatパスと衝突しないよう、取り込み用のURLを渡す。 */
+  key: string;
+  threadUrl: string;
+  title: string;
+  boardUrl: string;
+  /** 板の表示名。分からなければ省略する。 */
+  boardTitle?: string;
+  responses: readonly object[];
+  /**
+   * ログ一覧の並び順に使う更新時刻（ミリ秒）。省略時は保存した時刻。
+   * 元のアプリが本文を取得した時刻を渡すと、大量に取り込んでも一覧が取得日時順になる。
+   */
+  lastUpdated?: number;
+}
+
+export interface ImportedLogContent {
+  title: string;
+  responses: unknown[];
+}
+
 export interface LogSearchPage {
   logs: LogSearchResult[];
+  nextOffset: number;
+  hasMore: boolean;
+}
+
+export interface LogResponsesPage {
+  logs: Array<{ threadUrl: string; responses: Array<{ number: number; text: string }> | null }>;
   nextOffset: number;
   hasMore: boolean;
 }
@@ -290,6 +340,58 @@ export default class Cache {
     );
   }
 
+  /** 検索条件をスレ単位で評価できるよう、本文だけを小分けに読み出す。 */
+  static async scanLogResponsesPage(offset: number, limit: number): Promise<LogResponsesPage> {
+    const records = await Cache.listLogs(offset, limit);
+    const logs = await Cache.scanLogResponses(records);
+    return { logs, nextOffset: offset + records.length, hasMore: records.length === limit };
+  }
+
+  /**
+   * 指定したログだけの本文を読み出す。
+   * 変更理由: 本文に語を含むログを先に絞れる場合、残りの本文を読まずに済ませるため。
+   */
+  static async scanLogResponsesOf(
+    records: ReadonlyArray<{ url: string; threadUrl: string }>,
+  ): Promise<LogResponsesPage["logs"]> {
+    return Cache.scanLogResponses(records);
+  }
+
+  private static scanLogResponses(
+    records: ReadonlyArray<{ url: string; threadUrl: string }>,
+  ): Promise<LogResponsesPage["logs"]> {
+    return Promise.all(
+      records.map(async (record) => {
+        const cache = new Cache(record.url);
+        await cache.get();
+        return {
+          threadUrl: record.threadUrl,
+          // 本文が保存されていないログを空の本文と区別し、否定条件の誤判定を防ぐ。
+          responses:
+            cache.data === null && cache.parsed === null
+              ? null
+              : getSearchableLogResponses(cache.data, cache.parsed, record.threadUrl).map(
+                  (response) => ({
+                    number: response.number,
+                    text: stripHtml(response.message).replace(/\r\n?/gu, "\n"),
+                  }),
+                ),
+        };
+      }),
+    );
+  }
+
+  /**
+   * 検索用に正規化済みの語のどれかを本文に含むログのキー（`LogRecord.url`）を返す。
+   * 本文検索用のテーブルを持たない保存先（通常のデータベース）では null を返し、
+   * 呼び出し側は全ログを調べる。語を含まないログは、読まなくても一致しないと分かる。
+   */
+  static async findLogUrlsByNormalizedText(needles: readonly string[]): Promise<string[] | null> {
+    if (!isTauriRuntime()) return null;
+    const { tauriViewerRepository } = await getTauriRepositories();
+    return tauriViewerRepository.findLogUrlsByNormalizedText(needles);
+  }
+
   /**
    * 過去ログを本文付きで取得します。
    * 一覧画面はメタ情報だけで十分だが、バックアップでは dat/parsed も必要になる。
@@ -364,6 +466,42 @@ export default class Cache {
   }
 
   /**
+   * 取り込んだログを閲覧ログ(kind==="thread")として保存します。
+   * 同じキーなら上書きするため、同じファイルを取り込み直しても一覧に重複しない。
+   */
+  static async saveImportedLog(log: ImportedLogInput): Promise<void> {
+    const cache = new Cache(log.key);
+    // 本文は dat 文字列ではなく parsed へ置く。検索・バックアップは parsed.res を読む。
+    cache.parsed = { title: log.title, res: log.responses };
+    cache.resLength = log.responses.length;
+    cache.lastUpdated = log.lastUpdated ?? Date.now();
+    cache.title = log.title;
+    cache.threadUrl = log.threadUrl;
+    cache.boardUrl = log.boardUrl;
+    cache.boardTitle = log.boardTitle ?? null;
+    cache.kind = "thread";
+    await cache.put();
+  }
+
+  /** 取り込み済みログの本文を読む。保存されていなければ null を返す。 */
+  static async getImportedLog(key: string): Promise<ImportedLogContent | null> {
+    const cache = new Cache(key);
+    try {
+      await cache.get();
+    } catch (error) {
+      // 未保存は通常の結果として扱い、保存先の障害だけを呼び出し側へ伝える。
+      if (error instanceof Error && error.message === "キャッシュが存在しません") return null;
+      throw error;
+    }
+
+    if (!isRecord(cache.parsed) || !Array.isArray(cache.parsed.res)) return null;
+    return {
+      title: typeof cache.parsed.title === "string" ? cache.parsed.title : (cache.title ?? ""),
+      responses: cache.parsed.res,
+    };
+  }
+
+  /**
    * 閲覧ログ(kind==="thread")のみを削除します（板/bbsmenu等の他キャッシュは残す）。
    */
   static async deleteLogs(): Promise<void> {
@@ -386,10 +524,45 @@ export default class Cache {
 
   /** 指定スレッドの閲覧ログだけを削除し、スレッド本文以外のキャッシュは残す。 */
   static async deleteLog(threadUrl: string): Promise<number> {
-    const logs = await Cache.listLogs();
-    const targets = logs.filter((log) => log.threadUrl === threadUrl);
-    await Promise.all(targets.map((log) => new Cache(log.url).delete()));
-    return targets.length;
+    const aliases = new Set(getThreadUrlAliases(threadUrl));
+    const recordKey = getThreadRecordKey(threadUrl);
+
+    // 変更理由: Tauri版はIndexedDBではなくSQLite(Drizzle)を正とする。
+    if (isTauriRuntime()) {
+      const { tauriCacheRepository } = await getTauriRepositories();
+      // 変更理由: 本文を含む全ログを読み込むと保存件数に比例して削除が遅くなるため、
+      // 照合に必要なURLだけを取得し、一致したキーを直接消す。
+      const identities = (await tauriCacheRepository.listLogIdentities()) as ThreadLogIdentity[];
+      const targetKeys = identities
+        .filter((identity) =>
+          isSameThreadLog(aliases, recordKey, identity.threadUrl ?? identity.url),
+        )
+        .map((identity) => identity.url);
+      await Promise.all(targetKeys.map((key) => tauriCacheRepository.remove(key)));
+      return targetKeys.length;
+    }
+
+    const store = this._getStore();
+    const targetKeys = new Set<string>();
+    // 索引には本文が含まれないため、全レコードを展開せず対象のキャッシュキーだけを得られる。
+    for (const alias of aliases) {
+      const keys = await store.index("thread_url").getAllKeys(alias);
+      for (const key of keys) targetKeys.add(String(key));
+    }
+
+    if (targetKeys.size === 0 && recordKey != null) {
+      // 変更理由: thread_url索引の導入前や5chのサーバー移転前など、URL表記が
+      // 一致しない旧ログは、スレIDの同一性キーで照合して取りこぼさない。
+      const logs = await Cache.listLogs();
+      for (const log of logs) {
+        if (getThreadRecordKey(log.threadUrl) === recordKey) {
+          targetKeys.add(log.url);
+        }
+      }
+    }
+
+    await Promise.all([...targetKeys].map((key) => new Cache(key).delete()));
+    return targetKeys.size;
   }
 
   /**

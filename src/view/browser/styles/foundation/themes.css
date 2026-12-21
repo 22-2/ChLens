@@ -22,6 +22,8 @@
   --sys-color-surface: var(--ref-color-neutral-0);
   --sys-color-surface-hover: var(--ref-color-neutral-0);
   --sys-color-surface-muted: var(--ref-color-neutral-100);
+  /* 返信先の帯は本文より控えめにし、背景に応じて自然になじませる。 */
+  --sys-color-reply-preview-bg: color-mix(in srgb, var(--sys-color-surface-muted) 40%, transparent);
   --sys-color-dialog-surface: var(--ref-color-neutral-0);
   --sys-color-dialog-backdrop: var(--ref-color-alpha-black-40);
   --sys-color-settings-page-bg: var(--ref-color-neutral-50);
@@ -61,6 +63,9 @@
   --sys-color-accent-hover: var(--ref-color-blue-700);
   --sys-color-evidence: var(--ref-color-blue-700);
   --sys-color-accent-fg: var(--ref-color-neutral-0);
+  /* 暗い固定色（メディアの覆い・警告・エラーの塗り）の上に載せる文字色。
+     accent-fg はアクセント色に合わせて明暗が変わるので、アクセントの塗りの上以外には使わない。 */
+  --sys-color-fg-on-dark: var(--ref-color-neutral-0);
   /* 背景ではなく文字として使う強調色。ダークでは背景用の濃い青だと読みにくいため明るい青にする。 */
   --sys-color-accent-text: var(--ref-color-blue-600);
   /* アイコン操作の状態を、置き場所に依存せず共通化する。 */
@@ -105,9 +110,6 @@
   --sys-color-media-text: var(--ref-color-neutral-1000);
   --sys-color-media-text-muted: var(--ref-color-neutral-450);
   --sys-color-minimap-bg: var(--ref-color-alpha-white-02);
-  --sys-color-minimap-marker-reply: var(--ref-color-orange-700);
-  --sys-color-minimap-marker-popular: var(--ref-color-red-600);
-  --sys-color-minimap-marker-very-popular: var(--ref-color-purple-700);
   --sys-color-auto-scroll-border: var(--ref-color-blue-200);
   --sys-color-auto-scroll-label-bg: var(--ref-color-alpha-white-92);
   --sys-color-response-highlight-bg: var(--ref-color-alpha-blue-12);
@@ -128,9 +130,18 @@
   --sys-color-res-num: var(--ref-color-blue-900);
   --sys-color-res-heat-warm: var(--ref-color-orange-700);
   --sys-color-res-heat-hot: var(--ref-color-red-600);
+  /* 変更理由: 返信が10件以上集まったレスを本文とミニマップで同じ赤紫で示し、ひと目で見つけられるようにする。
+     ミニマップの小さな三角でも暖色や青と取り違えないよう、彩度を高くする。 */
+  --sys-color-res-heat-blaze: var(--ref-color-blaze);
+  /* 変更理由: 「ここから未読」は緑にすると他の強調色と並んで浮くため、アクセント色に戻す。
+     ミニマップでは表示範囲枠（面と枠）と違い、全幅の横線として描くので見分けられる。 */
+  --sys-color-read-position: var(--sys-color-accent);
   --sys-color-res-reply-link: var(--ref-color-blue-600);
   --sys-color-res-id-muted: var(--ref-color-neutral-600);
   --sys-color-res-id-cool: var(--ref-color-blue-600);
+  /* 変更理由: IDの多投稿は返信数の強調（注目）とは意味が違うため、返信数の色を変えても
+     つられて変わらないよう専用のトークンにする。値は従来どおり赤。 */
+  --sys-color-res-id-hot: var(--ref-color-red-600);
   --sys-color-status-active-bg: var(--ref-color-blue-800);
   --sys-color-status-active-fg: var(--ref-color-neutral-0);
   /* 次スレ待機は新しい色を増やさず、通知（warning）と同じ色を別名で使う。 */
@@ -187,6 +198,7 @@
   --sys-color-surface: var(--ref-color-dark-neutral-0);
   --sys-color-surface-hover: var(--ref-color-dark-surface-hover);
   --sys-color-surface-muted: var(--ref-color-dark-neutral-100);
+  --sys-color-reply-preview-bg: color-mix(in srgb, var(--sys-color-surface-muted) 40%, transparent);
   --sys-color-dialog-surface: var(--ref-color-dark-neutral-50);
   --sys-color-dialog-backdrop: var(--ref-color-alpha-black-60);
   --sys-color-settings-page-bg: var(--ref-color-dark-neutral-0);
@@ -220,6 +232,7 @@
   --sys-color-accent-hover: var(--ref-color-dark-blue-700);
   --sys-color-evidence: var(--ref-color-dark-blue-300);
   --sys-color-accent-fg: var(--ref-color-neutral-0);
+  --sys-color-fg-on-dark: var(--ref-color-neutral-0);
   --sys-color-accent-text: var(--ref-color-dark-blue-300);
   /* アイコン操作の状態を、置き場所に依存せず共通化する。 */
   --sys-color-icon-button-fg: var(--sys-color-text-muted);
@@ -263,9 +276,6 @@
   --sys-color-media-text: var(--ref-color-neutral-1000);
   --sys-color-media-text-muted: var(--ref-color-neutral-450);
   --sys-color-minimap-bg: var(--ref-color-alpha-white-02);
-  --sys-color-minimap-marker-reply: var(--ref-color-dark-orange-700);
-  --sys-color-minimap-marker-popular: var(--ref-color-dark-red-600);
-  --sys-color-minimap-marker-very-popular: var(--ref-color-dark-purple-300);
   --sys-color-auto-scroll-border: var(--ref-color-dark-neutral-300);
   --sys-color-auto-scroll-label-bg: var(--ref-color-alpha-dark-surface-95);
   --sys-color-response-highlight-bg: var(--ref-color-alpha-dark-blue-15);
@@ -285,9 +295,12 @@
   --sys-color-res-num: var(--ref-color-dark-blue-300);
   --sys-color-res-heat-warm: var(--ref-color-dark-orange-700);
   --sys-color-res-heat-hot: var(--ref-color-dark-red-600);
+  --sys-color-res-heat-blaze: var(--ref-color-dark-blaze);
+  --sys-color-read-position: var(--sys-color-accent);
   --sys-color-res-reply-link: var(--ref-color-dark-blue-300);
   --sys-color-res-id-muted: var(--ref-color-dark-neutral-600);
   --sys-color-res-id-cool: var(--ref-color-dark-blue-300);
+  --sys-color-res-id-hot: var(--ref-color-dark-red-600);
   --sys-color-status-active-bg: var(--ref-color-dark-blue-600);
   --sys-color-status-active-fg: var(--ref-color-neutral-0);
   /* 次スレ待機は新しい色を増やさず、通知（warning）と同じ色を別名で使う。 */
@@ -356,6 +369,202 @@
   --ref-color-neutral-950: var(--ref-color-midnight-light-text);
   --ref-color-blue-600: var(--ref-color-midnight-light-accent);
   --ref-color-blue-700: var(--ref-color-midnight-light-accent-hover);
+}
+
+/* 元の夜用テーマの黒い面とベリー色を、既存の意味トークンに対応させる。 */
+:root[data-theme="dark"][data-color-scheme="berry"],
+:root[data-color-scheme="berry"] .browser-shell[data-theme="dark"] {
+  --ref-color-dark-neutral-0: var(--ref-color-berry-base);
+  --ref-color-dark-surface-hover: var(--ref-color-berry-raised);
+  --ref-color-dark-neutral-50: var(--ref-color-berry-raised);
+  --ref-color-dark-neutral-100: var(--ref-color-berry-control);
+  --ref-color-dark-neutral-200: var(--ref-color-berry-raised);
+  --ref-color-dark-neutral-300: var(--ref-color-berry-border);
+  --ref-color-dark-neutral-600: var(--ref-color-berry-muted);
+  --ref-color-dark-neutral-950: var(--ref-color-berry-text);
+  --ref-color-dark-blue-300: var(--ref-color-berry-link);
+  --ref-color-dark-blue-600: var(--ref-color-berry-accent);
+  --ref-color-dark-blue-700: var(--ref-color-berry-accent-hover);
+  --sys-color-selection: var(--ref-color-berry-selection);
+  --sys-color-settings-active-bg: var(--ref-color-berry-selection);
+  --sys-color-table-row-border: var(--ref-color-berry-raised);
+}
+
+/* 明るい基調でも配色を選べるよう、ベリー色を残して背景と文字の明暗を反転する。 */
+:root[data-theme="light"][data-color-scheme="berry"] {
+  --ref-color-neutral-0: var(--ref-color-berry-light-surface);
+  --ref-color-neutral-50: var(--ref-color-berry-light-raised);
+  --ref-color-neutral-100: var(--ref-color-berry-light-raised);
+  --ref-color-neutral-200: var(--ref-color-berry-light-control);
+  --ref-color-neutral-300: var(--ref-color-berry-light-border);
+  --ref-color-neutral-600: var(--ref-color-berry-light-muted);
+  --ref-color-neutral-950: var(--ref-color-berry-light-text);
+  --ref-color-blue-600: var(--ref-color-berry-light-accent);
+  --ref-color-blue-700: var(--ref-color-berry-light-accent-hover);
+}
+
+/* アクセント色の選択。選んだ基準色と、その上に載せる文字色だけをここで決める。
+   設定画面の見本（.accent-swatch）も同じ値を読み、実際の見た目と見本がずれないようにする。
+   塗りの上の文字は、白だとコントラストが足りない明るい色だけ暗い文字にする。 */
+:root[data-accent="red"],
+.accent-swatch[data-accent="red"] {
+  --ref-accent-base: var(--ref-color-accent-red-500);
+  --ref-accent-fg: var(--ref-color-neutral-0);
+}
+
+:root[data-accent="orange"],
+.accent-swatch[data-accent="orange"] {
+  --ref-accent-base: var(--ref-color-accent-orange-500);
+  --ref-accent-fg: var(--ref-color-neutral-950);
+}
+
+:root[data-accent="amber"],
+.accent-swatch[data-accent="amber"] {
+  --ref-accent-base: var(--ref-color-accent-amber-500);
+  --ref-accent-fg: var(--ref-color-neutral-950);
+}
+
+:root[data-accent="yellow"],
+.accent-swatch[data-accent="yellow"] {
+  --ref-accent-base: var(--ref-color-accent-yellow-500);
+  --ref-accent-fg: var(--ref-color-neutral-950);
+}
+
+:root[data-accent="lime"],
+.accent-swatch[data-accent="lime"] {
+  --ref-accent-base: var(--ref-color-accent-lime-500);
+  --ref-accent-fg: var(--ref-color-neutral-950);
+}
+
+:root[data-accent="green"],
+.accent-swatch[data-accent="green"] {
+  --ref-accent-base: var(--ref-color-accent-green-500);
+  --ref-accent-fg: var(--ref-color-neutral-950);
+}
+
+:root[data-accent="emerald"],
+.accent-swatch[data-accent="emerald"] {
+  --ref-accent-base: var(--ref-color-accent-emerald-500);
+  --ref-accent-fg: var(--ref-color-neutral-950);
+}
+
+:root[data-accent="teal"],
+.accent-swatch[data-accent="teal"] {
+  --ref-accent-base: var(--ref-color-accent-teal-500);
+  --ref-accent-fg: var(--ref-color-neutral-950);
+}
+
+:root[data-accent="cyan"],
+.accent-swatch[data-accent="cyan"] {
+  --ref-accent-base: var(--ref-color-accent-cyan-500);
+  --ref-accent-fg: var(--ref-color-neutral-950);
+}
+
+:root[data-accent="sky"],
+.accent-swatch[data-accent="sky"] {
+  --ref-accent-base: var(--ref-color-accent-sky-500);
+  --ref-accent-fg: var(--ref-color-neutral-950);
+}
+
+:root[data-accent="blue"],
+.accent-swatch[data-accent="blue"] {
+  --ref-accent-base: var(--ref-color-accent-blue-500);
+  --ref-accent-fg: var(--ref-color-neutral-0);
+}
+
+:root[data-accent="indigo"],
+.accent-swatch[data-accent="indigo"] {
+  --ref-accent-base: var(--ref-color-accent-indigo-500);
+  --ref-accent-fg: var(--ref-color-neutral-0);
+}
+
+:root[data-accent="violet"],
+.accent-swatch[data-accent="violet"] {
+  --ref-accent-base: var(--ref-color-accent-violet-500);
+  --ref-accent-fg: var(--ref-color-neutral-0);
+}
+
+:root[data-accent="purple"],
+.accent-swatch[data-accent="purple"] {
+  --ref-accent-base: var(--ref-color-accent-purple-500);
+  --ref-accent-fg: var(--ref-color-neutral-0);
+}
+
+:root[data-accent="fuchsia"],
+.accent-swatch[data-accent="fuchsia"] {
+  --ref-accent-base: var(--ref-color-accent-fuchsia-500);
+  --ref-accent-fg: var(--ref-color-neutral-0);
+}
+
+:root[data-accent="pink"],
+.accent-swatch[data-accent="pink"] {
+  --ref-accent-base: var(--ref-color-accent-pink-500);
+  --ref-accent-fg: var(--ref-color-neutral-0);
+}
+
+:root[data-accent="rose"],
+.accent-swatch[data-accent="rose"] {
+  --ref-accent-base: var(--ref-color-accent-rose-500);
+  --ref-accent-fg: var(--ref-color-neutral-0);
+}
+
+:root[data-accent="slate"],
+.accent-swatch[data-accent="slate"] {
+  --ref-accent-base: var(--ref-color-accent-slate-500);
+  --ref-accent-fg: var(--ref-color-neutral-0);
+}
+
+.accent-swatch {
+  --sys-color-accent-swatch: var(--ref-accent-base);
+  --sys-color-accent-swatch-fg: var(--ref-accent-fg);
+}
+
+/* アクセント色を選んだとき（default 以外）だけ、カラースキームが決める色より優先する。
+   ライトは基準色をそのまま塗りに使い、文字に使う色は暗くして読みやすさを保つ。 */
+:root[data-accent]:not([data-accent="default"]) {
+  --sys-color-accent: var(--ref-accent-base);
+  --sys-color-accent-hover: color-mix(in srgb, var(--ref-accent-base) 85%, var(--ref-color-black));
+  --sys-color-accent-fg: var(--ref-accent-fg);
+  --sys-color-accent-text: color-mix(in srgb, var(--ref-accent-base) 62%, var(--ref-color-black));
+  --sys-color-tab-indicator: var(--ref-accent-base);
+  --sys-color-evidence: var(--sys-color-accent-text);
+  --sys-color-focus-ring: var(--ref-accent-base);
+  --sys-color-selection: color-mix(in srgb, var(--ref-accent-base) 28%, transparent);
+  --sys-color-settings-active-bg: color-mix(in srgb, var(--ref-accent-base) 14%, transparent);
+  --sys-color-status-active-bg: var(--ref-accent-base);
+  --sys-color-status-active-fg: var(--ref-accent-fg);
+  /* レス番号・リンク・IDの色の起点は文字として使う強調色なので、アクセントの文字用の色に揃える。
+     アンカー（>>1）と一覧のスレタイは table-link、連投バッヂの枠はIDの色を引き継ぐ。 */
+  --sys-color-res-num: var(--sys-color-accent-text);
+  --sys-color-res-reply-link: var(--sys-color-accent-text);
+  --sys-color-table-link: var(--sys-color-accent-text);
+  --sys-color-res-id-cool: var(--sys-color-accent-text);
+}
+
+/* ダークは文字・下線・枠に使う色を明るくする。別ウィンドウのシェルは自分でダーク配色を
+   宣言し直すため、ルートだけでなくシェルにも同じ値を当てる。 */
+:root[data-theme="dark"][data-accent]:not([data-accent="default"]),
+:root[data-accent]:not([data-accent="default"]) .browser-shell[data-theme="dark"] {
+  --sys-color-accent: var(--ref-accent-base);
+  --sys-color-accent-hover: color-mix(in srgb, var(--ref-accent-base) 85%, var(--ref-color-black));
+  --sys-color-accent-fg: var(--ref-accent-fg);
+  --sys-color-accent-text: color-mix(
+    in srgb,
+    var(--ref-accent-base) 55%,
+    var(--ref-color-neutral-0)
+  );
+  --sys-color-tab-indicator: var(--sys-color-accent-text);
+  --sys-color-evidence: var(--sys-color-accent-text);
+  --sys-color-focus-ring: var(--sys-color-accent-text);
+  --sys-color-selection: color-mix(in srgb, var(--ref-accent-base) 40%, transparent);
+  --sys-color-settings-active-bg: color-mix(in srgb, var(--ref-accent-base) 40%, transparent);
+  --sys-color-status-active-bg: var(--ref-accent-base);
+  --sys-color-status-active-fg: var(--ref-accent-fg);
+  /* レス番号・リンク・IDの色の起点は文字として使う強調色なので、アクセントの文字用の色に揃える。 */
+  --sys-color-res-num: var(--sys-color-accent-text);
+  --sys-color-res-reply-link: var(--sys-color-accent-text);
+  --sys-color-table-link: var(--sys-color-accent-text);
+  --sys-color-res-id-cool: var(--sys-color-accent-text);
 }
 
 @media (prefers-reduced-motion: reduce) {

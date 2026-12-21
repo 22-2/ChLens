@@ -65,6 +65,18 @@ const config: StorybookConfig = {
 
     return {
       ...config,
+      // Android用プレビューでは本体のモバイルUIを選び、通信は架空データに限定する。
+      // 通常のStorybookはデスクトップ向けの既存設定を維持する。
+      define:
+        process.env.STORYBOOK_ANDROID === "true"
+          ? {
+              ...config.define,
+              __CHLENS_TAURI_ANDROID_BUILD__: "true",
+              __CHLENS_DEMO_BUILD__: "true",
+              __CHLENS_WEB_BUILD__: "true",
+              __CHLENS_WEB_BASE__: JSON.stringify("/"),
+            }
+          : config.define,
       plugins: [...(config.plugins ?? []), createChLensStorybookThreadProxy()],
       resolve: {
         ...config.resolve,

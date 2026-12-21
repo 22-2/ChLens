@@ -22,8 +22,15 @@ describe("getIdHeatColor", () => {
     const coolToHot = getIdHeatColor(ID_HEAT_COOL_PEAK_COUNT + 1);
     const saturated = getIdHeatColor(ID_HEAT_HOT_MAX_COUNT + 20);
     expect(coolToHot).toContain("var(--sys-color-res-id-cool)");
-    expect(coolToHot).toContain("var(--sys-color-res-heat-hot)");
+    expect(coolToHot).toContain("var(--sys-color-res-id-hot)");
     expect(saturated).toContain("var(--sys-color-res-id-cool) 0%");
-    expect(saturated).toContain("var(--sys-color-res-heat-hot) 100%");
+    expect(saturated).toContain("var(--sys-color-res-id-hot) 100%");
+  });
+
+  it("返信数の強調トークンは使わない", () => {
+    // IDの多投稿と返信の注目は意味が違うため、返信数の色を変えてもIDの色が変わらないようにする。
+    for (const count of [2, ID_HEAT_COOL_PEAK_COUNT, ID_HEAT_HOT_MAX_COUNT]) {
+      expect(getIdHeatColor(count)).not.toContain("--sys-color-res-heat");
+    }
   });
 });

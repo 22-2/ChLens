@@ -32,6 +32,34 @@ const INTERNAL_URL_HTML =
 const ID_LINK_HTML = '<a href="javascript:undefined;" class="anchor_id">id:ABC123(4)</a>';
 
 describe("ResBody anchor behavior", () => {
+  it("Androidではアンカーのタップで移動せずプレビューを開く", () => {
+    vi.stubGlobal("__CHLENS_TAURI_ANDROID_BUILD__", true);
+    try {
+      const onAnchorHover = vi.fn();
+      const onAnchorClick = vi.fn();
+      const onAnchorLeave = vi.fn();
+      const { container } = render(
+        <ResBody
+          messageHtml={ANCHOR_HTML}
+          anchorPreviewDepth={0}
+          onUrlClick={() => {}}
+          onUrlContextMenu={() => {}}
+          onIdLinkClick={() => {}}
+          onAnchorClick={onAnchorClick}
+          onAnchorHover={onAnchorHover}
+          onAnchorLeave={onAnchorLeave}
+        />,
+      );
+      const anchor = container.querySelector("a.anchor")!;
+      fireEvent.click(anchor);
+      expect(onAnchorHover).toHaveBeenCalledWith([5], expect.anything(), ">>5", 0);
+      expect(onAnchorClick).not.toHaveBeenCalled();
+      fireEvent.mouseLeave(anchor.parentElement!);
+      expect(onAnchorLeave).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
   it("画像URLの直後から個別保存し、リンク遷移を起こさない", () => {
     const url = "https://example.com/image.png";
     const save = vi.fn();

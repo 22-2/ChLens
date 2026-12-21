@@ -15,8 +15,8 @@ import type {
 import { setupTestPageTypes } from "src/test-support/page-types-test-setup";
 import { OperationStatusItem } from "src/view/browser/components/OperationStatusItem";
 import { StatusBar, StatusBarProvider } from "src/view/browser/components/StatusBar";
+import { registerImportedThread } from "src/view/browser/utils/imported-thread";
 import { getManualRefreshScopeKey, runManualRefresh } from "src/view/browser/utils/manual-refresh";
-import { registerSikiLogThread } from "src/view/browser/utils/siki-log";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 const { dispatchMock, updateViewStateMock, viewStateMock, cacheGetMock, cachePutMock } = vi.hoisted(
@@ -458,19 +458,22 @@ describe("useThreadData Phase 0 contracts", () => {
   it("登録済みSikiログは通信せず通常のレス表示へ渡す", async () => {
     const getThreadMock = vi.fn();
     container.thread = { getThread: getThreadMock } as IThreadService;
-    const page = registerSikiLogThread({
-      title: "Siki過去ログ",
-      threadUrl: "https://example.com/test/read.cgi/board/123/",
-      responses: [
-        {
-          num: 1,
-          name: "名前",
-          mail: "",
-          date: "2026/08/23(日) 12:00:00.000",
-          message: "過去ログ本文",
-        },
-      ],
-    });
+    const page = registerImportedThread(
+      "read_crx_siki",
+      "https://example.com/test/read.cgi/board/123/",
+      {
+        title: "Siki過去ログ",
+        responses: [
+          {
+            num: 1,
+            name: "名前",
+            mail: "",
+            date: "2026/08/23(日) 12:00:00.000",
+            message: "過去ログ本文",
+          },
+        ],
+      },
+    );
     const rootRef = { current: null } as RefObject<HTMLDivElement | null>;
 
     const { result } = renderHook(() => {

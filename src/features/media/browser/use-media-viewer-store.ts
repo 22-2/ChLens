@@ -36,6 +36,19 @@ export function openDetachedMediaViewer(
   detachHandlers.get(scopeId)?.();
 }
 
+/**
+ * 表示中のビューアを閉じ、閉じたかどうかを返す。
+ * Androidの戻る操作はビューアが開いている間、履歴を移動する前にこれで閉じる。
+ */
+export function closeOpenMediaViewer(): boolean {
+  const { viewer, viewerScopeId, closeViewer } = useMediaViewerStore.getState();
+  if (!viewer || viewerScopeId === null) {
+    return false;
+  }
+  closeViewer(viewerScopeId);
+  return true;
+}
+
 interface MediaViewerStoreState {
   viewer: ViewerState | null;
   viewerScopeId: string | null;
@@ -52,6 +65,7 @@ interface MediaViewerStoreState {
   zoomIn: () => void;
   zoomOut: () => void;
   resetScale: () => void;
+  setScale: (scale: number) => void;
   zoomByWheel: (deltaY: number) => void;
   setImageLoading: (isLoading: boolean) => void;
 }
@@ -154,6 +168,14 @@ export const useMediaViewerStore = create<MediaViewerStoreState>((set, get) => (
 
   resetScale: () => {
     set({ viewerScale: 1 });
+  },
+
+  // ピンチ操作は指の間隔から倍率を直接決めるため、段階ではなく値で設定する。
+  setScale: (scale) => {
+    if (!Number.isFinite(scale) || scale <= 0) {
+      return;
+    }
+    set({ viewerScale: clampViewerScale(scale) });
   },
 
   zoomByWheel: (deltaY) => {

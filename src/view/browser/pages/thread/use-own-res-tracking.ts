@@ -5,7 +5,7 @@ import type { IRes } from "src/service-container/interfaces";
 import { stripHtml } from "src/view/browser/utils/response-format";
 import { buildWrittenResSet } from "src/view/browser/utils/thread-emphasis";
 import {
-  findLatestWrittenRes,
+  findWrittenRes,
   type PendingWritePayload,
   resolveWrittenResTimestamp,
   subscribeThreadWriteCompleted,
@@ -36,7 +36,10 @@ interface UseOwnResTrackingResult {
   handleWriteHistoryRemoved: (resNum: number) => void;
 }
 
-/** 送信後に末尾が進んだ時だけ、送信した本文と一致する自分のレスを探す。 */
+/**
+ * 送信後に末尾が進んだ時だけ自分のレスを探す。掲示板がレス番号を返していればその番号を、
+ * 返していなければ送信した本文と一致するレスを使う。
+ */
 function matchPendingWriteRes(
   pendingWrite: PendingWriteMatchState | null,
   responses: IRes[],
@@ -52,7 +55,18 @@ function matchPendingWriteRes(
       currentLastResNum > pendingWrite.baselineLastResNum);
   if (!hasAdvancedSinceSubmit) return null;
 
-  return findLatestWrittenRes(responses, pendingWrite.message, ownResNums);
+  // 変更理由: 本文照合では実況中に同じ文を書いた他人のレスと区別できないため、
+  // 掲示板が教えたレス番号があれば本文は見ない。そのレスがまだ届いていなければ次の更新を待つ。
+  if (pendingWrite.resNum != null) {
+    return responses.find((response) => response.num === pendingWrite.resNum) ?? null;
+  }
+
+  return findWrittenRes(
+    responses,
+    pendingWrite.message,
+    pendingWrite.baselineLastResNum,
+    ownResNums,
+  );
 }
 
 export function useOwnResTracking({

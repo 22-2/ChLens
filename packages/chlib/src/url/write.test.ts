@@ -3,6 +3,7 @@ import { describe, expect, it } from "vite-plus/test";
 
 import { HOSTNAME } from "./hosts";
 import {
+  getThreadCreateFormData,
   getWriteFormData,
   isWriteAuthToken,
   isWriteResultPageUrl,
@@ -116,6 +117,74 @@ describe("投稿URLから投稿フォームの意味データを作る", () => {
       resolveWriteAuthCodeUrl(
         "https://external.example.test/auth-code",
         urlWithHost(HOSTNAME.EDDIBB, "/sample-board/123/", "http:"),
+      ),
+    ).toBeNull();
+  });
+});
+
+describe("板URLからスレ立てフォームの意味データを作る", () => {
+  const input = {
+    subject: "スレタイ",
+    name: "名前",
+    mail: "sage",
+    message: "本文",
+    nowSeconds: 1_700_000_000,
+  };
+
+  it("5ch互換はsubmitとsubjectで新規作成を示し、keyを送らない", () => {
+    expect(
+      getThreadCreateFormData(urlWithHost(`server.${HOSTNAME.NEW_5CH}`, "/sample-board/"), input),
+    ).toEqual({
+      action: `https://server.${HOSTNAME.NEW_5CH}/test/bbs.cgi`,
+      charset: "Shift_JIS",
+      referer: `https://server.${HOSTNAME.NEW_5CH}/sample-board/`,
+      input: {
+        submit: "新規スレッド作成",
+        time: "1699999940",
+        bbs: "sample-board",
+        subject: "スレタイ",
+        FROM: "名前",
+        mail: "sage",
+      },
+      textarea: { MESSAGE: "本文" },
+    });
+  });
+
+  it("エッヂもレス投稿と別のsubmit値でスレ立てを送る", () => {
+    expect(
+      getThreadCreateFormData(urlWithHost(HOSTNAME.EDDIBB, "/sample-board/"), input)?.input,
+    ).toMatchObject({ submit: "新規スレッド作成", bbs: "sample-board", subject: "スレタイ" });
+  });
+
+  it("おーぷんはUTF-8で送る", () => {
+    expect(
+      getThreadCreateFormData(urlWithHost(`server.${HOSTNAME.OPEN2CH}`, "/sample-board/"), input)
+        ?.charset,
+    ).toBe("UTF-8");
+  });
+
+  it("したらばはwrite.cgiのnewへSUBJECTを送る", () => {
+    expect(
+      getThreadCreateFormData(urlWithHost(HOSTNAME.NEW_JBBS, "/sample-dir/12/"), input),
+    ).toMatchObject({
+      action: `https://${HOSTNAME.NEW_JBBS}/bbs/write.cgi/sample-dir/12/new/`,
+      charset: "EUC-JP",
+      referer: `https://${HOSTNAME.NEW_JBBS}/sample-dir/12/`,
+      input: { TIME: "1699999940", DIR: "sample-dir", BBS: "12", SUBJECT: "スレタイ" },
+    });
+  });
+
+  it("スレッドURLやまちBBSの板からは組み立てない", () => {
+    expect(
+      getThreadCreateFormData(
+        urlWithHost(`server.${HOSTNAME.NEW_5CH}`, "/test/read.cgi/sample-board/123/"),
+        input,
+      ),
+    ).toBeNull();
+    expect(
+      getThreadCreateFormData(
+        urlWithHost(`boards.example.${HOSTNAME.MACHI}`, "/sample-board/"),
+        input,
       ),
     ).toBeNull();
   });

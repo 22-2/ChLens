@@ -1,3 +1,4 @@
+import { isViewerBuild } from "src/app/build-flags";
 import { createBoardResponseLimitService } from "src/core/board/BoardResponseLimitService";
 import { createBoardSettingFetcher } from "src/core/board/BoardSettingFetcher";
 import { createBoardTitleSolver } from "src/core/board/BoardTitleSolver";
@@ -6,6 +7,7 @@ import * as History from "src/core/history/History";
 import * as WriteHistory from "src/core/history/WriteHistory";
 import Cache from "src/core/storage/Cache";
 import { container } from "src/service-container/Container";
+import { setupViewerServices } from "src/service-container/setup-viewer";
 
 /**
  * メインのブラウザ画面（src/view/browser）だけが使うサービスを登録する（Phase E、計画書 §3.6）。
@@ -18,6 +20,7 @@ export function setupBrowserViewServices(): void {
   container.history = {
     add: History.add,
     remove: History.remove,
+    removeThread: History.removeThread,
     get: History.get,
     getByUrl: History.getByUrl,
     getAll: History.getAll,
@@ -41,11 +44,16 @@ export function setupBrowserViewServices(): void {
   // 静的メソッドを切り離して渡すと this が外れるため、Cache を通して呼ぶ関数で包む。
   container.threadLog = {
     listLogs: (...args) => Cache.listLogs(...args),
+    scanLogResponsesPage: (...args) => Cache.scanLogResponsesPage(...args),
+    scanLogResponsesOf: (...args) => Cache.scanLogResponsesOf(...args),
+    findLogUrlsByNormalizedText: (...args) => Cache.findLogUrlsByNormalizedText(...args),
     searchLogsPage: (...args) => Cache.searchLogsPage(...args),
     deleteLog: (url) => Cache.deleteLog(url),
     deleteLogs: () => Cache.deleteLogs(),
     getLogArchiveRecords: () => Cache.getLogArchiveRecords(),
     replaceLogArchiveRecords: (...args) => Cache.replaceLogArchiveRecords(...args),
+    saveImportedLog: (...args) => Cache.saveImportedLog(...args),
+    getImportedLog: (...args) => Cache.getImportedLog(...args),
   };
   container.imgurImages = {
     getDeletableImageUrls: async (imageUrls) => {
@@ -59,4 +67,5 @@ export function setupBrowserViewServices(): void {
       return deleteImgurImages(imageUrls);
     },
   };
+  if (isViewerBuild) setupViewerServices();
 }
