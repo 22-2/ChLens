@@ -1,3 +1,4 @@
+import { unionLength } from "./cm-estimation/ranges";
 import type { CmSegment } from "./cm-estimation/types";
 
 /** 一覧・一括承認・再生中の提案で、同じ根拠不足の候補を除く。 */
@@ -40,18 +41,9 @@ export function getCmAdjustedElapsed(
   segments: readonly CmSegment[],
 ) {
   const base = Math.max(0, position - syncOffset);
-  const ranges = segments
-    .filter((segment) => segment.status === "approved")
-    .map(
-      (segment) => [Math.max(0, segment.startSeconds), Math.min(base, segment.endSeconds)] as const,
-    )
-    .filter(([start, end]) => start < end)
-    .sort((a, b) => a[0] - b[0]);
-  let previousEnd = 0;
-  let excluded = 0;
-  for (const [start, end] of ranges) {
-    excluded += Math.max(0, end - Math.max(start, previousEnd));
-    previousEnd = Math.max(previousEnd, end);
-  }
+  const excluded = unionLength(
+    segments.filter((segment) => segment.status === "approved"),
+    { startSeconds: 0, endSeconds: base },
+  );
   return { elapsedSeconds: Math.max(0, base - excluded), excludedSeconds: excluded };
 }

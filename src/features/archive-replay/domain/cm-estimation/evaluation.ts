@@ -1,23 +1,10 @@
+import { unionLength } from "./ranges";
 import { checkCmTotals } from "./total-check";
 import type { CmSegment, CmTotalConstraint } from "./types";
 
 interface Range {
   startSeconds: number;
   endSeconds: number;
-}
-
-function unionLength(ranges: readonly Range[]): number {
-  const sorted = ranges
-    .filter((range) => range.endSeconds > range.startSeconds)
-    .slice()
-    .sort((a, b) => a.startSeconds - b.startSeconds);
-  let end = Number.NEGATIVE_INFINITY;
-  let total = 0;
-  for (const range of sorted) {
-    total += Math.max(0, range.endSeconds - Math.max(end, range.startSeconds));
-    end = Math.max(end, range.endSeconds);
-  }
-  return total;
 }
 
 /**
@@ -100,7 +87,8 @@ export function evaluateCmSegments(
     cumulativeDifferences: checkpoints.map((seconds) => ({
       seconds,
       differenceSeconds:
-        unionLength(clipBefore(predicted, seconds)) - unionLength(clipBefore(validTruth, seconds)),
+        unionLength(predicted, { startSeconds: Number.NEGATIVE_INFINITY, endSeconds: seconds }) -
+        unionLength(validTruth, { startSeconds: Number.NEGATIVE_INFINITY, endSeconds: seconds }),
     })),
     totalChecks: checkCmTotals(predicted, constraints),
   };
@@ -108,11 +96,4 @@ export function evaluateCmSegments(
 
 function average(values: readonly number[]): number | null {
   return values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : null;
-}
-
-function clipBefore(ranges: readonly Range[], seconds: number): Range[] {
-  return ranges.map((range) => ({
-    startSeconds: range.startSeconds,
-    endSeconds: Math.min(range.endSeconds, seconds),
-  }));
 }

@@ -1,3 +1,4 @@
+import { unionLength } from "./ranges";
 import type { CmSegment, CmTotalConstraint } from "./types";
 
 /** 重複した区間は一度だけ数え、制約範囲からはみ出た分は含めない。 */
@@ -6,23 +7,10 @@ export function checkCmTotals(
   constraints: readonly CmTotalConstraint[],
 ) {
   return constraints.map((constraint) => {
-    const ranges = segments
-      .filter((segment) => segment.status !== "rejected")
-      .map(
-        (segment) =>
-          [
-            Math.max(segment.startSeconds, constraint.fromSeconds),
-            Math.min(segment.endSeconds, constraint.toSeconds),
-          ] as const,
-      )
-      .filter(([start, end]) => start < end)
-      .sort((a, b) => a[0] - b[0]);
-    let end = constraint.fromSeconds;
-    let segmentTotalSeconds = 0;
-    for (const [start, nextEnd] of ranges) {
-      segmentTotalSeconds += Math.max(0, nextEnd - Math.max(start, end));
-      end = Math.max(end, nextEnd);
-    }
+    const segmentTotalSeconds = unionLength(
+      segments.filter((segment) => segment.status !== "rejected"),
+      { startSeconds: constraint.fromSeconds, endSeconds: constraint.toSeconds },
+    );
     return {
       constraint,
       segmentTotalSeconds,

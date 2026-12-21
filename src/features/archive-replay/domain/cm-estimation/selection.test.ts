@@ -90,4 +90,24 @@ describe("CM候補の選択", () => {
       [105, 135],
     ]);
   });
+
+  it("重なった承認済みの区間を合計に二重に数えない", () => {
+    const constraint = {
+      fromSeconds: 0,
+      toSeconds: 600,
+      totalCmSeconds: 140,
+      toleranceSeconds: 5,
+      source: "sync-anchors" as const,
+    };
+    const selected = selectCmCandidates({
+      candidates: [candidate(300, 360, 1)],
+      locked: [
+        { startSeconds: 0, endSeconds: 80 },
+        { startSeconds: 1, endSeconds: 79 },
+      ],
+      constraints: [constraint],
+    });
+    // 承認済みは実際には80秒なので、60秒の候補を足すと合計140秒に合う。
+    expect(span(selected)).toEqual([[300, 360]]);
+  });
 });

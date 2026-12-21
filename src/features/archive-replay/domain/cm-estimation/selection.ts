@@ -1,4 +1,5 @@
 import type { CmTimeRange } from "./coverage";
+import { unionLength } from "./ranges";
 import type { CmCandidate } from "./segment-candidates";
 import type { CmTotalConstraint } from "./types";
 
@@ -46,12 +47,11 @@ export function selectCmCandidates(
   const constraints = pickConstraints(input.constraints ?? []);
   const selected: CmCandidate[] = [];
   for (const constraint of constraints) {
-    const lockedSeconds = locked.reduce(
-      (sum, range) =>
-        sum +
-        overlap(range, { startSeconds: constraint.fromSeconds, endSeconds: constraint.toSeconds }),
-      0,
-    );
+    // 承認済みの区間が重なっていても、実際に除外される秒数は一度だけ数える。
+    const lockedSeconds = unionLength(locked, {
+      startSeconds: constraint.fromSeconds,
+      endSeconds: constraint.toSeconds,
+    });
     selected.push(
       ...selectWithTotals(
         usable.filter((candidate) => containedIn(candidate, constraint)),
