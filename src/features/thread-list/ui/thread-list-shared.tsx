@@ -175,6 +175,8 @@ export type DisplayThread = {
   unreadCount: number;
   heat: number;
   isBookmarked: boolean;
+  /** 検索語に一致したか。検索していない間は常に true。一致しない行は消さずに末尾へ降格する。 */
+  searchMatched: boolean;
   highlightQuery?: string;
   highlightOptions?: SearchOptions;
 };

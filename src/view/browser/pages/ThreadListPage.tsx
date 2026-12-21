@@ -17,6 +17,7 @@ import { WheelScrollIndicator } from "src/features/thread/ui/WheelScrollIndicato
 import {
   buildDisplayThreads,
   buildThreadSections,
+  countSearchMatchedThreads,
   countThreadListFlags,
   filterVisibleThreads,
   getThreadRowClassName,
@@ -338,16 +339,20 @@ export const ThreadListPage: React.FC<Props> = ({
     () => filterVisibleThreads(displayThreads, isNgTemporarilyDisabled),
     [displayThreads, isNgTemporarilyDisabled],
   );
+  const searchMatchedCount = useMemo(
+    () => countSearchMatchedThreads(visibleDisplayThreads),
+    [visibleDisplayThreads],
+  );
 
   useEffect(() => {
     // 変更理由: 一覧の検索・NG適用後に実際に見えているスレ数を示し、
     // ステータスバーの件数と画面上の一覧件数を一致させる。
     setPageCount(pageCountKey, {
       kind: "threadList",
-      count: loading && threads.length === 0 ? null : visibleDisplayThreads.length,
+      count: loading && threads.length === 0 ? null : searchMatchedCount,
     });
     return () => setPageCount(pageCountKey, null);
-  }, [loading, pageCountKey, setPageCount, threads.length, visibleDisplayThreads.length]);
+  }, [loading, pageCountKey, searchMatchedCount, setPageCount, threads.length]);
 
   const threadSections = useMemo(() => {
     const sections = buildThreadSections(visibleDisplayThreads, isNgTemporarilyDisabled);
@@ -408,7 +413,7 @@ export const ThreadListPage: React.FC<Props> = ({
           onQueryChange={setSearchQuery}
           searchOptions={searchOptions}
           onSearchOptionsChange={setSearchOptions}
-          hitCount={visibleDisplayThreads.length}
+          hitCount={searchMatchedCount}
           autoFocus={false}
         />
       }
@@ -446,7 +451,7 @@ export const ThreadListPage: React.FC<Props> = ({
         sections={threadSections}
         getRowKey={({ thread }) => thread.url}
         getRowTooltip={({ thread }) => thread.title}
-        getRowClassName={({ thread }) => getThreadRowClassName(thread, isNgTemporarilyDisabled)}
+        getRowClassName={(row) => getThreadRowClassName(row, isNgTemporarilyDisabled)}
         onRowClick={handleThreadClick}
         onRowMiddleClick={openThreadInNewTab}
         onRowContextMenu={({ thread }, x, y) => openContextMenu(thread, x, y)}

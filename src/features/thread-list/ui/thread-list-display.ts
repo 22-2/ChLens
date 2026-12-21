@@ -73,7 +73,10 @@ export interface BuildDisplayThreadsOptions {
   isBookmarked: (threadUrl: string) => boolean;
 }
 
-/** 取得済みのスレ一覧に、検索フィルタと並べ替えを適用した表示用の行を作る。 */
+/**
+ * 取得済みのスレ一覧に、検索フィルタと並べ替えを適用した表示用の行を作る。
+ * 検索に一致しない行は除かず searchMatched=false を付け、セクション分けで末尾へ降格する。
+ */
 export function buildDisplayThreads({
   threads,
   now,
@@ -82,21 +85,18 @@ export function buildDisplayThreads({
   sort,
   isBookmarked,
 }: BuildDisplayThreadsOptions): DisplayThread[] {
-  let list: DisplayThread[] = threads.map((thread, index) => ({
+  const matcher = searchQuery ? compileSearch(searchQuery.trim(), searchOptions).matcher : null;
+  const list: DisplayThread[] = threads.map((thread, index) => ({
     thread,
     originalIndex: index + 1,
     isBookmarked: isBookmarked(thread.url),
     unreadCount: getThreadUnreadCount(thread),
     heat: parseFloat(calcHeat(now, thread.createdAt, thread.resCount)),
+    // 正規表現が不正な間は matcher が無く、全件を一致扱いにする（入力欄が不正を示す）。
+    searchMatched: matcher == null || matcherMatches(matcher, thread.title),
     highlightQuery: searchQuery,
     highlightOptions: searchOptions,
   }));
-
-  if (searchQuery) {
-    // 正規表現が不正な間は matcher が無く、絞り込まない（入力欄が不正を示す）。
-    const { matcher } = compileSearch(searchQuery.trim(), searchOptions);
-    list = list.filter(({ thread }) => matcherMatches(matcher, thread.title));
-  }
 
   // column が null の間は取得順を維持し、デフォルト状態へ戻せるようにする。
   const { column, direction } = sort;
@@ -152,11 +152,22 @@ function groupByHighlight(rows: readonly DisplayThread[]): Map<string, Highlight
   return groups;
 }
 
-/** 表示対象の行を、注目スレ → 通常 → 降格（NG）の順のセクションへ分ける。 */
+/** 検索に一致した行の数。検索していない間は全件になる。 */
+export function countSearchMatchedThreads(rows: readonly DisplayThread[]): number {
+  return rows.filter(({ searchMatched }) => searchMatched).length;
+}
+
+/**
+ * 表示対象の行を、注目スレ → 通常 → 降格（NG）→ 検索に一致しないスレの順のセクションへ分ける。
+ * 変更理由: 検索で一致しないスレを隠すと、絞り込み中に周りのスレが見えなくなるため、
+ * 消さずに末尾のセクションへ降格して薄く表示する。
+ */
 export function buildThreadSections(
-  visibleRows: readonly DisplayThread[],
+  rows: readonly DisplayThread[],
   isNgTemporarilyDisabled: boolean,
 ): DataTableSection<DisplayThread>[] {
+  const visibleRows = rows.filter(({ searchMatched }) => searchMatched);
+  const searchMissRows = rows.filter(({ searchMatched }) => !searchMatched);
   const highlightGroups = groupByHighlight(visibleRows);
   const normal = visibleRows.filter(
     ({ thread }) => thread.highlight == null && (isNgTemporarilyDisabled || thread.demoted == null),
@@ -178,6 +189,16 @@ export function buildThreadSections(
       ? [{ key: "normal", label: `スレ一覧（${normal.length}）`, rows: normal }]
       : []),
     ...buildDemotedThreadSections(demoted, (item) => item.thread.demoted),
+    ...(searchMissRows.length > 0
+      ? [
+          {
+            key: "search-miss",
+            label: `検索に一致しないスレ（${searchMissRows.length}）`,
+            rows: searchMissRows,
+            collapsible: true,
+          },
+        ]
+      : []),
   ];
 }
 
@@ -196,12 +217,13 @@ export function countThreadListFlags(threads: readonly IThread[]): {
 }
 
 export function getThreadRowClassName(
-  thread: IThread,
+  { thread, searchMatched }: Pick<DisplayThread, "thread" | "searchMatched">,
   isNgTemporarilyDisabled: boolean,
 ): string | undefined {
   const classes: string[] = [];
   if (isThreadVisited(thread)) classes.push("thread-list__row--visited");
   if (thread.demoted && !isNgTemporarilyDisabled) classes.push("thread-list__row--ng");
+  if (!searchMatched) classes.push("thread-list__row--search-miss");
   if (thread.highlight) classes.push("thread-list__row--highlight");
   return classes.join(" ") || undefined;
 }

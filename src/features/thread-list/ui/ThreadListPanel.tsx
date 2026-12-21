@@ -13,6 +13,7 @@ import { createThreadContextMenuItems } from "src/features/thread/ui/thread-cont
 import {
   buildDisplayThreads,
   buildThreadSections,
+  countSearchMatchedThreads,
   countThreadListFlags,
   filterVisibleThreads,
   nextSortPreference,
@@ -417,6 +418,10 @@ export const ThreadListPanel: React.FC<ThreadListPanelProps> = ({ threadUrl }) =
     () => filterVisibleThreads(displayThreads, isNgTemporarilyDisabled),
     [displayThreads, isNgTemporarilyDisabled],
   );
+  const searchMatchedCount = useMemo(
+    () => countSearchMatchedThreads(visibleDisplayThreads),
+    [visibleDisplayThreads],
+  );
   const threadSections = useMemo(
     () => buildThreadSections(visibleDisplayThreads, isNgTemporarilyDisabled),
     [isNgTemporarilyDisabled, visibleDisplayThreads],
@@ -566,7 +571,7 @@ export const ThreadListPanel: React.FC<ThreadListPanelProps> = ({ threadUrl }) =
             setSearchQuery("");
             setIsSearchOpen(false);
           }}
-          hitCount={visibleDisplayThreads.length}
+          hitCount={searchMatchedCount}
           placeholder="スレタイを検索..."
         />
       )}
@@ -593,7 +598,7 @@ export const ThreadListPanel: React.FC<ThreadListPanelProps> = ({ threadUrl }) =
               sections={threadSections}
               getRowKey={({ thread }) => thread.url}
               getRowTooltip={({ thread }) => thread.title}
-              getRowClassName={({ thread }) => {
+              getRowClassName={({ thread, searchMatched }) => {
                 const classes: string[] = [];
                 if (isThreadVisited(thread)) classes.push("thread-list__row--visited");
                 if (thread.url === currentThreadUrl)
@@ -601,6 +606,7 @@ export const ThreadListPanel: React.FC<ThreadListPanelProps> = ({ threadUrl }) =
                 if (thread.demoted && !isNgTemporarilyDisabled)
                   classes.push("thread-list__row--ng");
                 if (thread.highlight) classes.push("thread-list__row--highlight");
+                if (!searchMatched) classes.push("thread-list__row--search-miss");
                 return classes.join(" ") || undefined;
               }}
               onRowClick={({ thread }) =>

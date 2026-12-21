@@ -5,6 +5,7 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   buildDisplayThreads,
   buildThreadSections,
+  countSearchMatchedThreads,
   countThreadListFlags,
   filterVisibleThreads,
   getThreadRowClassName,
@@ -81,9 +82,13 @@ describe("buildDisplayThreads", () => {
     ]);
   });
 
-  it("検索語でタイトルを絞り込む", () => {
+  it("検索語に一致しないスレも除かず、一致したかを付ける", () => {
     const rows = buildDisplayThreads({ ...base, searchQuery: "いち" });
-    expect(rows.map((row) => row.thread.title)).toEqual(["いちご", "いちじく"]);
+    expect(rows.map((row) => [row.thread.title, row.searchMatched])).toEqual([
+      ["いちご", true],
+      ["みかん", false],
+      ["いちじく", true],
+    ]);
   });
 
   it("降順ではレス数の多い順に並べる", () => {
@@ -140,6 +145,31 @@ describe("buildThreadSections", () => {
       "スレ一覧（1）",
     ]);
   });
+
+  it("検索に一致しないスレは注目スレでも末尾のセクションへ降格する", () => {
+    const searched = buildDisplayThreads({
+      threads: [
+        createThread({ url: "https://example.com/a", title: "いちご" }),
+        createThread({
+          url: "https://example.com/b",
+          title: "みかん",
+          highlight: highlight(1, "先"),
+        }),
+        createThread({ url: "https://example.com/c", title: "ぶどう" }),
+      ],
+      now: 10_000,
+      searchQuery: "いち",
+      searchOptions: DEFAULT_SEARCH_OPTIONS,
+      sort: { column: null, direction: "asc" },
+      isBookmarked: () => false,
+    });
+    const sections = buildThreadSections(searched, false);
+    expect(sections.map((section) => section.label)).toEqual([
+      "スレ一覧（1）",
+      "検索に一致しないスレ（2）",
+    ]);
+    expect(countSearchMatchedThreads(searched)).toBe(1);
+  });
 });
 
 describe("countThreadListFlags", () => {
@@ -156,9 +186,8 @@ describe("countThreadListFlags", () => {
 
 describe("getThreadRowClassName", () => {
   it("該当する状態が無ければ undefined を返す", () => {
-    expect(getThreadRowClassName(createThread({ url: "https://example.com/a" }), false)).toBe(
-      undefined,
-    );
+    const row = { thread: createThread({ url: "https://example.com/a" }), searchMatched: true };
+    expect(getThreadRowClassName(row, false)).toBe(undefined);
   });
 
   it("降格したスレはNGを一時無効化している間はNG用のクラスを付けない", () => {
@@ -166,7 +195,16 @@ describe("getThreadRowClassName", () => {
       url: "https://example.com/a",
       demoted: { type: "ng", name: "d" },
     });
-    expect(getThreadRowClassName(thread, false)).toBe("thread-list__row--ng");
-    expect(getThreadRowClassName(thread, true)).toBeUndefined();
+    expect(getThreadRowClassName({ thread, searchMatched: true }, false)).toBe(
+      "thread-list__row--ng",
+    );
+    expect(getThreadRowClassName({ thread, searchMatched: true }, true)).toBeUndefined();
+  });
+
+  it("検索に一致しないスレには降格用のクラスを付ける", () => {
+    const thread = createThread({ url: "https://example.com/a" });
+    expect(getThreadRowClassName({ thread, searchMatched: false }, false)).toBe(
+      "thread-list__row--search-miss",
+    );
   });
 });

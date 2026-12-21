@@ -367,6 +367,7 @@ describe("ThreadListPage", () => {
       unreadCount: 3,
       heat: 1,
       isBookmarked: false,
+      searchMatched: true,
     };
 
     render(<>{titleColumn.cell(highlightedThread)}</>);

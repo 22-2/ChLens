@@ -282,7 +282,8 @@
 }
 
 .simple-data-table__row--ng,
-.thread-list__row--ng {
+.thread-list__row--ng,
+.thread-list__row--search-miss {
   opacity: 0.4;
 }
 
