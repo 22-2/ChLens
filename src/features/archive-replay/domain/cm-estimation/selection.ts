@@ -61,11 +61,16 @@ export function selectCmCandidates(
       ),
     );
   }
-  // 制約範囲の外や、範囲の端をまたぐ候補は、範囲内で選んだ区間と重ならないものだけを残す。
+  // 制約範囲の外や、範囲の端をまたぐ候補は、範囲内で選んだ区間と重なるものを先に除いてから選ぶ。
+  // 選んだ後に除くと、除かれる候補との競合で負けた有効な候補まで失うため。
   const outside = selectWithoutTotals(
-    usable.filter((candidate) => !constraints.some((item) => containedIn(candidate, item))),
+    usable.filter(
+      (candidate) =>
+        !constraints.some((item) => containedIn(candidate, item)) &&
+        !selected.some((other) => overlap(candidate, other) > 0),
+    ),
     params,
-  ).filter((candidate) => !selected.some((other) => overlap(candidate, other) > 0));
+  );
   return [...selected, ...outside].sort((a, b) => a.startSeconds - b.startSeconds);
 }
 

@@ -71,4 +71,23 @@ describe("CM候補の選択", () => {
     });
     expect(span(constrained)).toEqual([[300, 360]]);
   });
+
+  it("制約範囲内で選んだ区間と重なる候補との競合で、範囲外の有効な候補を失わない", () => {
+    const selected = selectCmCandidates({
+      candidates: [candidate(30, 90, 2), candidate(80, 140, 3), candidate(105, 135, 2)],
+      constraints: [
+        {
+          fromSeconds: 0,
+          toSeconds: 100,
+          totalCmSeconds: 60,
+          toleranceSeconds: 5,
+          source: "sync-anchors",
+        },
+      ],
+    });
+    expect(span(selected)).toEqual([
+      [30, 90],
+      [105, 135],
+    ]);
+  });
 });
