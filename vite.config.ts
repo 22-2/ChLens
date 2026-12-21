@@ -114,8 +114,10 @@ function browserHtmlPlugin(outputDir: string, entry: string, platform: string): 
 
       // browserビューは新UI(React)のエントリを直接起動したいため、
       // 旧Pugテンプレートを経由せずに互換HTMLをここで固定生成する。
-      // no-referrer だと YouTube 埋め込みが client identity 不足で 153 になりやすいため、
-      // クロスオリジンでは origin だけ送る既定寄りの方針にして他の外部埋め込みとも両立させる。
+      // 外部の画像・動画は Referer を送らない。video.twimg.com などは他サイトの Referer
+      // （Tauri版では http://tauri.localhost/）が付くと 403 を返し、<video> には要素単位の
+      // referrerpolicy が無いため、ページ全体の方針で外す。YouTube 埋め込みは Referer が無いと
+      // 153 になるため、iframe 側の referrerPolicy で origin だけ送る（ResMediaGallery）。
       // CSSやテーマスクリプトの取得待ちにも、ブラウザの初期背景をOSの配色へ合わせる。
       const cssPath = platform === "web" ? "../browser.css" : "/browser.css";
       // Androidのキーボード表示時も可視範囲に収め、他の画面では端末幅に合わせる。
@@ -123,7 +125,7 @@ function browserHtmlPlugin(outputDir: string, entry: string, platform: string): 
         process.env.TAURI_ENV_PLATFORM === "android"
           ? '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">'
           : '<meta name="viewport" content="width=device-width, initial-scale=1.0">';
-      const html = `<!DOCTYPE html><html class="view view_browser" data-app-version="${version}"><head><meta charset="utf-8">${viewport}<meta name="color-scheme" content="light dark"><meta name="referrer" content="strict-origin-when-cross-origin"><title>read.crx-2</title><script src="../theme-init.js"></script><script type="module" src="../browser.js?v=${version}"></script><link rel="stylesheet" href="${cssPath}?v=${version}"></head><body><div id="root"></div></body></html>`;
+      const html = `<!DOCTYPE html><html class="view view_browser" data-app-version="${version}"><head><meta charset="utf-8">${viewport}<meta name="color-scheme" content="light dark"><meta name="referrer" content="no-referrer"><title>read.crx-2</title><script src="../theme-init.js"></script><script type="module" src="../browser.js?v=${version}"></script><link rel="stylesheet" href="${cssPath}?v=${version}"></head><body><div id="root"></div></body></html>`;
 
       const outputFile = path.join(outputDir, "view", "index.html");
       await fs.ensureDir(path.dirname(outputFile));
