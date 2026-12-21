@@ -1,0 +1,276 @@
+import type { CmBin } from "./binning";
+import type { CmPhraseBurst } from "./phrase-bursts";
+import type { ScoredCmBin } from "./scoring";
+import type { CmSurge } from "./surge";
+import type { CmCue } from "./types";
+
+/** 根拠の種類。区間の根拠表示と、重みの調整に使う。 */
+export type CmEvidenceKind =
+  | "enter-cue"
+  | "during-cue"
+  | "return-cue"
+  | "resume"
+  | "absent"
+  | "sponsor"
+  | "part"
+  | "drop-edge"
+  | "rise-edge"
+  | "surge"
+  | "sustained-drop"
+  | "reply-chatter"
+  | "ad-reaction"
+  | "known-ad-phrase"
+  | "music"
+  | "music-burst"
+  | "known-program-phrase"
+  | "line-repeat";
+
+export type CmEvidenceScale = "commercial" | "program" | "enter" | "exit";
+
+export interface CmBinEvidence {
+  startSeconds: number;
+  observed: boolean;
+  /** CM中らしさ。区間内部の根拠で、開始・終了の時刻は決めない。 */
+  commercial: number;
+  /** 本編らしさ。OP・EDや台詞への反応など、除外してはいけない根拠。 */
+  program: number;
+  /** この窓でCMに入った根拠。 */
+  enter: number;
+  /** この窓で本編へ戻った根拠。 */
+  exit: number;
+  evidence: CmEvidenceItem[];
+}
+
+export interface CmEvidenceItem {
+  scale: CmEvidenceScale;
+  kind: CmEvidenceKind;
+  weight: number;
+}
+
+export interface CmEvidenceParams {
+  /** 同じ種類の発言から加点する人数の上限。一つの話題の連投で得点が膨らまないようにする。 */
+  authorCap: number;
+  enterCue: number;
+  duringCue: number;
+  returnCue: number;
+  resume: number;
+  absent: number;
+  sponsor: number;
+  part: number;
+  dropEdge: number;
+  riseEdge: number;
+  surge: number;
+  sustainedDrop: number;
+  replyChatter: number;
+  adReaction: number;
+  knownAdPhrase: number;
+  music: number;
+  musicBurst: number;
+  knownProgramPhrase: number;
+  lineRepeat: number;
+  /** 前後30秒の勢いの比がこれ以下なら、CM入りの落ち込みとみなす。 */
+  dropEdgeRatio: number;
+  /** 前後30秒の勢いの比がこれ以上なら、本編復帰の立ち上がりとみなす。 */
+  riseEdgeRatio: number;
+  /** 前後の比較に使う窓の最小件数。少ないと比率がぶれるため欠測にする。 */
+  minEdgeCount: number;
+  activityDropRatio: number;
+  /** 何度も集中する文は場面に結びつかないため、この回数を超えたら集中の根拠にしない。 */
+  maxBurstOccurrences: number;
+}
+
+export const DEFAULT_CM_EVIDENCE_PARAMS: CmEvidenceParams = {
+  authorCap: 3,
+  enterCue: 1,
+  duringCue: 0.6,
+  returnCue: 1,
+  resume: 0.25,
+  absent: 1,
+  sponsor: 0.3,
+  part: 0.5,
+  dropEdge: 0.8,
+  riseEdge: 0.8,
+  surge: 1,
+  sustainedDrop: 0.5,
+  replyChatter: 0.2,
+  adReaction: 0.4,
+  knownAdPhrase: 1,
+  music: 0.6,
+  musicBurst: 1.5,
+  knownProgramPhrase: 1.5,
+  lineRepeat: 0.6,
+  dropEdgeRatio: 0.6,
+  riseEdgeRatio: 1.6,
+  minEdgeCount: 6,
+  activityDropRatio: 0.35,
+  maxBurstOccurrences: 2,
+};
+
+export interface CmPhraseKnowledge {
+  /** 過去回で広告への反応と確認した文。 */
+  adPhrases: ReadonlySet<string>;
+  /** 過去回でOP・EDや本編と確認した文。 */
+  programPhrases: ReadonlySet<string>;
+}
+
+export interface CmEvidenceInput {
+  bins: readonly ScoredCmBin[];
+  binSeconds: number;
+  surges: readonly CmSurge[];
+  bursts: readonly CmPhraseBurst[];
+  knowledge?: CmPhraseKnowledge;
+}
+
+const EDGE_BINS = 6;
+
+/**
+ * 5秒ごとに、CM中・本編・入り・明けの根拠を別々に積む。
+ * 一つの得点にまとめると、広告中の盛り上がりと本編復帰の急増を区別できないため。
+ * 得点は比較用で、確率として表示しない。
+ */
+export function scoreCmEvidence(
+  input: CmEvidenceInput,
+  params: CmEvidenceParams = DEFAULT_CM_EVIDENCE_PARAMS,
+): CmBinEvidence[] {
+  const { bins, binSeconds } = input;
+  const result = bins.map((bin) => createEvidence(bin));
+  const add = (
+    index: number,
+    scale: CmEvidenceScale,
+    kind: CmEvidenceKind,
+    weight: number,
+  ): void => {
+    const target = result[index];
+    if (!target || weight === 0) return;
+    target[scale] += weight;
+    target.evidence.push({ scale, kind, weight });
+  };
+  const authorWeight = (window: readonly CmBin[], cue: CmCue) => {
+    const authors = new Set<string>();
+    let total = 0;
+    for (const bin of window) {
+      for (const author of bin.cueAuthors[cue]) authors.add(author);
+      total += bin.cues[cue];
+    }
+    // IDが不明な場合は人数を確定できないため、1人分として扱い人数の加点を省く。
+    const count = authors.size || (total > 0 ? 1 : 0);
+    return Math.min(params.authorCap, count);
+  };
+
+  bins.forEach((bin, index) => {
+    if (!bin.observed) return;
+    // 投稿は場面より遅れるため、同じ窓と次の窓の発言をまとめて数える。
+    const near = bins.slice(index, index + 2);
+    add(index, "enter", "enter-cue", params.enterCue * authorWeight(near, "cm"));
+    add(index, "exit", "return-cue", params.returnCue * authorWeight(near, "return"));
+    const resumeAuthors = authorWeight(near, "resume");
+    // 「きた」1件では再開と決めず、複数人の反応がそろったときだけ弱く加点する。
+    if (resumeAuthors >= 2) add(index, "exit", "resume", params.resume * resumeAuthors);
+    add(index, "commercial", "during-cue", params.duringCue * authorWeight(near, "during"));
+    if (bin.cues.sponsor > 0) {
+      add(index, "enter", "sponsor", params.sponsor);
+      add(index, "exit", "sponsor", params.sponsor);
+    }
+    if (bin.cues.part > 0) {
+      add(index, "enter", "part", params.part);
+      add(index, "exit", "part", params.part);
+    }
+    // 「CM入れないで」「普段はここでCMなのに」は、前後30秒にCMがない反証として使う。
+    const absent = authorWeight(near, "absent");
+    if (absent > 0) {
+      for (let offset = -EDGE_BINS; offset <= EDGE_BINS; offset++) {
+        add(index + offset, "commercial", "absent", -params.absent * absent);
+        add(index + offset, "enter", "absent", -params.absent * absent * 0.5);
+      }
+    }
+    // 楽曲への反応は「神ED」1件では保護を確定しない。15秒で2人以上そろったときだけ加点する。
+    const music = authorWeight(bins.slice(index, index + 3), "music");
+    if (music >= 2) add(index, "program", "music", params.music * music);
+
+    const edge = edgeRatio(bins, index, params.minEdgeCount);
+    if (edge !== null && edge <= params.dropEdgeRatio)
+      add(index, "enter", "drop-edge", params.dropEdge);
+    if (edge !== null && edge >= params.riseEdgeRatio)
+      add(index, "exit", "rise-edge", params.riseEdge);
+
+    if (isSustainedDrop(bins, index, params.activityDropRatio)) {
+      add(index, "commercial", "sustained-drop", params.sustainedDrop);
+    }
+    if (bin.count >= 3 && bin.anchorRatio >= 0.4) {
+      add(index, "commercial", "reply-chatter", params.replyChatter);
+    }
+  });
+
+  for (const surge of input.surges) {
+    add(Math.floor(surge.onsetSeconds / binSeconds), "exit", "surge", params.surge);
+  }
+
+  for (const burst of input.bursts) {
+    const first = Math.floor(burst.startSeconds / binSeconds);
+    const last = Math.max(first, Math.ceil(burst.endSeconds / binSeconds) - 1);
+    const onset = Math.floor(burst.firstSeconds / binSeconds);
+    if (input.knowledge?.programPhrases.has(burst.phraseKey)) {
+      for (let index = first; index <= last; index++) {
+        add(index, "program", "known-program-phrase", params.knownProgramPhrase);
+      }
+      continue;
+    }
+    if (input.knowledge?.adPhrases.has(burst.phraseKey)) {
+      add(onset, "commercial", "known-ad-phrase", params.knownAdPhrase);
+      continue;
+    }
+    if (burst.cues.includes("music")) {
+      for (let index = first; index <= last; index++) {
+        add(index, "program", "music-burst", params.musicBurst);
+      }
+      continue;
+    }
+    if (burst.occurrences > params.maxBurstOccurrences) continue;
+    // 直後に勢いが落ちる集中は広告への反応、勢いが続く集中は台詞の復唱とみなす。
+    const edge = edgeRatio(bins, onset + 1, params.minEdgeCount);
+    if (edge === null) continue;
+    if (edge <= params.dropEdgeRatio) {
+      add(onset, "commercial", "ad-reaction", params.adReaction);
+    } else if (edge >= 0.9) {
+      add(onset, "program", "line-repeat", params.lineRepeat);
+    }
+  }
+  return result;
+}
+
+function createEvidence(bin: ScoredCmBin): CmBinEvidence {
+  return {
+    startSeconds: bin.startSeconds,
+    observed: bin.observed,
+    commercial: 0,
+    program: 0,
+    enter: 0,
+    exit: 0,
+    evidence: [],
+  };
+}
+
+/** 窓の後30秒と前30秒の件数の比。どちらかが観測できない、または少なすぎる場合は null。 */
+export function edgeRatio(
+  bins: readonly ScoredCmBin[],
+  index: number,
+  minCount: number,
+): number | null {
+  const before = bins.slice(Math.max(0, index - EDGE_BINS), index);
+  const after = bins.slice(index, index + EDGE_BINS);
+  if (before.length < EDGE_BINS || after.length < EDGE_BINS) return null;
+  if (![...before, ...after].every((bin) => bin.observed)) return null;
+  const beforeCount = before.reduce((sum, bin) => sum + bin.count, 0);
+  const afterCount = after.reduce((sum, bin) => sum + bin.count, 0);
+  if (beforeCount < minCount && afterCount < minCount) return null;
+  return afterCount / Math.max(1, beforeCount);
+}
+
+/** 前後15秒の勢いが続けて基準を下回るか。短い谷と長い低下を区別する。 */
+function isSustainedDrop(bins: readonly ScoredCmBin[], index: number, ratio: number): boolean {
+  const window = bins.slice(Math.max(0, index - 1), index + 2);
+  return (
+    window.length === 3 &&
+    window.every((bin) => bin.activityRatio !== null && bin.activityRatio <= ratio)
+  );
+}

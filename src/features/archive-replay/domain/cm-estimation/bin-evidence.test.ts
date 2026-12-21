@@ -1,0 +1,129 @@
+import { describe, expect, it } from "vite-plus/test";
+
+import { scoreCmEvidence } from "./bin-evidence";
+import { binCmPosts } from "./binning";
+import { detectCmCoverage } from "./coverage";
+import { detectPhraseBursts } from "./phrase-bursts";
+import { extractCmPostFeatures } from "./post-features";
+import { scoreCmBins } from "./scoring";
+import { detectCmSurges } from "./surge";
+import type { CmPostFeatures } from "./types";
+
+function say(offset: number, text: string, authorId?: string) {
+  return extractCmPostFeatures(offset, text, authorId ? { authorId } : {});
+}
+
+/** 1秒あたり perSecond 件の雑談。IDは毎回変える。 */
+function chatter(from: number, to: number, perSecond = 1) {
+  const posts: CmPostFeatures[] = [];
+  for (let second = from; second < to; second++) {
+    for (let index = 0; index < perSecond; index++) {
+      posts.push(say(second + index / perSecond, `雑談${second}`, `chat${second}x${index}`));
+    }
+  }
+  return posts;
+}
+
+function evidenceOf(posts: CmPostFeatures[], duration: number) {
+  const coverage = detectCmCoverage(posts, duration);
+  const bins = scoreCmBins(binCmPosts(posts, duration, 5, coverage), 120);
+  return scoreCmEvidence({
+    bins,
+    binSeconds: 5,
+    surges: detectCmSurges(posts, duration),
+    bursts: detectPhraseBursts(posts),
+  });
+}
+
+describe("5秒ごとの根拠", () => {
+  it("CM入りの発言は人数で加点し、同じIDの連投は一人分にする", () => {
+    const many = evidenceOf(
+      [
+        ...chatter(0, 300),
+        say(100, "CM入った", "user0001"),
+        say(101, "CM入った", "user0002"),
+        say(102, "CM", "user0003"),
+      ],
+      300,
+    );
+    const single = evidenceOf(
+      [
+        ...chatter(0, 300),
+        ...[100, 101, 102, 103].map((offset) => say(offset, "CM入った", "same0001")),
+      ],
+      300,
+    );
+    expect(many[20].enter).toBeGreaterThan(single[20].enter);
+    expect(single[20].evidence).toContainEqual({ scale: "enter", kind: "enter-cue", weight: 1 });
+  });
+
+  it("CMがないという発言は前後のCM中の得点を下げる", () => {
+    const evidence = evidenceOf(
+      [...chatter(0, 300), say(150, "普段はここでCMなのに", "user0001")],
+      300,
+    );
+    expect(evidence[30].commercial).toBeLessThan(0);
+    expect(evidence[30].evidence.some((item) => item.kind === "absent")).toBe(true);
+  });
+
+  it("OP・EDへの反応の集中を本編として保護する", () => {
+    const evidence = evidenceOf(
+      [
+        ...chatter(0, 300),
+        ...["a", "b", "c", "d"].map((id, index) => say(60 + index, "OPすき", `${id}op00001`)),
+      ],
+      300,
+    );
+    expect(evidence[12].program).toBeGreaterThan(0);
+    expect(evidence[12].evidence.some((item) => item.kind === "music-burst")).toBe(true);
+  });
+
+  it("「神ED」1件だけでは本編の保護を確定しない", () => {
+    const evidence = evidenceOf([...chatter(0, 300), say(60, "神ED", "user0001")], 300);
+    expect(evidence[12].program).toBe(0);
+  });
+
+  it("直後に勢いが落ちる集中を広告への反応、勢いが続く集中を台詞の復唱とみなす", () => {
+    const ad = evidenceOf(
+      [
+        ...chatter(0, 100, 2),
+        ...["a", "b", "c"].map((id, index) => say(100 + index, "柔軟剤", `${id}ad000001`)),
+        ...chatter(130, 160, 1).filter((_, index) => index % 4 === 0),
+        ...chatter(160, 400, 2),
+      ],
+      400,
+    );
+    expect(ad[20].evidence.some((item) => item.kind === "ad-reaction")).toBe(true);
+    const line = evidenceOf(
+      [
+        ...chatter(0, 400, 2),
+        ...["a", "b", "c"].map((id, index) => say(100 + index, "名台詞", `${id}line0001`)),
+      ],
+      400,
+    );
+    expect(line[20].evidence.some((item) => item.kind === "line-repeat")).toBe(true);
+  });
+
+  it("過去回で確認した文は広告・本編の根拠として使う", () => {
+    const posts = [
+      ...chatter(0, 300),
+      ...["a", "b", "c"].map((id, index) =>
+        say(100 + index, "バンドスナッチすき", `${id}ad000001`),
+      ),
+      ...["a", "b", "c"].map((id, index) => say(200 + index, "EDすき", `${id}ed000001`)),
+    ];
+    const coverage = detectCmCoverage(posts, 300);
+    const evidence = scoreCmEvidence({
+      bins: scoreCmBins(binCmPosts(posts, 300, 5, coverage), 120),
+      binSeconds: 5,
+      surges: [],
+      bursts: detectPhraseBursts(posts),
+      knowledge: {
+        adPhrases: new Set(["バンドスナッチすき"]),
+        programPhrases: new Set(["edすき"]),
+      },
+    });
+    expect(evidence[20].evidence.some((item) => item.kind === "known-ad-phrase")).toBe(true);
+    expect(evidence[40].evidence.some((item) => item.kind === "known-program-phrase")).toBe(true);
+  });
+});
