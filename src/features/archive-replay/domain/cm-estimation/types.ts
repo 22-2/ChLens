@@ -62,6 +62,11 @@ export interface CmSegment {
   confidence: number;
   reasons: readonly string[];
   status: "candidate" | "approved" | "rejected";
+  /**
+   * 利用者が開始・終了を編集したか。承認状態とは独立に持ち、
+   * 承認前に推定し直しても編集した境界を失わないようにする。
+   */
+  userEdited?: boolean;
 }
 
 export interface CmEstimationParams {

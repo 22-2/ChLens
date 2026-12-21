@@ -79,7 +79,12 @@ export function useCmSegments(
   const update = useCallback(
     (id: string, changes: Partial<Pick<CmSegment, "status" | "startSeconds" | "endSeconds">>) => {
       setSegments((current) =>
-        current.map((segment) => (segment.id === id ? { ...segment, ...changes } : segment)),
+        current.map((segment) => {
+          if (segment.id !== id) return segment;
+          const editsBoundary =
+            changes.startSeconds !== undefined || changes.endSeconds !== undefined;
+          return { ...segment, ...changes, ...(editsBoundary ? { userEdited: true } : {}) };
+        }),
       );
     },
     [],
@@ -113,7 +118,11 @@ export type CmSegmentsController = ReturnType<typeof useCmSegments>;
 
 /** 利用者が承認・却下した区間と手動で追加した区間は、推定し直しても失わない。 */
 function isUserDecided(segment: CmSegment): boolean {
-  return segment.status !== "candidate" || segment.reasons.includes("manual");
+  return (
+    segment.status !== "candidate" ||
+    segment.reasons.includes("manual") ||
+    segment.userEdited === true
+  );
 }
 
 function estimate(
@@ -127,19 +136,21 @@ function estimate(
   const locked = kept.filter((segment) => segment.status === "approved");
   const rejected = kept.filter((segment) => segment.status === "rejected");
   if (method === "evidence") {
+    // 境界を編集しただけの未承認の候補は、合計の検算には入れず、重なる候補だけを除く。
+    const edited = kept.filter((segment) => segment.status === "candidate");
     return estimateCmSegmentsWithEvidence(features, durationSeconds, {
       locked,
       rejected,
       constraints,
       ...(knowledge ? { knowledge } : {}),
-    });
+    }).filter((segment) => !edited.some((other) => overlaps(segment, other)));
   }
   // 基準版は固定区間を考慮しないため、承認・却下した区間と重なる候補を後から除く。
   return estimateCmSegments(features, durationSeconds).filter(
-    (segment) =>
-      !kept.some(
-        (other) =>
-          other.startSeconds < segment.endSeconds && segment.startSeconds < other.endSeconds,
-      ),
+    (segment) => !kept.some((other) => overlaps(segment, other)),
   );
+}
+
+function overlaps(a: CmSegment, b: CmSegment): boolean {
+  return a.startSeconds < b.endSeconds && b.startSeconds < a.endSeconds;
 }

@@ -56,4 +56,17 @@ describe("CM候補の再計算", () => {
     // 却下した区間と重なる候補は再提案しない。
     expect(result.current.segments.filter((segment) => segment.id === "b")).toHaveLength(1);
   });
+
+  it("承認前に境界を編集した候補は、推定し直しても編集した位置を保つ", async () => {
+    const timeline = { comments: [], durationSeconds: 60 } as unknown as ArchiveReplayTimeline;
+    const { result } = renderHook(() => useCmSegments(timeline));
+    await waitFor(() => expect(result.current.segments).toHaveLength(2));
+    act(() => result.current.update("b", { startSeconds: 28 }));
+    act(() => result.current.setMethod("evidence"));
+    await waitFor(() => expect(result.current.method).toBe("evidence"));
+    const edited = result.current.segments.filter((segment) => segment.id === "b");
+    expect(edited).toEqual([
+      expect.objectContaining({ startSeconds: 28, status: "candidate", userEdited: true }),
+    ]);
+  });
 });
