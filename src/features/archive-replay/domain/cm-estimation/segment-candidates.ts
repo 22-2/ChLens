@@ -90,40 +90,45 @@ export function generateCmCandidates(
     evidence[index]?.observed && evidence[index].enter >= threshold;
   const isEnd = (index: number, threshold: number) =>
     evidence[index]?.observed && evidence[index].exit >= threshold;
-  const pairs = new Map<string, { start: number; end: number; origin: CmCandidate["origin"] }>();
-  const addPair = (start: number, end: number, origin: CmCandidate["origin"]) => {
+  const candidates = new Map<string, CmCandidate | null>();
+  /**
+   * 組み合わせを候補に加え、提案に使えるかを返す。
+   * 補正後の長さや空白で使えない組み合わせを「見つかった」と数えると、ほかの境界を探さなくなるため。
+   */
+  const addPair = (start: number, end: number, origin: CmCandidate["origin"]): boolean => {
     const key = `${start}:${end}`;
-    if (!pairs.has(key)) pairs.set(key, { start, end, origin });
+    let candidate = candidates.get(key);
+    if (candidate === undefined) {
+      const pair = { start, end, origin };
+      candidate = buildCandidate(evidence, binSeconds, surges, coverage, params, pair);
+      candidates.set(key, candidate);
+    }
+    return candidate !== null && !candidate.crossesGap;
   };
 
   evidence.forEach((_, index) => {
     if (isStart(index, params.boundaryThreshold)) {
-      let found = false;
+      let usable = false;
       for (let end = index + minBins; end <= index + maxBins && end < evidence.length; end++) {
         if (!isEnd(end, params.boundaryThreshold)) continue;
-        addPair(index, end, "forward");
-        found = true;
+        usable = addPair(index, end, "forward") || usable;
       }
-      if (!found) addPair(index, -1, "forward");
+      if (!usable) addPair(index, -1, "forward");
     }
     if (isEnd(index, params.boundaryThreshold)) {
-      let found = false;
-      for (let start = index - minBins; start >= Math.max(0, index - maxBins); start--) {
-        if (!isStart(start, params.boundaryThreshold)) continue;
-        found = true;
-        break;
-      }
       // 明けを発言で確かめられる場合は、勢いの落ち込みだけの弱い入りとも組み合わせる。
+      // 強い入りが別にあっても誤りのことがあるため、両方を並べて選択に任せる。
       // 急増だけの明けまで許すと、本編の静かな場面から盛り上がりまでを次々に候補にしてしまう。
-      if (!found && isSpokenEnd(evidence[index])) {
-        for (let start = index - minBins; start >= Math.max(0, index - maxBins); start--) {
-          if (!isStart(start, params.seedBoundaryThreshold)) continue;
-          addPair(start, index, "backward");
-          found = true;
-        }
+      const threshold = isSpokenEnd(evidence[index])
+        ? params.seedBoundaryThreshold
+        : params.boundaryThreshold;
+      let usable = false;
+      for (let start = index - minBins; start >= Math.max(0, index - maxBins); start--) {
+        if (!isStart(start, threshold)) continue;
+        usable = addPair(start, index, "backward") || usable;
       }
-      // 入りの根拠がなく明けだけが明瞭な場合は、CM中の根拠が続く範囲を逆にたどる。
-      if (!found && hasCommercialBefore(evidence, index, maxBins, params.seedThreshold)) {
+      // 使える入りがなく明けだけが明瞭な場合は、CM中の根拠が続く範囲を逆にたどる。
+      if (!usable && hasCommercialBefore(evidence, index, maxBins, params.seedThreshold)) {
         addPair(-1, index, "backward");
       }
     }
@@ -141,9 +146,9 @@ export function generateCmCandidates(
     }
   });
 
-  return [...pairs.values()]
-    .map((pair) => buildCandidate(evidence, binSeconds, surges, coverage, params, pair))
-    .filter((candidate): candidate is CmCandidate => candidate !== null);
+  return [...candidates.values()].filter(
+    (candidate): candidate is CmCandidate => candidate !== null,
+  );
 }
 
 /** CM明けの発言やアイキャッチなど、勢いの変化以外の明けの根拠があるか。 */

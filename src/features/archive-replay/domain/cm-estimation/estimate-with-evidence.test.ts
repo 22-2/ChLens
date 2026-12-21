@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vite-plus/test";
 
 import { isCmProposalCandidate } from "../cm-proposal";
+import type { CmBinEvidence, CmEvidenceItem } from "./bin-evidence";
+import type { CmCoverage } from "./coverage";
 import { estimateCmSegmentsWithEvidence } from "./estimate-with-evidence";
 import { anonymizeCmPostFeatures, extractCmPostFeatures } from "./post-features";
-import { generateCmCandidates } from "./segment-candidates";
+import { type CmCandidate, generateCmCandidates } from "./segment-candidates";
 import type { CmPostFeatures, CmSegment } from "./types";
 
 let serial = 0;
@@ -219,6 +221,106 @@ describe("根拠に基づくCM区間の推定", () => {
       ],
     });
     expect(proposals(segments)).toEqual([]);
+  });
+});
+
+/** 指定した窓だけに根拠を置いた5秒ごとの列を作る。 */
+function evidenceAt(length: number, marks: Record<number, readonly CmEvidenceItem[]>) {
+  return Array.from({ length }, (_, index): CmBinEvidence => {
+    const items = marks[index] ?? [];
+    const total = (scale: CmEvidenceItem["scale"]) =>
+      items.reduce((sum, item) => sum + (item.scale === scale ? item.weight : 0), 0);
+    return {
+      startSeconds: index * 5,
+      observed: true,
+      count: 0,
+      commercial: total("commercial"),
+      program: total("program"),
+      enter: total("enter"),
+      exit: total("exit"),
+      evidence: [...items],
+    };
+  });
+}
+
+const ENTER_CUE: CmEvidenceItem = { scale: "enter", kind: "enter-cue", weight: 1 };
+const DROP_EDGE: CmEvidenceItem = { scale: "enter", kind: "drop-edge", weight: 0.7 };
+const RETURN_CUE: CmEvidenceItem = { scale: "exit", kind: "return-cue", weight: 1 };
+const SURGE: CmEvidenceItem = { scale: "exit", kind: "surge", weight: 1 };
+const NO_GAP: CmCoverage = { observed: [], unobserved: [] };
+
+const complete = (candidates: readonly CmCandidate[]) =>
+  candidates.filter((item) => item.hasStart && item.hasEnd && !item.crossesGap);
+const rangesOf = (candidates: readonly CmCandidate[]) =>
+  candidates.map((item) => [item.startSeconds, item.endSeconds]);
+
+describe("明けからの逆探索", () => {
+  it("補正後に上限を超える強い入りがあっても、弱い入りとの候補を残す", () => {
+    // 60秒の誤った入りは45秒へ補正され、295秒の明けまで250秒になるため使えない。
+    const marks = { 48: [DROP_EDGE], 60: [RETURN_CUE] };
+    const expected = [[240, 295]];
+    const generate = (extra: Record<number, readonly CmEvidenceItem[]>) =>
+      complete(generateCmCandidates(evidenceAt(80, { ...marks, ...extra }), 5, [], NO_GAP));
+    expect(rangesOf(generate({}))).toEqual(expected);
+    expect(rangesOf(generate({ 12: [ENTER_CUE] }))).toEqual(expected);
+  });
+
+  it("上限ちょうどの組み合わせは残し、弱い入りとの候補も並べて選択に任せる", () => {
+    const candidates = complete(
+      generateCmCandidates(
+        evidenceAt(80, { 14: [ENTER_CUE], 48: [DROP_EDGE], 60: [RETURN_CUE] }),
+        5,
+        [],
+        NO_GAP,
+      ),
+    );
+    expect(rangesOf(candidates)).toEqual([
+      [55, 295],
+      [240, 295],
+    ]);
+  });
+
+  it("急増だけの明けでは、弱い入りまで広げない", () => {
+    const candidates = generateCmCandidates(
+      evidenceAt(80, { 12: [ENTER_CUE], 48: [DROP_EDGE], 60: [SURGE] }),
+      5,
+      [],
+      NO_GAP,
+    );
+    expect(complete(candidates)).toEqual([]);
+  });
+
+  it("使える組み合わせが空白をまたぐものだけなら、片側だけの候補も参考に残す", () => {
+    const during: CmEvidenceItem = { scale: "commercial", kind: "during-cue", weight: 0.6 };
+    const candidates = generateCmCandidates(
+      evidenceAt(80, { 20: [ENTER_CUE], 58: [during], 60: [SURGE] }),
+      5,
+      [],
+      {
+        observed: [],
+        unobserved: [{ startSeconds: 120, endSeconds: 200, reason: "thread-gap" }],
+      },
+    );
+    expect(complete(candidates)).toEqual([]);
+    expect(candidates.some((item) => !item.hasStart && item.endSeconds === 295)).toBe(true);
+  });
+
+  it("誤ったCM入りの発言が先にあっても、明けの発言の手前のCMを提案する", () => {
+    // 5秒あたり12件の実況が、240〜300秒だけ1件に落ちる。
+    const log = (mistaken: readonly CmPostFeatures[]) => [
+      ...chatter(0, 240, 2.4),
+      ...chatter(240, 300, 0.2),
+      say(300, "CM明け"),
+      ...chatter(300, 600, 2.4),
+      ...mistaken,
+    ];
+    const ranges = (mistaken: readonly CmPostFeatures[]) =>
+      proposals(estimateCmSegmentsWithEvidence(log(mistaken), 600)).map((item) => [
+        item.startSeconds,
+        item.endSeconds,
+      ]);
+    expect(ranges([])).toEqual([[240, 295]]);
+    expect(ranges([say(62, "CM入った")])).toEqual([[240, 295]]);
   });
 });
 
