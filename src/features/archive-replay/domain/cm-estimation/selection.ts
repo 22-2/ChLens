@@ -27,6 +27,8 @@ export interface CmSelectionInput {
   /** 却下済みの区間。半分以上重なる候補は再提案しない。 */
   rejected?: readonly CmTimeRange[];
   constraints?: readonly CmTotalConstraint[];
+  /** 取得範囲外や空白。この間に流れたCMは候補にできないため、合計の不足を減点しない。 */
+  unobserved?: readonly CmTimeRange[];
 }
 
 /**
@@ -51,15 +53,16 @@ export function selectCmCandidates(
   const selected: CmCandidate[] = [];
   for (const constraint of constraints) {
     // 承認済みの区間が重なっていても、実際に除外される秒数は一度だけ数える。
-    const lockedSeconds = unionLength(locked, {
-      startSeconds: constraint.fromSeconds,
-      endSeconds: constraint.toSeconds,
-    });
+    const within = { startSeconds: constraint.fromSeconds, endSeconds: constraint.toSeconds };
+    const lockedSeconds = unionLength(locked, within);
+    // 観測できない範囲のうち、承認済みの区間で埋まっていない秒数。CMがどれだけ流れたかは分からない。
+    const unknownSeconds =
+      unionLength([...locked, ...(input.unobserved ?? [])], within) - lockedSeconds;
     selected.push(
       ...selectWithTotals(
         usable.filter((candidate) => containedIn(candidate, constraint)),
         constraint,
-        lockedSeconds,
+        { lockedSeconds, unknownSeconds },
         params,
       ),
     );
@@ -136,7 +139,7 @@ interface TotalState {
 function selectWithTotals(
   candidates: readonly CmCandidate[],
   constraint: CmTotalConstraint,
-  lockedSeconds: number,
+  { lockedSeconds, unknownSeconds }: { lockedSeconds: number; unknownSeconds: number },
   params: CmSelectionParams,
 ): CmCandidate[] {
   const sorted = [...candidates].sort((a, b) => a.endSeconds - b.endSeconds);
@@ -162,8 +165,10 @@ function selectWithTotals(
   let bestKey = 0;
   let bestValue = Number.NEGATIVE_INFINITY;
   for (const [total, state] of final) {
-    const difference = Math.abs(total * step + lockedSeconds - constraint.totalCmSeconds);
-    const excess = Math.max(0, difference - constraint.toleranceSeconds);
+    const difference = total * step + lockedSeconds - constraint.totalCmSeconds;
+    // 超過はそのまま減点する。不足は、観測できない範囲で流れたCMの可能性がある分を差し引く。
+    const mismatch = difference >= 0 ? difference : Math.max(0, -difference - unknownSeconds);
+    const excess = Math.max(0, mismatch - constraint.toleranceSeconds);
     const value = state.value - (excess / 15) * params.totalPenaltyPer15Seconds;
     if (value > bestValue) {
       bestValue = value;

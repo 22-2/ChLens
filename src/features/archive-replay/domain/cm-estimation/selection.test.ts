@@ -96,6 +96,42 @@ describe("CM候補の選択", () => {
     expect(span(constrained)).toEqual([[300, 360]]);
   });
 
+  it("取得範囲外に流れたCMの分まで、見えている範囲で合計を埋めようとしない", () => {
+    const input = {
+      candidates: [candidate(300, 360, 2), candidate(300, 520, 1.5)],
+      constraints: [
+        {
+          fromSeconds: 0,
+          toSeconds: 600,
+          totalCmSeconds: 240,
+          toleranceSeconds: 30,
+          source: "stream-length" as const,
+        },
+      ],
+    };
+    // 全体が見えていれば、合計に近い長い候補を選ぶ。
+    expect(span(selectCmCandidates(input))).toEqual([[300, 520]]);
+    // 冒頭の200秒が見えていなければ、不足の180秒はそこで流れた可能性がある。
+    const unobserved = [{ startSeconds: 0, endSeconds: 200 }];
+    expect(span(selectCmCandidates({ ...input, unobserved }))).toEqual([[300, 360]]);
+    // 承認済みの区間で埋まった範囲には、別のCMが流れた余地を見込まない。
+    expect(
+      span(
+        selectCmCandidates({ ...input, unobserved, locked: [{ startSeconds: 0, endSeconds: 60 }] }),
+      ),
+    ).toEqual([[300, 360]]);
+    expect(
+      span(
+        selectCmCandidates({
+          ...input,
+          candidates: [candidate(300, 360, 2), candidate(300, 480, 1.5)],
+          unobserved: [{ startSeconds: 0, endSeconds: 60 }],
+          locked: [{ startSeconds: 0, endSeconds: 60 }],
+        }),
+      ),
+    ).toEqual([[300, 480]]);
+  });
+
   it("制約範囲内で選んだ区間と重なる候補との競合で、範囲外の有効な候補を失わない", () => {
     const selected = selectCmCandidates({
       candidates: [candidate(30, 90, 2), candidate(80, 140, 3), candidate(105, 135, 2)],

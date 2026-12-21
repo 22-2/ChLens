@@ -95,6 +95,7 @@ export function estimateCmSegmentsWithEvidence(
       locked: options.locked ?? [],
       rejected: options.rejected ?? [],
       constraints: options.constraints ?? [],
+      unobserved: coverage.unobserved,
     },
     selectionParams,
   );
