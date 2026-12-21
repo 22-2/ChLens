@@ -95,6 +95,9 @@ describe("CM候補の再計算", () => {
     act(() => result.current.setMethod("evidence"));
     act(() => result.current.setStreamSeconds(1440));
     expect(result.current.streamSeconds).toBe(1440);
+    expect(result.current.constraints).toEqual([
+      expect.objectContaining({ source: "stream-length", totalCmSeconds: 360 }),
+    ]);
     await waitFor(() =>
       expect(evidenceEstimator).toHaveBeenLastCalledWith(
         [],

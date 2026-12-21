@@ -109,7 +109,7 @@ export function CmPlaybackControls({
         timeline={timeline}
         position={position - syncOffset}
         segments={cmSegments}
-        constraints={syncConstraints.constraints}
+        constraints={cm.constraints}
         add={addCmSegment}
       />
       {cmPlayback.proposal ? (

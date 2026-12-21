@@ -149,6 +149,7 @@ export function useCmSegments(
     method,
     setMethod,
     streamSeconds,
+    constraints,
     setStreamSeconds,
     update,
     add,
