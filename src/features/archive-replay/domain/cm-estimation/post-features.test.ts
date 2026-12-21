@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vite-plus/test";
 
 import {
+  anonymizeCmPostFeatures,
   classifyCmCues,
   extractCmPostFeatures,
-  toExportableCmPostFeatures,
   toPhraseKey,
 } from "./post-features";
 
@@ -72,16 +72,18 @@ describe("投稿の特徴", () => {
     expect(extractCmPostFeatures(0, "本文", { authorId: "ID:abcd1234" }).authorId).toBe("abcd1234");
   });
 
-  it("書き出しでは本文由来のキー・投稿者ID・取得元を含めない", () => {
-    const post = extractCmPostFeatures(3, "OPすき", {
-      authorId: "abcd1234",
-      series: "https://example.com/test/read.cgi/a/1/",
-    });
-    expect(toExportableCmPostFeatures(post)).toEqual({
-      offsetSeconds: 3,
-      cues: ["music"],
-      hasAnchor: false,
-      length: 4,
-    });
+  it("書き出しでは実際のID・本文由来のキー・取得元を放送回内の連番に置き換える", () => {
+    const thread = "https://example.com/test/read.cgi/a/1/";
+    const posts = anonymizeCmPostFeatures([
+      extractCmPostFeatures(3, "OPすき", { authorId: "abcd1234", series: thread }),
+      extractCmPostFeatures(4, "OPすき", { authorId: "efgh5678", series: thread }),
+      extractCmPostFeatures(5, "CM入った", { authorId: "abcd1234", series: thread }),
+    ]);
+    expect(posts.map(({ authorId, phraseKey, series }) => [authorId, phraseKey, series])).toEqual([
+      ["a0", "p0", "s0"],
+      ["a1", "p0", "s0"],
+      ["a0", "p1", "s0"],
+    ]);
+    expect(JSON.stringify(posts)).not.toMatch(/abcd1234|opすき|example\.com/);
   });
 });

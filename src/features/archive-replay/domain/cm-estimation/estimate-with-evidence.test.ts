@@ -2,7 +2,7 @@ import { describe, expect, it } from "vite-plus/test";
 
 import { isCmProposalCandidate } from "../cm-proposal";
 import { estimateCmSegmentsWithEvidence } from "./estimate-with-evidence";
-import { extractCmPostFeatures } from "./post-features";
+import { anonymizeCmPostFeatures, extractCmPostFeatures } from "./post-features";
 import { generateCmCandidates } from "./segment-candidates";
 import type { CmPostFeatures, CmSegment } from "./types";
 
@@ -194,5 +194,20 @@ describe("候補の生成", () => {
       [50, 95],
       [50, 145],
     ]);
+  });
+});
+
+describe("書き出したデータでの再現", () => {
+  it("連番に置き換えた特徴からも画面と同じ推定結果を得られる", () => {
+    const posts = [
+      ...chatter(0, 300, 2),
+      ...crowd(300, "CM入った", 3),
+      ...chatter(305, 390, 0.3),
+      ...Array.from({ length: 15 }, (_, index) => say(390 + index / 5, "おい見ろよ")),
+      ...chatter(393, 900, 2),
+    ];
+    expect(estimateCmSegmentsWithEvidence(anonymizeCmPostFeatures(posts), 900)).toEqual(
+      estimateCmSegmentsWithEvidence(posts, 900),
+    );
   });
 });

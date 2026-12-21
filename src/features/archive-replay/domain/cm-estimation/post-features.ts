@@ -89,8 +89,31 @@ function normalizeAuthorId(value: string | undefined): string | undefined {
   return id;
 }
 
-/** 書き出し用に、本文由来のキーと投稿者IDを取り除く。 */
-export function toExportableCmPostFeatures(post: CmPostFeatures): CmPostFeatures {
-  const { authorId: _authorId, phraseKey: _phraseKey, series: _series, ...rest } = post;
-  return rest;
+/**
+ * 書き出し用に、投稿者ID・類似発言のキー・取得元を放送回内でだけ有効な連番へ置き換える。
+ * 本文や実際のID・URLは残さず、「同じ人」「同じ文」「同じスレ」という関係だけを保つ。
+ * 推定は値の一致だけを見るため、書き出したデータを推定に渡すと画面と同じ結果を再現できる。
+ * 連番は回ごとに振り直すため、過去回との照合には使えない。
+ */
+export function anonymizeCmPostFeatures(posts: readonly CmPostFeatures[]): CmPostFeatures[] {
+  const authors = createIndexer("a");
+  const phrases = createIndexer("p");
+  const series = createIndexer("s");
+  return posts.map(({ authorId, phraseKey, series: source, ...rest }) => ({
+    ...rest,
+    ...(authorId ? { authorId: authors(authorId) } : {}),
+    ...(phraseKey ? { phraseKey: phrases(phraseKey) } : {}),
+    ...(source ? { series: series(source) } : {}),
+  }));
+}
+
+function createIndexer(prefix: string): (value: string) => string {
+  const indexes = new Map<string, string>();
+  return (value) => {
+    const existing = indexes.get(value);
+    if (existing) return existing;
+    const next = `${prefix}${indexes.size}`;
+    indexes.set(value, next);
+    return next;
+  };
 }

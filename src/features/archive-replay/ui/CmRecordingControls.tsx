@@ -3,8 +3,8 @@ import { Button } from "src/view/browser/ui/Button";
 
 import type { ArchiveReplayTimeline } from "../domain/archive-replay";
 import {
+  anonymizeCmPostFeatures,
   extractCmPostFeatures,
-  toExportableCmPostFeatures,
 } from "../domain/cm-estimation/post-features";
 import type { CmSegment, CmTotalConstraint } from "../domain/cm-estimation/types";
 
@@ -45,11 +45,15 @@ export function CmRecordingControls({ timeline, position, segments, constraints,
         className="archive-replay-window__secondary-button"
         onClick={() => {
           const data = {
-            version: 1,
+            // 版2: 投稿者・類似発言・取得元の関係を放送回内の連番で残す。
+            version: 2,
             durationSeconds: timeline.durationSeconds,
-            posts: timeline.comments.map((comment) =>
-              toExportableCmPostFeatures(
-                extractCmPostFeatures(comment.replayOffsetSeconds, comment.text),
+            posts: anonymizeCmPostFeatures(
+              timeline.comments.map((comment) =>
+                extractCmPostFeatures(comment.replayOffsetSeconds, comment.text, {
+                  authorId: comment.id,
+                  series: comment.sourceThreadUrl,
+                }),
               ),
             ),
             segments: segments
@@ -57,7 +61,7 @@ export function CmRecordingControls({ timeline, position, segments, constraints,
               .map(({ startSeconds, endSeconds }) => ({ startSeconds, endSeconds })),
             constraints,
           };
-          // 本文・URL・スレ名を含めず、正解データを安全に評価へ渡せるようにする。
+          // 本文・実際のID・URL・スレ名を含めず、正解データを安全に評価へ渡せるようにする。
           const url = URL.createObjectURL(
             new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }),
           );
