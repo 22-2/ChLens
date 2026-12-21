@@ -37,6 +37,7 @@ function AutoNextThreadHarness({
   skipMoveDelay = true,
   onFollowThread,
   onSearchExhausted,
+  watchStoreKey,
 }: {
   autoRefreshEnabled?: boolean;
   featureEnabled?: boolean;
@@ -51,6 +52,7 @@ function AutoNextThreadHarness({
   skipMoveDelay?: boolean;
   onFollowThread: (thread: Pick<IThread, "title" | "url">) => void;
   onSearchExhausted?: () => void;
+  watchStoreKey?: string;
 }) {
   const { status } = useAutoNextThread({
     autoRefreshEnabled,
@@ -67,6 +69,7 @@ function AutoNextThreadHarness({
     canAutoScroll,
     followThread: onFollowThread,
     onSearchExhausted,
+    watchStoreKey,
   });
 
   return <output data-testid="status">{status}</output>;
@@ -258,6 +261,81 @@ describe("useAutoNextThread", () => {
     });
     await flushPromises();
     expect(onFollowThread).toHaveBeenCalledWith(expect.objectContaining({ url: mainstreamUrl }));
+  });
+
+  it("次スレへ移って画面が作り直されても、本流監視を引き継いで本流へ移動する", async () => {
+    const onFollowThread = vi.fn();
+    const originalUrl = "https://example.com/test/read.cgi/live/1700000200/";
+    const nextUrl = "https://example.com/test/read.cgi/live/1700000201/";
+    const mainstreamUrl = "https://example.com/test/read.cgi/live/1700000202/";
+    const originalThread = createThread({
+      title: "実況スレ Part.20",
+      url: originalUrl,
+      resCount: 1000,
+      createdAt: 1_700_000_200_000,
+    });
+    const nextThread = (resCount: number) =>
+      createThread({
+        title: "実況スレ Part.21",
+        url: nextUrl,
+        resCount,
+        createdAt: 1_700_000_201_000,
+      });
+    const mainstreamThread = (resCount: number) =>
+      createThread({
+        title: "実況スレ Part.22",
+        url: mainstreamUrl,
+        resCount,
+        createdAt: 1_700_000_202_000,
+      });
+    container.board = {
+      getThreads: vi
+        .fn()
+        .mockResolvedValueOnce({ threads: [originalThread, nextThread(24)], message: null })
+        .mockResolvedValueOnce({ threads: [originalThread, nextThread(24)], message: null })
+        .mockResolvedValueOnce({ threads: [nextThread(24), mainstreamThread(20)], message: null })
+        .mockResolvedValueOnce({ threads: [nextThread(25), mainstreamThread(35)], message: null })
+        .mockResolvedValueOnce({ threads: [nextThread(26), mainstreamThread(50)], message: null }),
+      getCachedResCount: vi.fn(),
+    };
+
+    const view = render(
+      <AutoNextThreadHarness
+        key={originalUrl}
+        watchStoreKey="tab-1"
+        onFollowThread={onFollowThread}
+      />,
+    );
+    await flushPromises();
+    await act(async () => {
+      vi.advanceTimersByTime(3000);
+    });
+    await flushPromises();
+    expect(onFollowThread).toHaveBeenCalledWith(expect.objectContaining({ url: nextUrl }));
+
+    // 実アプリでは移動でタブの履歴位置が変わり、スレ画面が作り直される。
+    view.rerender(
+      <AutoNextThreadHarness
+        key={nextUrl}
+        watchStoreKey="tab-1"
+        threadUrl={nextUrl}
+        threadTitle="実況スレ Part.21"
+        responseCount={24}
+        onFollowThread={onFollowThread}
+      />,
+    );
+    await flushPromises();
+    expect(screen.getByTestId("status")).toHaveTextContent("watching");
+
+    for (let elapsed = 0; elapsed < 25_000; elapsed += 5_000) {
+      await act(async () => {
+        vi.advanceTimersByTime(5_000);
+      });
+      await flushPromises();
+    }
+    expect(onFollowThread).toHaveBeenLastCalledWith(
+      expect.objectContaining({ url: mainstreamUrl }),
+    );
   });
 
   it("標準判定でも本文で案内された次スレは待たずに移動する", async () => {

@@ -506,6 +506,7 @@ export const ThreadPage: React.FC<ThreadPageProps> = ({
     // コメント流し中は画面を確認・操作できないため、次スレ候補の表示待ちを省略する。
     skipMoveDelay: isCommentOverlayFlowing,
     followThread: handleFollowNextThread,
+    watchStoreKey: tabId,
     onSearchExhausted: handleNextThreadSearchExhausted,
   });
   // 再現時に対象を特定できるよう表示したURLを記録する。
