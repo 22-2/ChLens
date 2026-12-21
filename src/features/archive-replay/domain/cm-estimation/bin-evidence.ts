@@ -158,7 +158,7 @@ export function scoreCmEvidence(
     return Math.min(params.authorCap, count);
   };
 
-  const edges = bins.map((_, index) => edgeRatio(bins, index, params.minEdgeCount));
+  const edges = bins.map((_, index) => measureEdge(bins, index, params.minEdgeCount));
   bins.forEach((bin, index) => {
     if (!bin.observed) return;
     // 投稿は場面より遅れるため、同じ窓と次の窓の発言をまとめて数える。
@@ -189,12 +189,12 @@ export function scoreCmEvidence(
     const music = authorWeight(bins.slice(index, index + 3), "music");
     if (music >= 2) add(index, "program", "music", params.music * music);
 
-    // 前後30秒の比は境界の手前から閾値を超えるため、比が極小・極大になる窓だけを境界にする。
+    // 前後30秒の比は境界の手前から閾値を超えるため、変化が最も確からしい窓だけを境界にする。
     const edge = edges[index];
-    if (edge !== null && edge <= params.dropEdgeRatio && isExtreme(edges, index, -1)) {
+    if (edge && edge.ratio <= params.dropEdgeRatio && isSharpest(edges, index)) {
       add(index, "enter", "drop-edge", params.dropEdge);
     }
-    if (edge !== null && edge >= params.riseEdgeRatio && isExtreme(edges, index, 1)) {
+    if (edge && edge.ratio >= params.riseEdgeRatio && isSharpest(edges, index)) {
       add(index, "exit", "rise-edge", params.riseEdge);
     }
 
@@ -255,20 +255,23 @@ function createEvidence(bin: ScoredCmBin): CmBinEvidence {
   };
 }
 
-/** 前後15秒の範囲で、比が最も小さい（direction=-1）・大きい（direction=1）窓か。 */
-function isExtreme(edges: readonly (number | null)[], index: number, direction: 1 | -1): boolean {
-  const value = edges[index]!;
+interface CmEdge {
+  /** 窓の後30秒と前30秒の件数の比。 */
+  ratio: number;
+  /** 前後で勢いが変わったと考える確からしさ。増えたときは正、減ったときは負。 */
+  change: number;
+}
+
+/** 前後15秒の範囲で、同じ向きの変化が最も確からしい窓か。 */
+function isSharpest(edges: readonly (CmEdge | null)[], index: number): boolean {
+  const { change } = edges[index]!;
+  const direction = Math.sign(change);
   for (let offset = -3; offset <= 3; offset++) {
     const other = edges[index + offset];
-    if (offset === 0 || other == null) continue;
+    if (offset === 0 || !other) continue;
+    const difference = (other.change - change) * direction;
     // 同じ値が続く場合は最初の窓だけを境界にする。
-    if (
-      direction === 1
-        ? other > value || (other === value && offset < 0)
-        : other < value || (other === value && offset < 0)
-    ) {
-      return false;
-    }
+    if (difference > 0 || (difference === 0 && offset < 0)) return false;
   }
   return true;
 }
@@ -279,6 +282,14 @@ export function edgeRatio(
   index: number,
   minCount: number,
 ): number | null {
+  return measureEdge(bins, index, minCount)?.ratio ?? null;
+}
+
+/**
+ * 比だけで境界を選ぶと、件数の少ない谷の底で数件違うだけの窓が極小になり、CM入りを遅く見積もる。
+ * 位置は、前後の勢いが同じと考えた場合との対数尤度比（ポアソン分布）で選ぶ。
+ */
+function measureEdge(bins: readonly ScoredCmBin[], index: number, minCount: number): CmEdge | null {
   const before = bins.slice(Math.max(0, index - EDGE_BINS), index);
   const after = bins.slice(index, index + EDGE_BINS);
   if (before.length < EDGE_BINS || after.length < EDGE_BINS) return null;
@@ -286,7 +297,16 @@ export function edgeRatio(
   const beforeCount = before.reduce((sum, bin) => sum + bin.count, 0);
   const afterCount = after.reduce((sum, bin) => sum + bin.count, 0);
   if (beforeCount < minCount && afterCount < minCount) return null;
-  return afterCount / Math.max(1, beforeCount);
+  const expected = (beforeCount + afterCount) / 2;
+  const likelihood = countLikelihood(beforeCount, expected) + countLikelihood(afterCount, expected);
+  return {
+    ratio: afterCount / Math.max(1, beforeCount),
+    change: Math.sign(afterCount - beforeCount) * likelihood,
+  };
+}
+
+function countLikelihood(count: number, expected: number): number {
+  return count > 0 ? count * Math.log(count / expected) : 0;
 }
 
 /** 前後15秒の勢いが続けて基準を下回るか。短い谷と長い低下を区別する。 */

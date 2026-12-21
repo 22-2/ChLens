@@ -104,6 +104,21 @@ describe("5秒ごとの根拠", () => {
     expect(line[20].evidence.some((item) => item.kind === "line-repeat")).toBe(true);
   });
 
+  it("落ち込んだ後の数件の増減に引きずられず、勢いが落ちた窓をCM入りの位置にする", () => {
+    // 100秒で落ち込む。前後の件数の比だけを見ると、谷の底の120秒が最も小さくなる。
+    const quiet = [1, 3, 1, 2, 1, 2, 1, 0, 0, 1, 2, 1];
+    const counts = [...Array.from<number>({ length: 20 }).fill(7), ...quiet];
+    const posts = [...counts, ...Array.from<number>({ length: 28 }).fill(7)].flatMap((count, bin) =>
+      Array.from({ length: count }, (_, index) =>
+        say(bin * 5 + (index * 5) / count, `雑談${bin}の${index}`, `bin${bin}x${index}`),
+      ),
+    );
+    const drops = evidenceOf(posts, 300).flatMap((bin) =>
+      bin.evidence.some((item) => item.kind === "drop-edge") ? [bin.startSeconds] : [],
+    );
+    expect(drops).toEqual([100]);
+  });
+
   it("過去回で確認した文は広告・本編の根拠として使う", () => {
     const posts = [
       ...chatter(0, 300),
