@@ -1,4 +1,5 @@
 import { binCmPosts } from "./binning";
+import { type CmTimeRange, detectCmCoverage, overlapsUnobserved } from "./coverage";
 import { scoreCmBins } from "./scoring";
 import { detectCmSurges } from "./surge";
 import {
@@ -13,9 +14,11 @@ export function estimateCmSegments(
   posts: readonly CmPostFeatures[],
   durationSeconds: number,
   params: CmEstimationParams = DEFAULT_CM_ESTIMATION_PARAMS,
+  knownGaps: readonly CmTimeRange[] = [],
 ): CmSegment[] {
+  const coverage = detectCmCoverage(posts, durationSeconds, knownGaps);
   const bins = scoreCmBins(
-    binCmPosts(posts, durationSeconds, params.binSeconds),
+    binCmPosts(posts, durationSeconds, params.binSeconds, coverage),
     params.baselineWindowSeconds,
   );
   const surges = detectCmSurges(posts, durationSeconds, params);
@@ -91,6 +94,17 @@ export function estimateCmSegments(
       start + params.maxSegmentSeconds,
       Math.max(start + params.minSegmentSeconds, recovery),
     );
+    // 取得漏れをまたぐ候補は、境界が空白の端に引きずられている恐れがあるため参考表示に限る。
+    if (
+      overlapsUnobserved(
+        { startSeconds: start, endSeconds: end },
+        coverage,
+        params.startLeadSeconds,
+      )
+    ) {
+      confidence = Math.min(confidence, params.activityConfidence);
+      reasons.add("unobserved-gap");
+    }
     if (end > start) {
       const previous = segments.at(-1);
       if (

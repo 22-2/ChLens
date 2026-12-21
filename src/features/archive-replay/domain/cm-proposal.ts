@@ -5,7 +5,8 @@ export function isCmProposalCandidate(segment: CmSegment, minConfidence: number)
   return (
     segment.status === "candidate" &&
     segment.confidence >= minConfidence &&
-    !segment.reasons.includes("missing-recovery")
+    !segment.reasons.includes("missing-recovery") &&
+    !segment.reasons.includes("unobserved-gap")
   );
 }
 

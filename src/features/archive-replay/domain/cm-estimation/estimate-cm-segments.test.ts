@@ -59,7 +59,11 @@ describe("CM区間の推定", () => {
   it("復帰の手がかりがない候補は本編を含む恐れがあるため自動提案しない確信度にする", () => {
     const segments = estimateCmSegments([extractCmPostFeatures(40, "CM")], 1800);
     expect(segments).toHaveLength(1);
-    expect(segments[0]).toMatchObject({ confidence: 0.2, reasons: ["cue-cm", "missing-recovery"] });
+    // 最後のレスより後は取得範囲外なので、空白をまたぐ理由も併記される。
+    expect(segments[0]).toMatchObject({
+      confidence: 0.2,
+      reasons: expect.arrayContaining(["cue-cm", "missing-recovery"]),
+    });
   });
 
   it("根拠不足の後続区間を確信度の高い候補へ結合しない", () => {
@@ -74,7 +78,7 @@ describe("CM区間の推定", () => {
     expect(segments[1]).toMatchObject({
       startSeconds: 75,
       confidence: 0.2,
-      reasons: ["cue-cm", "missing-recovery"],
+      reasons: expect.arrayContaining(["cue-cm", "missing-recovery"]),
     });
   });
 });
