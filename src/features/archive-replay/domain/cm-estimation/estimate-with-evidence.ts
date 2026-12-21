@@ -37,6 +37,8 @@ export interface CmEvidenceEstimationOptions {
   constraints?: readonly CmTotalConstraint[];
   /** 承認済み・手動の区間。固定し、重なる候補を作らない。 */
   locked?: readonly CmTimeRange[];
+  /** 編集済みで未承認の区間は、候補との重複だけを判定する。 */
+  edited?: readonly CmTimeRange[];
   /** 却下済みの区間。同じ範囲を再提案しない。 */
   rejected?: readonly CmTimeRange[];
   knowledge?: CmPhraseKnowledge;
@@ -85,9 +87,11 @@ export function estimateCmSegmentsWithEvidence(
     endSeconds: Math.min(durationSeconds, candidate.endSeconds),
   }));
   const complete = candidates.filter(isComplete);
+  const edited = options.edited ?? [];
   const selected = selectCmCandidates(
     {
       candidates: complete,
+      edited,
       locked: options.locked ?? [],
       rejected: options.rejected ?? [],
       constraints: options.constraints ?? [],
@@ -98,6 +102,7 @@ export function estimateCmSegmentsWithEvidence(
   const references = selectCmCandidates(
     {
       candidates: candidates.filter((candidate) => !isComplete(candidate)),
+      edited,
       locked: [...(options.locked ?? []), ...selected],
       rejected: options.rejected ?? [],
     },

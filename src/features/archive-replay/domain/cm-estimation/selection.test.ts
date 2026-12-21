@@ -23,6 +23,30 @@ const span = (items: readonly CmCandidate[]) =>
   items.map((item) => [item.startSeconds, item.endSeconds]);
 
 describe("CM候補の選択", () => {
+  it("未承認の編集区間と競合する候補を選択前に除き、編集分を合計に加えない", () => {
+    const input = {
+      candidates: [candidate(20, 80, 3), candidate(40, 75, 2), candidate(40, 55, 1.9)],
+      edited: [{ startSeconds: 10, endSeconds: 35 }],
+    };
+    expect(span(selectCmCandidates(input))).toEqual([[40, 75]]);
+    expect(
+      span(
+        selectCmCandidates({
+          ...input,
+          constraints: [
+            {
+              fromSeconds: 0,
+              toSeconds: 90,
+              totalCmSeconds: 35,
+              toleranceSeconds: 0,
+              source: "sync-anchors",
+            },
+          ],
+        }),
+      ),
+    ).toEqual([[40, 75]]);
+  });
+
   it("重ならない組み合わせのうち得点の合計が最大のものを選ぶ", () => {
     const selected = selectCmCandidates({
       candidates: [candidate(0, 60, 2), candidate(30, 120, 2.5), candidate(70, 120, 1.5)],

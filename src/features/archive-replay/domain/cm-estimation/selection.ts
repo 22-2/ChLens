@@ -22,6 +22,8 @@ export interface CmSelectionInput {
   candidates: readonly CmCandidate[];
   /** 承認済み・手動の区間。固定し、重なる候補は選ばない。 */
   locked?: readonly CmTimeRange[];
+  /** 未承認の編集区間は合計に加えず、競合する候補を最適化の前に除く。 */
+  edited?: readonly CmTimeRange[];
   /** 却下済みの区間。半分以上重なる候補は再提案しない。 */
   rejected?: readonly CmTimeRange[];
   constraints?: readonly CmTotalConstraint[];
@@ -42,6 +44,7 @@ export function selectCmCandidates(
     (candidate) =>
       candidate.score - params.segmentPenalty > 0 &&
       !locked.some((range) => overlap(candidate, range) > 0) &&
+      !input.edited?.some((range) => overlap(candidate, range) > 0) &&
       !rejected.some((range) => overlap(candidate, range) >= length(candidate) / 2),
   );
   const constraints = pickConstraints(input.constraints ?? []);

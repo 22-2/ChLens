@@ -173,10 +173,11 @@ function estimate(
     const edited = kept.filter((segment) => segment.status === "candidate");
     return estimateCmSegmentsWithEvidence(features, durationSeconds, {
       locked,
+      edited,
       rejected,
       constraints,
       ...(knowledge ? { knowledge } : {}),
-    }).filter((segment) => !edited.some((other) => overlaps(segment, other)));
+    });
   }
   // 基準版は固定区間を考慮しないため、承認・却下した区間と重なる候補を後から除く。
   return estimateCmSegments(features, durationSeconds).filter(
