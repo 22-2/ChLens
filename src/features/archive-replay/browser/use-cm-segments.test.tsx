@@ -4,6 +4,11 @@ import { describe, expect, it, vi } from "vite-plus/test";
 import type { ArchiveReplayTimeline } from "../domain/archive-replay";
 import { useCmSegments } from "./use-cm-segments";
 
+const evidenceEstimator = vi.hoisted(() => vi.fn((..._args: unknown[]) => []));
+vi.mock("../domain/cm-estimation/estimate-with-evidence", () => ({
+  estimateCmSegmentsWithEvidence: evidenceEstimator,
+}));
+
 vi.mock("../domain/cm-estimation/estimate-cm-segments", () => ({
   estimateCmSegments: () => [
     {
@@ -68,5 +73,27 @@ describe("CM候補の再計算", () => {
     expect(edited).toEqual([
       expect.objectContaining({ startSeconds: 28, status: "candidate", userEdited: true }),
     ]);
+  });
+
+  it("確定した配信版の長さを改善版の推定の制約として使い、別のログでは使わない", async () => {
+    const timeline = { comments: [], durationSeconds: 1800 } as unknown as ArchiveReplayTimeline;
+    const { result, rerender } = renderHook(({ current }) => useCmSegments(current), {
+      initialProps: { current: timeline },
+    });
+    await waitFor(() => expect(result.current.segments).toHaveLength(2));
+    act(() => result.current.setMethod("evidence"));
+    act(() => result.current.setStreamSeconds(1440));
+    expect(result.current.streamSeconds).toBe(1440);
+    await waitFor(() =>
+      expect(evidenceEstimator).toHaveBeenLastCalledWith(
+        [],
+        1800,
+        expect.objectContaining({
+          constraints: [expect.objectContaining({ source: "stream-length", totalCmSeconds: 360 })],
+        }),
+      ),
+    );
+    rerender({ current: { ...timeline } as ArchiveReplayTimeline });
+    expect(result.current.streamSeconds).toBeNull();
   });
 });

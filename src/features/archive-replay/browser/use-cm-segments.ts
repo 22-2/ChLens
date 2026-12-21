@@ -6,6 +6,7 @@ import { binCmPosts } from "../domain/cm-estimation/binning";
 import { estimateCmSegments } from "../domain/cm-estimation/estimate-cm-segments";
 import { estimateCmSegmentsWithEvidence } from "../domain/cm-estimation/estimate-with-evidence";
 import { extractCmPostFeatures } from "../domain/cm-estimation/post-features";
+import { createStreamLengthConstraint } from "../domain/cm-estimation/total-check";
 import {
   type CmEstimationMethod,
   type CmPostFeatures,
@@ -30,7 +31,28 @@ export function useCmSegments(
   const [segments, setSegments] = useState<CmSegment[]>([]);
   const [method, setMethod] = useState<CmEstimationMethod>("baseline");
   const nextManualId = useRef(0);
-  const constraints = options.constraints ?? EMPTY_CONSTRAINTS;
+  // 配信版の長さは読み込んだログごとの入力なので、別のログを読み込んだら使わない。
+  const [streamLength, setStreamLength] = useState<{
+    timeline: ArchiveReplayTimeline;
+    seconds: number;
+  } | null>(null);
+  const streamSeconds =
+    streamLength && streamLength.timeline === timeline ? streamLength.seconds : null;
+  const setStreamSeconds = useCallback(
+    (seconds: number | null) =>
+      setStreamLength(seconds === null || !timeline ? null : { timeline, seconds }),
+    [timeline],
+  );
+  const syncConstraints = options.constraints ?? EMPTY_CONSTRAINTS;
+  // 確定した配信版の長さは、同期点の制約と並べて改善版の区間選択に渡す。
+  // どちらもある場合は、範囲が狭く正確な同期点の制約が優先される（selection.ts）。
+  const constraints = useMemo(() => {
+    const stream =
+      timeline && streamSeconds !== null
+        ? createStreamLengthConstraint(timeline.durationSeconds, streamSeconds)
+        : null;
+    return stream ? [...syncConstraints, stream] : syncConstraints;
+  }, [streamSeconds, syncConstraints, timeline]);
   const { knowledge } = options;
   const features = useMemo(
     () =>
@@ -111,7 +133,18 @@ export function useCmSegments(
       ),
     [],
   );
-  return { segments, activityCounts, method, setMethod, update, add, remove, approveAll };
+  return {
+    segments,
+    activityCounts,
+    method,
+    setMethod,
+    streamSeconds,
+    setStreamSeconds,
+    update,
+    add,
+    remove,
+    approveAll,
+  };
 }
 
 export type CmSegmentsController = ReturnType<typeof useCmSegments>;

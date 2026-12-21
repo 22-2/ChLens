@@ -75,6 +75,7 @@ export function CmPlaybackControls({
         segments={cmSegments}
         method={cm.method}
         setMethod={cm.setMethod}
+        setStreamSeconds={cm.setStreamSeconds}
         position={position - syncOffset}
         comments={timeline.comments}
         add={addCmSegment}

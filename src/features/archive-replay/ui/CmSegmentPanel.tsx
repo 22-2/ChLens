@@ -22,6 +22,8 @@ interface Props {
   /** 推定方式。切り替えても承認・却下・手動の区間は保持される。 */
   method?: CmEstimationMethod;
   setMethod?: (method: CmEstimationMethod) => void;
+  /** 確定した配信版の長さを改善版の区間選択へ渡す。null は未入力・不正な値。 */
+  setStreamSeconds?: (seconds: number | null) => void;
   position: number;
   comments: readonly ArchiveReplayTimelineComment[];
   add: (start: number, end: number) => void;
@@ -38,6 +40,7 @@ export function CmSegmentPanel({
   segments,
   method,
   setMethod,
+  setStreamSeconds,
   position,
   comments,
   update,
@@ -85,6 +88,8 @@ export function CmSegmentPanel({
         <input
           value={streamInput}
           onChange={(event) => setStreamInput(event.currentTarget.value)}
+          // 入力途中の「2」「24」も有効な秒数になるため、入力欄を離れたときに確定して推定し直す。
+          onBlur={() => setStreamSeconds?.(constraint ? stream : null)}
           placeholder="例: 24:00"
         />
       </label>
