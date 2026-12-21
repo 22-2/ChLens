@@ -14,7 +14,10 @@ export function useCmSegments(timeline: ArchiveReplayTimeline | undefined) {
   const features = useMemo(
     () =>
       timeline?.comments.map((comment) =>
-        extractCmPostFeatures(comment.replayOffsetSeconds, comment.text),
+        extractCmPostFeatures(comment.replayOffsetSeconds, comment.text, {
+          authorId: comment.id,
+          series: comment.sourceThreadUrl,
+        }),
       ) ?? [],
     [timeline],
   );

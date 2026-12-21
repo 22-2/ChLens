@@ -1,4 +1,4 @@
-import type { CmCue, CmPostFeatures } from "./types";
+import { CM_CUES, type CmCue, type CmPostFeatures } from "./types";
 
 export interface CmBin {
   startSeconds: number;
@@ -24,7 +24,7 @@ export function binCmPosts(
     (_, index) => ({
       startSeconds: index * binSeconds,
       count: 0,
-      cues: { cm: 0, sponsor: 0, return: 0, part: 0 },
+      cues: Object.fromEntries(CM_CUES.map((cue) => [cue, 0])) as Record<CmCue, number>,
       anchorCount: 0,
     }),
   );

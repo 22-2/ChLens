@@ -1,15 +1,96 @@
 import type { CmCue, CmPostFeatures } from "./types";
 
-export function extractCmPostFeatures(offsetSeconds: number, text: string): CmPostFeatures {
-  const normalized = text.normalize("NFKC").toLowerCase();
+export interface CmPostSource {
+  /** 投稿者ID。放送回内の人数集計だけに使い、書き出しには含めない。 */
+  authorId?: string;
+  /** 取得元の系列（スレッドや局）。系列ごとの観測範囲を分けるために使う。 */
+  series?: string;
+}
+
+const URL_PATTERN = /(?:https?|ttps?):\/\/\S+/g;
+// 「180cm」のような長さの単位や英単語の一部をCMの話題と誤認しないよう、前後の英数字を除外する。
+const CM_PATTERN = /(?<![a-z]|[0-9.]\s?)cm(?![a-z])/;
+const RETURN_PATTERN = /cm\s*(?:明け|あけ|終了|終わ|おわ|爆速|短|みじか|の?(?:後|あと)に)/;
+// 「CM入れないで」「普段はここでCMなのに」「あれCMは？」は、CMが流れていない場面の発言。
+const ABSENT_PATTERN =
+  /cm\s*(?:が|は|も)?\s*(?:ない|無い|なし|無し|ねえ|ねー|こない|来ない|入らない|はいらない|入れない|いれない|いらない)|cm\s*(?:な|だった)のに|cm\s*(?:は|まだ)\s*[?？]|(?:あれ|あれっ|え)\s*cm\s*は/;
+// 「CMみたい」「CMかよ」は本編の演出への比喩で、CMの開始根拠にならない。
+const FIGURATIVE_PATTERN =
+  /cm\s*(?:みたい|っぽ|ぽい|かよ|かと思|風|ふう)|(?:の|な)\s*cm\s*(?:か|だ|じゃん)/;
+const DURING_PATTERN = /cm\s*(?:長|なが|多|おお|中|ばっか|ばかり|連続)/;
+const MUSIC_PATTERN =
+  /(?<![a-z])(?:op|ed)(?![a-z])\s*(?:すき|好き|いい|良い|神|最高|きた|来た|はじま)|(?:神|良|いい)\s*(?:op|ed)(?![a-z])|踊って|おどって/;
+const PART_PATTERN = /[ab]パート|後半|アイキャッチ/;
+// 動詞としての「提供する」はスポンサー表示への反応と区別する。
+const SPONSOR_PATTERN = /提供(?!\s*(?:する|した|して|しろ|しよう|され))/;
+// 「飽きた」「生きた」の語尾を拾わないよう、短い単独の反応だけを再開の手がかりにする。
+const RESUME_PATTERN = /^(?:きた|キタ|来た|始まった|はじまった|再開)[ぁ-んァ-ンー!！w]*$/;
+const THREAD_MIGRATION_PATTERN = /次スレ|前スレ|スレ立て|>>1\s*乙|^乙$/;
+
+/** 原文の向き（入り・中・明け・不在）を先に判定し、類似発言用の正規化とは分けて扱う。 */
+export function classifyCmCues(text: string): CmCue[] {
+  const normalized = text.normalize("NFKC").toLowerCase().replace(URL_PATTERN, " ").trim();
   const cues: CmCue[] = [];
-  // 放送中のCMを否定する発言は、CM中や復帰の証拠にならない。
-  const absent = /cm\s*(?:が|は|も)?\s*(?:ない|無い|なし|無し|こない|来ない)/.test(normalized);
-  const returning = /cm\s*(?:明け|あけ|終了|終わり)/.test(normalized);
-  if (/cm/.test(normalized) && !returning && !absent) cues.push("cm");
-  // 一般的な動詞としての「提供する」はスポンサー表示への反応と区別する。
-  if (/提供(?!\s*(?:する|した|して|しろ|しよう))/.test(normalized)) cues.push("sponsor");
-  if (returning || /始まった|再開|きた/.test(normalized)) cues.push("return");
-  if (/[ab]パート|後半|アイキャッチ/.test(normalized)) cues.push("part");
-  return { offsetSeconds, cues, hasAnchor: />>\s*\d+/.test(normalized), length: normalized.length };
+  if (CM_PATTERN.test(normalized)) cues.push(classifyCmMention(normalized));
+  if (MUSIC_PATTERN.test(normalized)) cues.push("music");
+  if (PART_PATTERN.test(normalized)) cues.push("part");
+  if (SPONSOR_PATTERN.test(normalized)) cues.push("sponsor");
+  if (!cues.includes("return") && RESUME_PATTERN.test(normalized)) cues.push("resume");
+  return cues;
+}
+
+function classifyCmMention(normalized: string): CmCue {
+  if (RETURN_PATTERN.test(normalized)) return "return";
+  if (ABSENT_PATTERN.test(normalized)) return "absent";
+  if (FIGURATIVE_PATTERN.test(normalized)) return "figurative";
+  if (DURING_PATTERN.test(normalized)) return "during";
+  return "cm";
+}
+
+/**
+ * 同じ文を複数IDが投稿した集中を数えるためのキー。
+ * 表記揺れを限定して吸収し、スレ移行の挨拶・URL・画像だけの投稿は集計から外す。
+ */
+export function toPhraseKey(text: string): string | undefined {
+  const withoutUrls = text.normalize("NFKC").toLowerCase().replace(URL_PATTERN, " ");
+  if (THREAD_MIGRATION_PATTERN.test(withoutUrls)) return undefined;
+  if (/>>\s*\d+/.test(withoutUrls)) return undefined;
+  const key = withoutUrls
+    .replace(/[\s\p{P}\p{S}\p{Extended_Pictographic}]/gu, "")
+    .replace(/くらせ/g, "暮らせ")
+    // 「かわいいいいい」「草草草」のような繰り返しを2文字までにそろえる。
+    .replace(/(.)\1{2,}/gu, "$1$1");
+  return key.length >= 2 ? key : undefined;
+}
+
+export function extractCmPostFeatures(
+  offsetSeconds: number,
+  text: string,
+  source: CmPostSource = {},
+): CmPostFeatures {
+  const normalized = text.normalize("NFKC").toLowerCase();
+  const phraseKey = toPhraseKey(text);
+  const authorId = normalizeAuthorId(source.authorId);
+  return {
+    offsetSeconds,
+    cues: classifyCmCues(text),
+    hasAnchor: />>\s*\d+/.test(normalized),
+    length: normalized.length,
+    ...(authorId ? { authorId } : {}),
+    ...(source.series ? { series: source.series } : {}),
+    ...(phraseKey ? { phraseKey } : {}),
+  };
+}
+
+/** 「???」や空のIDは別人か同一人物か判別できないため、人数集計に使わない。 */
+function normalizeAuthorId(value: string | undefined): string | undefined {
+  const id = value?.trim().replace(/^id:/i, "");
+  if (!id || id.includes("?") || id.length < 4) return undefined;
+  return id;
+}
+
+/** 書き出し用に、本文由来のキーと投稿者IDを取り除く。 */
+export function toExportableCmPostFeatures(post: CmPostFeatures): CmPostFeatures {
+  const { authorId: _authorId, phraseKey: _phraseKey, series: _series, ...rest } = post;
+  return rest;
 }

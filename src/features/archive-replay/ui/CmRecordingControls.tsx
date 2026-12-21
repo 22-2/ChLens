@@ -2,7 +2,10 @@ import { useState } from "react";
 import { Button } from "src/view/browser/ui/Button";
 
 import type { ArchiveReplayTimeline } from "../domain/archive-replay";
-import { extractCmPostFeatures } from "../domain/cm-estimation/post-features";
+import {
+  extractCmPostFeatures,
+  toExportableCmPostFeatures,
+} from "../domain/cm-estimation/post-features";
 import type { CmSegment, CmTotalConstraint } from "../domain/cm-estimation/types";
 
 interface Props {
@@ -45,7 +48,9 @@ export function CmRecordingControls({ timeline, position, segments, constraints,
             version: 1,
             durationSeconds: timeline.durationSeconds,
             posts: timeline.comments.map((comment) =>
-              extractCmPostFeatures(comment.replayOffsetSeconds, comment.text),
+              toExportableCmPostFeatures(
+                extractCmPostFeatures(comment.replayOffsetSeconds, comment.text),
+              ),
             ),
             segments: segments
               .filter((segment) => segment.status === "approved")

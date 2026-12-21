@@ -12,9 +12,9 @@ describe("CM推定の基礎", () => {
   });
 
   it("CMの不在や一般的な提供の話を放送中のCMと誤認しない", () => {
-    expect(extractCmPostFeatures(10, "今回CMないの？").cues).toEqual([]);
-    expect(extractCmPostFeatures(10, "CMが来ない").cues).toEqual([]);
-    expect(extractCmPostFeatures(10, "CMなし").cues).toEqual([]);
+    expect(extractCmPostFeatures(10, "今回CMないの？").cues).toEqual(["absent"]);
+    expect(extractCmPostFeatures(10, "CMが来ない").cues).toEqual(["absent"]);
+    expect(extractCmPostFeatures(10, "CMなし").cues).toEqual(["absent"]);
     expect(extractCmPostFeatures(10, "技術を提供しろ").cues).toEqual([]);
     expect(extractCmPostFeatures(10, "提供絵が良い").cues).toEqual(["sponsor"]);
   });

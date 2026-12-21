@@ -60,7 +60,7 @@ export function estimateCmSegments(
       }
       if (
         cursor > index &&
-        (bin.cues.return > 0 ||
+        (bin.cues.return + bin.cues.resume > 0 ||
           (drop && bin.activityRatio !== null && bin.activityRatio >= params.recoveryRatio))
       ) {
         recovery = bin.startSeconds - params.endLeadSeconds;

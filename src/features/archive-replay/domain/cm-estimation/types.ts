@@ -1,10 +1,44 @@
-export type CmCue = "cm" | "sponsor" | "return" | "part";
+/**
+ * 発言の向きごとの手がかり。
+ * - cm: CM入り（開始候補） / during: CM中（区間内部の根拠） / return: CM明け（終了候補）
+ * - absent: CMが流れていないことを示す発言（反証） / figurative: 比喩や演出への言及（根拠にしない）
+ * - music: OP・EDなど本編の楽曲への反応 / part: アイキャッチやパートの境目
+ * - sponsor: 提供表示 / resume: 「きた」など単独の再開反応（単独では境界を決めない）
+ */
+export type CmCue =
+  | "cm"
+  | "during"
+  | "return"
+  | "absent"
+  | "figurative"
+  | "music"
+  | "part"
+  | "sponsor"
+  | "resume";
+
+export const CM_CUES: readonly CmCue[] = [
+  "cm",
+  "during",
+  "return",
+  "absent",
+  "figurative",
+  "music",
+  "part",
+  "sponsor",
+  "resume",
+];
 
 export interface CmPostFeatures {
   offsetSeconds: number;
   cues: readonly CmCue[];
   hasAnchor: boolean;
   length: number;
+  /** 人数集計用の投稿者ID。不明なIDは入れない。 */
+  authorId?: string;
+  /** 取得元の系列。 */
+  series?: string;
+  /** 類似発言の集中を数えるための正規化キー。集計対象外の投稿は持たない。 */
+  phraseKey?: string;
 }
 
 export interface CmTotalConstraint {
