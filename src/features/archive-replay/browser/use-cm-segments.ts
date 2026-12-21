@@ -95,7 +95,16 @@ export function useCmSegments(
         constraints,
         knowledge,
       );
-      return [...kept, ...estimated].sort((a, b) => a.startSeconds - b.startSeconds);
+      // 編集で元の時間帯が空くと、再推定で同じIDが戻る。編集中の行のIDは変えない。
+      const usedIds = new Set(kept.map((segment) => segment.id));
+      const fresh = estimated.map((segment) => {
+        let id = segment.id;
+        let suffix = 1;
+        while (usedIds.has(id)) id = `${segment.id}-${suffix++}`;
+        usedIds.add(id);
+        return id === segment.id ? segment : { ...segment, id };
+      });
+      return [...kept, ...fresh].sort((a, b) => a.startSeconds - b.startSeconds);
     });
   }, [constraints, features, knowledge, method, timeline]);
   const update = useCallback(

@@ -44,6 +44,17 @@ describe("CM候補の一括承認", () => {
 });
 
 describe("CM候補の再計算", () => {
+  it("編集前の位置に候補が再生成されても、それぞれを独立して操作できる", async () => {
+    const timeline = { comments: [], durationSeconds: 120 } as unknown as ArchiveReplayTimeline;
+    const { result } = renderHook(() => useCmSegments(timeline));
+    act(() => result.current.update("b", { startSeconds: 70, endSeconds: 100 }));
+    act(() => result.current.setStreamSeconds(90));
+    const ids = result.current.segments.map((segment) => segment.id);
+    expect(new Set(ids).size).toBe(3);
+    act(() => result.current.remove("b"));
+    expect(result.current.segments.map((segment) => segment.startSeconds)).toEqual([0, 30]);
+  });
+
   it("推定方式を切り替えても承認・却下・手動の区間を失わない", async () => {
     const timeline = { comments: [], durationSeconds: 60 } as unknown as ArchiveReplayTimeline;
     const { result } = renderHook(() => useCmSegments(timeline));
