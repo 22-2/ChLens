@@ -206,6 +206,25 @@
   margin-block: var(--sys-space-2);
 }
 
+.archive-replay-window__cm-reasons {
+  display: grid;
+  gap: var(--sys-space-1);
+  margin: var(--sys-space-2) 0;
+}
+
+.archive-replay-window__cm-reasons div {
+  display: flex;
+  gap: var(--sys-space-2);
+}
+
+.archive-replay-window__cm-reasons dt {
+  color: var(--sys-color-text-muted);
+}
+
+.archive-replay-window__cm-reasons dd {
+  margin: 0;
+}
+
 .archive-replay-window__cm-proposal {
   position: sticky;
   z-index: var(--sys-z-sticky);

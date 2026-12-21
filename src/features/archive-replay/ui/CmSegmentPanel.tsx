@@ -14,6 +14,7 @@ import {
 } from "../domain/cm-estimation/types";
 import { isCmProposalCandidate } from "../domain/cm-proposal";
 import { formatReplayDuration } from "./archive-replay-window-helpers";
+import { describeCmSegmentReasons } from "./cm-segment-reasons";
 
 interface Props {
   duration: number;
@@ -201,6 +202,14 @@ export function CmSegmentPanel({
               </Button>
               <details>
                 <summary>周辺を見る</summary>
+                <dl className="archive-replay-window__cm-reasons">
+                  {describeCmSegmentReasons(segment.reasons).map((group) => (
+                    <div key={group.label}>
+                      <dt>{group.label}</dt>
+                      <dd>{group.items.join("・")}</dd>
+                    </div>
+                  ))}
+                </dl>
                 <p>
                   投稿は実際の境界より遅れて届く場合があります。レスを押すと近い境界に設定します。
                 </p>

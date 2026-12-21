@@ -105,3 +105,54 @@ describe("CM候補の編集", () => {
     expect(update).toHaveBeenCalledWith("a", { startSeconds: 12 });
   });
 });
+
+describe("CM候補の根拠", () => {
+  it("周辺を見ると開始・終了の根拠と開始不明などの注意を確認できる", () => {
+    render(
+      <CmSegmentPanel
+        duration={600}
+        position={0}
+        segments={[
+          {
+            id: "evidence",
+            startSeconds: 100,
+            endSeconds: 160,
+            confidence: 0.2,
+            reasons: ["end:surge", "missing-start"],
+            status: "approved",
+          },
+        ]}
+        comments={[]}
+        update={vi.fn()}
+        add={vi.fn()}
+        remove={vi.fn()}
+        approveAll={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByText(/^CM候補/));
+    fireEvent.click(screen.getByText("周辺を見る"));
+    expect(screen.getByText("レスの急増")).toBeVisible();
+    expect(screen.getByText("開始不明")).toBeVisible();
+  });
+
+  it("推定方式を切り替えられる", () => {
+    const setMethod = vi.fn();
+    render(
+      <CmSegmentPanel
+        duration={600}
+        position={0}
+        segments={[]}
+        method="baseline"
+        setMethod={setMethod}
+        comments={[]}
+        update={vi.fn()}
+        add={vi.fn()}
+        remove={vi.fn()}
+        approveAll={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByText(/^CM候補/));
+    fireEvent.change(screen.getByLabelText("推定方式"), { target: { value: "evidence" } });
+    expect(setMethod).toHaveBeenCalledWith("evidence");
+  });
+});
