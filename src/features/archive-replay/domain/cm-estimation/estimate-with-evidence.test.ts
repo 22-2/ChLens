@@ -1,0 +1,198 @@
+import { describe, expect, it } from "vite-plus/test";
+
+import { isCmProposalCandidate } from "../cm-proposal";
+import { estimateCmSegmentsWithEvidence } from "./estimate-with-evidence";
+import { extractCmPostFeatures } from "./post-features";
+import { generateCmCandidates } from "./segment-candidates";
+import type { CmPostFeatures, CmSegment } from "./types";
+
+let serial = 0;
+function say(offset: number, text: string, authorId = `anon${serial++}x`) {
+  return extractCmPostFeatures(offset, text, { authorId });
+}
+
+/** from〜to 秒に、1秒あたり rate 件の雑談を流す。毎回異なるIDにする。 */
+function chatter(from: number, to: number, rate: number): CmPostFeatures[] {
+  const posts: CmPostFeatures[] = [];
+  const step = 1 / rate;
+  for (let offset = from; offset < to; offset += step) posts.push(say(offset, `雑談${offset}`));
+  return posts;
+}
+
+function crowd(at: number, text: string, people = 4): CmPostFeatures[] {
+  return Array.from({ length: people }, (_, index) => say(at + index, text));
+}
+
+function proposals(segments: readonly CmSegment[]) {
+  return segments.filter((segment) => isCmProposalCandidate(segment, 0.5));
+}
+
+describe("根拠に基づくCM区間の推定", () => {
+  it("一定の勢いの中の「身長180cm」「飽きた」やCM不在の発言では自動提案しない", () => {
+    const posts = [
+      ...chatter(0, 900, 2),
+      ...crowd(200, "身長180cm"),
+      ...crowd(300, "飽きた"),
+      ...crowd(500, "今回CMないの？"),
+      ...crowd(520, "普段はここでCMなのに"),
+    ];
+    expect(proposals(estimateCmSegmentsWithEvidence(posts, 900))).toEqual([]);
+  });
+
+  it("CM入りから本編復帰の急増までを提案する", () => {
+    const posts = [
+      ...chatter(0, 300, 2),
+      ...crowd(300, "CM入った", 3),
+      ...chatter(305, 390, 0.3),
+      ...Array.from({ length: 15 }, (_, index) => say(390 + index / 5, "おい見ろよ")),
+      ...chatter(393, 900, 2),
+    ];
+    const found = proposals(estimateCmSegmentsWithEvidence(posts, 900));
+    expect(found).toHaveLength(1);
+    expect(found[0].startSeconds).toBeGreaterThanOrEqual(280);
+    expect(found[0].startSeconds).toBeLessThanOrEqual(300);
+    expect(found[0].endSeconds).toBeGreaterThanOrEqual(380);
+    expect(found[0].endSeconds).toBeLessThanOrEqual(395);
+    expect(found[0].reasons).toEqual(expect.arrayContaining(["start:enter-cue", "end:surge"]));
+  });
+
+  it("同じ長文がOPと中盤に出ても、OPを保護して中盤だけを候補にする", () => {
+    const phrase = "失敗しないメンヘラの育て方平手友梨奈";
+    const posts = [
+      ...chatter(0, 1500, 2).filter(
+        (post) => !(post.offsetSeconds >= 765 && post.offsetSeconds < 825),
+      ),
+      // OP: 定型文と同時に「OPすき」が集中し、勢いは落ちない。
+      ...crowd(60, phrase),
+      ...crowd(62, "OPすき"),
+      ...crowd(70, "ここワイも踊ってる"),
+      // 中盤: 定型文の直後に勢いが落ち、約60秒後に復帰の急増が来る。
+      ...crowd(760, phrase),
+      ...chatter(765, 825, 0.25),
+      ...Array.from({ length: 15 }, (_, index) => say(825 + index / 5, "台詞")),
+    ];
+    const segments = estimateCmSegmentsWithEvidence(posts, 1500);
+    expect(segments.some((segment) => segment.startSeconds < 120)).toBe(false);
+    const middle = segments.find((segment) => segment.startSeconds >= 700);
+    expect(middle).toBeDefined();
+    expect(middle!.endSeconds).toBeGreaterThan(800);
+  });
+
+  it("CM途中の急増で打ち切らず、後続のアイキャッチまでの長い候補も作る", () => {
+    const posts = [
+      ...chatter(0, 300, 2),
+      ...crowd(300, "CM入った", 3),
+      ...chatter(305, 420, 0.3),
+      // 広告の途中で盛り上がる。
+      ...Array.from({ length: 12 }, (_, index) => say(350 + index / 4, "バンドスナッチすき")),
+      ...crowd(420, "アイキャッチ", 3),
+      ...Array.from({ length: 15 }, (_, index) => say(423 + index / 5, "台詞")),
+      ...chatter(425, 900, 2),
+    ];
+    const lengths = proposals(estimateCmSegmentsWithEvidence(posts, 900)).map(
+      (segment) => segment.endSeconds - segment.startSeconds,
+    );
+    expect(lengths.some((length) => length >= 100)).toBe(true);
+  });
+
+  it("CMの語がなく復帰点だけが明瞭なら、逆方向に探して参考表示に留める", () => {
+    const posts = [
+      ...chatter(0, 240, 2),
+      // 勢いが150秒かけて少しずつ落ち、どこでCMに入ったかは決められない。
+      ...Array.from({ length: 30 }, (_, index) =>
+        chatter(240 + index * 5, 245 + index * 5, 2 * 0.1 ** ((index * 5) / 150)),
+      ).flat(),
+      ...Array.from({ length: 15 }, (_, index) => say(390 + index / 5, "おい見ろよ")),
+      ...chatter(393, 900, 2),
+    ];
+    const segments = estimateCmSegmentsWithEvidence(posts, 900);
+    expect(proposals(segments)).toEqual([]);
+    const reference = segments.find(
+      (segment) => segment.endSeconds > 370 && segment.startSeconds < 390,
+    );
+    expect(reference?.reasons).toContain("missing-start");
+  });
+
+  it("同じIDの連投・IDが不明な投稿・欠損だけではCMを作らない", () => {
+    const sameId = Array.from({ length: 10 }, (_, index) =>
+      extractCmPostFeatures(300 + index, "CM入った", { authorId: "same0001" }),
+    );
+    const unknown = Array.from({ length: 10 }, (_, index) =>
+      extractCmPostFeatures(600 + index, "CM長い"),
+    );
+    const posts = [
+      ...chatter(0, 1200, 2).filter(
+        // 片方のスレが取得できていない範囲。
+        (post) => !(post.offsetSeconds >= 900 && post.offsetSeconds < 1000),
+      ),
+      ...sameId,
+      ...unknown,
+    ];
+    const found = proposals(estimateCmSegmentsWithEvidence(posts, 1200));
+    expect(found.some((segment) => segment.startSeconds >= 880 && segment.endSeconds <= 1020)).toBe(
+      false,
+    );
+    const atSameId = found.find(
+      (segment) => segment.startSeconds <= 310 && segment.endSeconds >= 300,
+    );
+    // 一人の連投でも入りの根拠は1人分に留まり、明けの根拠がないため提案しない。
+    expect(atSameId).toBeUndefined();
+  });
+
+  it("承認済み・手動の区間と重なる候補を作らず、却下した範囲を再提案しない", () => {
+    const posts = [
+      ...chatter(0, 300, 2),
+      ...crowd(300, "CM入った", 3),
+      ...chatter(305, 390, 0.3),
+      ...Array.from({ length: 15 }, (_, index) => say(390 + index / 5, "おい見ろよ")),
+      ...chatter(393, 900, 2),
+    ];
+    const locked = estimateCmSegmentsWithEvidence(posts, 900, {
+      locked: [{ startSeconds: 290, endSeconds: 380 }],
+    });
+    expect(proposals(locked).some((segment) => segment.startSeconds < 380)).toBe(false);
+    const rejected = estimateCmSegmentsWithEvidence(posts, 900, {
+      rejected: [{ startSeconds: 285, endSeconds: 390 }],
+    });
+    expect(proposals(rejected)).toEqual([]);
+  });
+
+  it("合計制約に合わせるために根拠の薄い区間を足さない", () => {
+    const posts = chatter(0, 900, 2);
+    const segments = estimateCmSegmentsWithEvidence(posts, 900, {
+      constraints: [
+        {
+          fromSeconds: 0,
+          toSeconds: 900,
+          totalCmSeconds: 120,
+          toleranceSeconds: 10,
+          source: "stream-length",
+        },
+      ],
+    });
+    expect(proposals(segments)).toEqual([]);
+  });
+});
+
+describe("候補の生成", () => {
+  it("入りから順方向に、範囲内のすべての明けを候補にする", () => {
+    const evidence = Array.from({ length: 60 }, (_, index) => ({
+      startSeconds: index * 5,
+      observed: true,
+      commercial: 0,
+      program: 0,
+      enter: index === 10 ? 1 : 0,
+      exit: index === 20 || index === 30 ? 1 : 0,
+      evidence: [],
+    }));
+    const candidates = generateCmCandidates(evidence, 5, [], { observed: [], unobserved: [] });
+    expect(
+      candidates
+        .filter((candidate) => candidate.hasStart && candidate.hasEnd)
+        .map((c) => [c.startSeconds, c.endSeconds]),
+    ).toEqual([
+      [50, 95],
+      [50, 145],
+    ]);
+  });
+});
