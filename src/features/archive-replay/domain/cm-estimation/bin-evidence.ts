@@ -17,6 +17,8 @@ export type CmEvidenceKind =
   | "rise-edge"
   | "surge"
   | "sustained-drop"
+  | "quiet-inside"
+  | "busy-inside"
   | "reply-chatter"
   | "ad-reaction"
   | "known-ad-phrase"
@@ -30,6 +32,8 @@ export type CmEvidenceScale = "commercial" | "program" | "enter" | "exit";
 export interface CmBinEvidence {
   startSeconds: number;
   observed: boolean;
+  /** 窓の投稿数。区間の中と前後の勢いを比べるときに使う。 */
+  count: number;
   /** CM中らしさ。区間内部の根拠で、開始・終了の時刻は決めない。 */
   commercial: number;
   /** 本編らしさ。OP・EDや台詞への反応など、除外してはいけない根拠。 */
@@ -247,6 +251,7 @@ function createEvidence(bin: ScoredCmBin): CmBinEvidence {
   return {
     startSeconds: bin.startSeconds,
     observed: bin.observed,
+    count: bin.count,
     commercial: 0,
     program: 0,
     enter: 0,

@@ -12,6 +12,8 @@ const KIND_LABELS: Record<CmEvidenceKind, string> = {
   "rise-edge": "勢いの立ち上がり",
   surge: "レスの急増",
   "sustained-drop": "勢いの低下が続く",
+  "quiet-inside": "区間全体が前後より静か",
+  "busy-inside": "区間全体が前後より静かでない",
   "reply-chatter": "返信中心の雑談",
   "ad-reaction": "直後に勢いが落ちる定型文の集中",
   "known-ad-phrase": "過去回で広告と確認した文",

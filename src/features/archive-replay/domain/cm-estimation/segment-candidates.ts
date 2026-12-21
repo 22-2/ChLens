@@ -22,6 +22,16 @@ export interface CmCandidateParams {
   openLengthSeconds: number;
   /** 明けの直後にまた入りの根拠がある境界への減点の倍率。 */
   reentryPenalty: number;
+  /** 区間の中が前後より静かな場合の加点の上限。落ち込み・立ち上がりの得点と重なるため小さくする。 */
+  quietWeight: number;
+  /** 区間の中が前後と変わらない・盛り上がっている場合の減点の上限。 */
+  busyWeight: number;
+  /** 静けさの加点を始める長さと、上限まで加点する長さ。数十秒の谷は本編でも起こる。 */
+  quietLengthSeconds: readonly [number, number];
+  /** 前後の静かな側に対する区間内の勢いの比。これを下回るほど加点し、上回るほど減点する。 */
+  contrastRatio: number;
+  /** 前後の勢いを測る長さ。 */
+  contrastWindowSeconds: number;
 }
 
 export const DEFAULT_CM_CANDIDATE_PARAMS: CmCandidateParams = {
@@ -37,7 +47,15 @@ export const DEFAULT_CM_CANDIDATE_PARAMS: CmCandidateParams = {
   roundLengthBonus: 0.1,
   openLengthSeconds: 60,
   reentryPenalty: 1.5,
+  quietWeight: 0.5,
+  busyWeight: 1,
+  quietLengthSeconds: [30, 60],
+  contrastRatio: 0.65,
+  contrastWindowSeconds: 60,
 };
+
+/** 前後の1窓あたりの件数がこれ未満なら、勢いの差を比べない。 */
+const MIN_CONTRAST_COUNT = 1;
 
 export interface CmCandidate {
   startSeconds: number;
@@ -191,9 +209,22 @@ function buildCandidate(
   const reentry =
     (hasEnd ? maxOf(evidence, endIndex + 1, endIndex + 4, "enter") : 0) +
     (hasStart ? maxOf(evidence, startIndex - 3, startIndex, "exit") : 0);
+  const { quietness, balanced } =
+    hasStart && hasEnd
+      ? measureQuietness(evidence, binSeconds, startIndex, endIndex, params)
+      : { quietness: 0, balanced: false };
+  const [quietFrom, quietTo] = params.quietLengthSeconds;
+  const contrast =
+    quietness < 0
+      ? quietness * params.busyWeight
+      : quietness *
+        params.quietWeight *
+        Math.max(0, Math.min(1, (length - quietFrom) / (quietTo - quietFrom)));
   const score =
+    contrast +
     (hasStart ? startBin.enter : 0) -
-    reentry * params.reentryPenalty +
+    // 前後が同じくらい騒がしければ、境界の直前・直後の急増は広告中の盛り上がりではない。
+    reentry * params.reentryPenalty * (balanced ? 1 - Math.max(0, quietness) : 1) +
     (hasEnd ? (evidence[endIndex]?.exit ?? 0) : 0) +
     meanCommercial * params.insideCommercialWeight -
     meanProgram * params.insideProgramWeight -
@@ -212,25 +243,66 @@ function buildCandidate(
       params.cueStartLeadSeconds,
     ),
     startKinds,
-    insideKinds: unique(
-      inside.flatMap((bin) =>
+    insideKinds: unique([
+      ...inside.flatMap((bin) =>
         bin.evidence
           .filter((item) => item.scale === "commercial" && item.weight > 0)
           .map((item) => item.kind),
       ),
-    ),
+      ...(contrast > 0 ? (["quiet-inside"] as const) : []),
+    ]),
     endKinds,
-    counterKinds: unique(
-      inside.flatMap((bin) =>
+    counterKinds: unique([
+      ...inside.flatMap((bin) =>
         bin.evidence
           .filter(
             (item) => item.scale === "program" || (item.scale === "commercial" && item.weight < 0),
           )
           .map((item) => item.kind),
       ),
-    ),
+      ...(contrast < 0 ? (["busy-inside"] as const) : []),
+    ]),
     origin: pair.origin,
   };
+}
+
+/**
+ * 区間の中が前後よりどれだけ静かかを -1〜1 で返す。比べられない場合は 0。
+ * balanced は、前と後の勢いが同程度で、どちらも本編とみなせるか。
+ * 5秒ごとの落ち込みだけでは、CMの話題が続くだけの本編や、EDの盛り上がりをまたぐ区間と区別できない。
+ * 片側だけが騒がしい場面を谷とみなさないよう、前後のうち静かな側と比べる。
+ */
+function measureQuietness(
+  evidence: readonly CmBinEvidence[],
+  binSeconds: number,
+  startIndex: number,
+  endIndex: number,
+  params: CmCandidateParams,
+): { quietness: number; balanced: boolean } {
+  const unknown = { quietness: 0, balanced: false };
+  const span = Math.round(params.contrastWindowSeconds / binSeconds);
+  const inside = meanCount(evidence, startIndex, endIndex);
+  const before = meanCount(evidence, startIndex - span, startIndex);
+  const after = meanCount(evidence, endIndex, endIndex + span);
+  if (inside === null || (before === null && after === null)) return unknown;
+  const outside = Math.min(before ?? Infinity, after ?? Infinity);
+  // 前後の件数が少ないと、数件の増減で比が大きく動くため比べない。
+  if (outside < MIN_CONTRAST_COUNT) return unknown;
+  const difference = (params.contrastRatio - inside / outside) / params.contrastRatio;
+  const quietness = Math.max(-1, Math.min(1, difference * 2));
+  // 片側しか観測できなければ谷とは確かめられない。静かでないことだけを反証に使う。
+  if (before === null || after === null) {
+    return { quietness: Math.min(0, quietness), balanced: false };
+  }
+  return { quietness, balanced: outside / Math.max(before, after) >= params.contrastRatio };
+}
+
+/** 1窓あたりの平均件数。観測できた窓が半分に満たなければ null。 */
+function meanCount(evidence: readonly CmBinEvidence[], from: number, to: number): number | null {
+  const bins = evidence.slice(Math.max(0, from), Math.max(0, to)).filter((bin) => bin.observed);
+  return bins.length > 0 && bins.length * 2 >= to - from
+    ? mean(bins.map((bin) => bin.count))
+    : null;
 }
 
 function maxOf(

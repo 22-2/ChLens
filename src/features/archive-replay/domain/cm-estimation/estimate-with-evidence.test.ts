@@ -78,6 +78,36 @@ describe("根拠に基づくCM区間の推定", () => {
     expect(middle!.endSeconds).toBeGreaterThan(800);
   });
 
+  it("CMの話題から急増まで続いても、前後より静かでない区間は提案しない", () => {
+    const talk = (rate: number) => [
+      ...chatter(0, 300, 2),
+      say(300, "CM入った"),
+      ...chatter(301, 390, rate),
+      ...Array.from({ length: 40 }, (_, index) => say(390 + index / 8, "神回だった")),
+      ...chatter(395, 900, 2),
+    ];
+    const busy = estimateCmSegmentsWithEvidence(talk(2), 900);
+    expect(proposals(busy)).toEqual([]);
+    expect(busy.flatMap((segment) => segment.reasons)).toContain("counter:busy-inside");
+    // 同じ発言でも、その間の勢いが落ちていればCMとして提案する。
+    const quiet = proposals(estimateCmSegmentsWithEvidence(talk(0.6), 900));
+    expect(quiet).toHaveLength(1);
+    expect(quiet[0].reasons).toContain("inside:quiet-inside");
+  });
+
+  it("CM入りの直前に本編の盛り上がりがあっても、CM中の急増と混同して除かない", () => {
+    const posts = [
+      ...chatter(0, 294, 1.5),
+      ...Array.from({ length: 30 }, (_, index) => say(294 + index / 5, "うおお")),
+      ...chatter(300, 360, 0.3),
+      ...chatter(360, 900, 1.5),
+    ];
+    const found = proposals(estimateCmSegmentsWithEvidence(posts, 900));
+    expect(found).toHaveLength(1);
+    expect(found[0].startSeconds).toBeGreaterThanOrEqual(290);
+    expect(found[0].endSeconds).toBeLessThanOrEqual(365);
+  });
+
   it("CM途中の急増で打ち切らず、後続のアイキャッチまでの長い候補も作る", () => {
     const posts = [
       ...chatter(0, 300, 2),
@@ -179,6 +209,7 @@ describe("候補の生成", () => {
     const evidence = Array.from({ length: 60 }, (_, index) => ({
       startSeconds: index * 5,
       observed: true,
+      count: 0,
       commercial: 0,
       program: 0,
       enter: index === 10 ? 1 : 0,
@@ -200,6 +231,7 @@ describe("候補の生成", () => {
     const evidence = Array.from({ length: 80 }, (_, index) => ({
       startSeconds: index * 5,
       observed: true,
+      count: 0,
       commercial: 0,
       program: 0,
       enter: index === 10 ? 1 : 0,
