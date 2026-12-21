@@ -88,8 +88,9 @@ export const DEFAULT_CM_EVIDENCE_PARAMS: CmEvidenceParams = {
   absent: 1,
   sponsor: 0.3,
   part: 0.5,
-  dropEdge: 0.8,
-  riseEdge: 0.8,
+  // 勢いの変化だけでは境界の下限に届かない重みにし、発言や急増と重なったときに境界とする。
+  dropEdge: 0.7,
+  riseEdge: 0.7,
   surge: 1,
   sustainedDrop: 0.5,
   replyChatter: 0.2,
@@ -157,6 +158,7 @@ export function scoreCmEvidence(
     return Math.min(params.authorCap, count);
   };
 
+  const edges = bins.map((_, index) => edgeRatio(bins, index, params.minEdgeCount));
   bins.forEach((bin, index) => {
     if (!bin.observed) return;
     // 投稿は場面より遅れるため、同じ窓と次の窓の発言をまとめて数える。
@@ -187,11 +189,14 @@ export function scoreCmEvidence(
     const music = authorWeight(bins.slice(index, index + 3), "music");
     if (music >= 2) add(index, "program", "music", params.music * music);
 
-    const edge = edgeRatio(bins, index, params.minEdgeCount);
-    if (edge !== null && edge <= params.dropEdgeRatio)
+    // 前後30秒の比は境界の手前から閾値を超えるため、比が極小・極大になる窓だけを境界にする。
+    const edge = edges[index];
+    if (edge !== null && edge <= params.dropEdgeRatio && isExtreme(edges, index, -1)) {
       add(index, "enter", "drop-edge", params.dropEdge);
-    if (edge !== null && edge >= params.riseEdgeRatio)
+    }
+    if (edge !== null && edge >= params.riseEdgeRatio && isExtreme(edges, index, 1)) {
       add(index, "exit", "rise-edge", params.riseEdge);
+    }
 
     if (isSustainedDrop(bins, index, params.activityDropRatio)) {
       add(index, "commercial", "sustained-drop", params.sustainedDrop);
@@ -248,6 +253,24 @@ function createEvidence(bin: ScoredCmBin): CmBinEvidence {
     exit: 0,
     evidence: [],
   };
+}
+
+/** 前後15秒の範囲で、比が最も小さい（direction=-1）・大きい（direction=1）窓か。 */
+function isExtreme(edges: readonly (number | null)[], index: number, direction: 1 | -1): boolean {
+  const value = edges[index]!;
+  for (let offset = -3; offset <= 3; offset++) {
+    const other = edges[index + offset];
+    if (offset === 0 || other == null) continue;
+    // 同じ値が続く場合は最初の窓だけを境界にする。
+    if (
+      direction === 1
+        ? other > value || (other === value && offset < 0)
+        : other < value || (other === value && offset < 0)
+    ) {
+      return false;
+    }
+  }
+  return true;
 }
 
 /** 窓の後30秒と前30秒の件数の比。どちらかが観測できない、または少なすぎる場合は null。 */
