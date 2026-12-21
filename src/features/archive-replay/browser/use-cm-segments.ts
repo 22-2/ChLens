@@ -1,16 +1,37 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import type { ArchiveReplayTimeline } from "../domain/archive-replay";
+import type { CmPhraseKnowledge } from "../domain/cm-estimation/bin-evidence";
 import { binCmPosts } from "../domain/cm-estimation/binning";
 import { estimateCmSegments } from "../domain/cm-estimation/estimate-cm-segments";
+import { estimateCmSegmentsWithEvidence } from "../domain/cm-estimation/estimate-with-evidence";
 import { extractCmPostFeatures } from "../domain/cm-estimation/post-features";
-import { type CmSegment, DEFAULT_CM_ESTIMATION_PARAMS } from "../domain/cm-estimation/types";
+import {
+  type CmEstimationMethod,
+  type CmPostFeatures,
+  type CmSegment,
+  type CmTotalConstraint,
+  DEFAULT_CM_ESTIMATION_PARAMS,
+} from "../domain/cm-estimation/types";
 import { isCmProposalCandidate } from "../domain/cm-proposal";
 
-/** 読み込んだログごとに推定し、その後の承認・却下を保持する。 */
-export function useCmSegments(timeline: ArchiveReplayTimeline | undefined) {
+export interface UseCmSegmentsOptions {
+  constraints?: readonly CmTotalConstraint[];
+  knowledge?: CmPhraseKnowledge;
+}
+
+const EMPTY_CONSTRAINTS: readonly CmTotalConstraint[] = [];
+
+/** 読み込んだログごとに推定し、その後の承認・却下・手動の区間は再計算しても保持する。 */
+export function useCmSegments(
+  timeline: ArchiveReplayTimeline | undefined,
+  options: UseCmSegmentsOptions = {},
+) {
   const [segments, setSegments] = useState<CmSegment[]>([]);
+  const [method, setMethod] = useState<CmEstimationMethod>("baseline");
   const nextManualId = useRef(0);
+  const constraints = options.constraints ?? EMPTY_CONSTRAINTS;
+  const { knowledge } = options;
   const features = useMemo(
     () =>
       timeline?.comments.map((comment) =>
@@ -33,9 +54,28 @@ export function useCmSegments(timeline: ArchiveReplayTimeline | undefined) {
         : [],
     [features, timeline],
   );
+  // 別のログを読み込んだときだけ、前のログに対する承認・却下を捨てる。
+  const loadedTimeline = useRef<ArchiveReplayTimeline | undefined>(undefined);
   useEffect(() => {
-    setSegments(timeline ? estimateCmSegments(features, timeline.durationSeconds) : []);
-  }, [features, timeline]);
+    const sameTimeline = loadedTimeline.current === timeline;
+    loadedTimeline.current = timeline;
+    if (!timeline) {
+      setSegments([]);
+      return;
+    }
+    setSegments((current) => {
+      const kept = sameTimeline ? current.filter(isUserDecided) : [];
+      const estimated = estimate(
+        method,
+        features,
+        timeline.durationSeconds,
+        kept,
+        constraints,
+        knowledge,
+      );
+      return [...kept, ...estimated].sort((a, b) => a.startSeconds - b.startSeconds);
+    });
+  }, [constraints, features, knowledge, method, timeline]);
   const update = useCallback(
     (id: string, changes: Partial<Pick<CmSegment, "status" | "startSeconds" | "endSeconds">>) => {
       setSegments((current) =>
@@ -66,5 +106,40 @@ export function useCmSegments(timeline: ArchiveReplayTimeline | undefined) {
       ),
     [],
   );
-  return { segments, activityCounts, update, add, remove, approveAll };
+  return { segments, activityCounts, method, setMethod, update, add, remove, approveAll };
+}
+
+export type CmSegmentsController = ReturnType<typeof useCmSegments>;
+
+/** 利用者が承認・却下した区間と手動で追加した区間は、推定し直しても失わない。 */
+function isUserDecided(segment: CmSegment): boolean {
+  return segment.status !== "candidate" || segment.reasons.includes("manual");
+}
+
+function estimate(
+  method: CmEstimationMethod,
+  features: readonly CmPostFeatures[],
+  durationSeconds: number,
+  kept: readonly CmSegment[],
+  constraints: readonly CmTotalConstraint[],
+  knowledge: CmPhraseKnowledge | undefined,
+): CmSegment[] {
+  const locked = kept.filter((segment) => segment.status === "approved");
+  const rejected = kept.filter((segment) => segment.status === "rejected");
+  if (method === "evidence") {
+    return estimateCmSegmentsWithEvidence(features, durationSeconds, {
+      locked,
+      rejected,
+      constraints,
+      ...(knowledge ? { knowledge } : {}),
+    });
+  }
+  // 基準版は固定区間を考慮しないため、承認・却下した区間と重なる候補を後から除く。
+  return estimateCmSegments(features, durationSeconds).filter(
+    (segment) =>
+      !kept.some(
+        (other) =>
+          other.startSeconds < segment.endSeconds && segment.startSeconds < other.endSeconds,
+      ),
+  );
 }

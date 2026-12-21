@@ -108,14 +108,6 @@ export function ArchiveReplayWindow({
   const [durationMinutes, setDurationMinutes] = useState(DEFAULT_DURATION_MINUTES);
   const [replayRateInput, setReplayRateInput] = useState(DEFAULT_REPLAY_RATE);
   const [loadedReplay, setLoadedReplay] = useState<LoadedArchiveReplayData | null>(null);
-  const {
-    segments: cmSegments,
-    activityCounts,
-    update: updateCmSegment,
-    add: addCmSegment,
-    remove: removeCmSegment,
-    approveAll: approveAllCm,
-  } = useCmSegments(loadedReplay?.timeline);
   const [dismissedCm, setDismissedCm] = useState<ReadonlySet<string>>(new Set());
   const [lastSkippedCm, setLastSkippedCm] = useState<string | null>(null);
   const [position, setPosition] = useState(0);
@@ -129,6 +121,10 @@ export function ArchiveReplayWindow({
     playedSecondsRef,
     playbackRunRef,
   );
+  const syncConstraints = useSyncConstraints(syncAnchors);
+  // 同期点から求めたCM合計は、改善版の推定で組み合わせを選ぶ制約にも使う。
+  const cm = useCmSegments(loadedReplay?.timeline, { constraints: syncConstraints.constraints });
+  const { segments: cmSegments, activityCounts } = cm;
   const [playing, setPlaying] = useState(false);
   const [followMode, setFollowMode] = useState<"off" | "live" | "position">("live");
   const playingRef = useRef(false);
@@ -424,7 +420,6 @@ export function ArchiveReplayWindow({
     DEFAULT_CM_ESTIMATION_PARAMS.proposalMinConfidence,
   );
   const cmElapsed = getCmAdjustedElapsed(position, 0, cmSegments);
-  const syncConstraints = useSyncConstraints(syncAnchors);
   useEffect(() => {
     if (!cmPlayback.skip) return;
     setLastSkippedCm(cmPlayback.skip.id);
@@ -972,7 +967,6 @@ export function ArchiveReplayWindow({
           timeline={loadedReplay.timeline}
           cmElapsed={cmElapsed}
           cmPlayback={cmPlayback}
-          cmSegments={cmSegments}
           lastSkippedCm={lastSkippedCm}
           setLastSkippedCm={setLastSkippedCm}
           setDismissedCm={setDismissedCm}
@@ -982,10 +976,7 @@ export function ArchiveReplayWindow({
           position={position}
           syncOffset={0}
           seek={seek}
-          updateCmSegment={updateCmSegment}
-          addCmSegment={addCmSegment}
-          removeCmSegment={removeCmSegment}
-          approveAllCm={approveAllCm}
+          cm={cm}
           recordSyncAnchor={recordSyncAnchor}
         />
       ) : null}

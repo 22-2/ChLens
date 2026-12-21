@@ -7,13 +7,20 @@ import {
   createStreamLengthConstraint,
   parseStreamDuration,
 } from "../domain/cm-estimation/total-check";
-import { type CmSegment, DEFAULT_CM_ESTIMATION_PARAMS } from "../domain/cm-estimation/types";
+import {
+  type CmEstimationMethod,
+  type CmSegment,
+  DEFAULT_CM_ESTIMATION_PARAMS,
+} from "../domain/cm-estimation/types";
 import { isCmProposalCandidate } from "../domain/cm-proposal";
 import { formatReplayDuration } from "./archive-replay-window-helpers";
 
 interface Props {
   duration: number;
   segments: readonly CmSegment[];
+  /** 推定方式。切り替えても承認・却下・手動の区間は保持される。 */
+  method?: CmEstimationMethod;
+  setMethod?: (method: CmEstimationMethod) => void;
   position: number;
   comments: readonly ArchiveReplayTimelineComment[];
   add: (start: number, end: number) => void;
@@ -28,6 +35,8 @@ interface Props {
 export function CmSegmentPanel({
   duration,
   segments,
+  method,
+  setMethod,
   position,
   comments,
   update,
@@ -54,6 +63,18 @@ export function CmSegmentPanel({
         CM候補（全{segments.length}件：提案{proposalCount}件・参考{referenceCount}件）
       </summary>
       <p>候補は推定です。区間を確認してから承認してください。</p>
+      {method && setMethod ? (
+        <label className="archive-replay-window__field">
+          推定方式
+          <select
+            value={method}
+            onChange={(event) => setMethod(event.currentTarget.value as CmEstimationMethod)}
+          >
+            <option value="baseline">基準版</option>
+            <option value="evidence">改善版（比較用）</option>
+          </select>
+        </label>
+      ) : null}
       <p>
         提案候補 {proposalCount}件 / 参考候補 {referenceCount}件
         {referenceCount > 0 ? "（参考候補は根拠が弱く、一括承認の対象外です）" : ""}

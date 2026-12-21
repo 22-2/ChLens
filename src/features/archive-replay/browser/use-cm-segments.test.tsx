@@ -37,3 +37,23 @@ describe("CM候補の一括承認", () => {
     ]);
   });
 });
+
+describe("CM候補の再計算", () => {
+  it("推定方式を切り替えても承認・却下・手動の区間を失わない", async () => {
+    const timeline = { comments: [], durationSeconds: 60 } as unknown as ArchiveReplayTimeline;
+    const { result } = renderHook(() => useCmSegments(timeline));
+    await waitFor(() => expect(result.current.segments).toHaveLength(2));
+    act(() => result.current.update("b", { status: "rejected" }));
+    act(() => result.current.add(52, 58));
+    act(() => result.current.setMethod("evidence"));
+    await waitFor(() => expect(result.current.method).toBe("evidence"));
+    expect(result.current.segments).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: "b", status: "rejected" }),
+        expect.objectContaining({ reasons: ["manual"], status: "approved" }),
+      ]),
+    );
+    // 却下した区間と重なる候補は再提案しない。
+    expect(result.current.segments.filter((segment) => segment.id === "b")).toHaveLength(1);
+  });
+});

@@ -41,6 +41,12 @@ export interface CmPostFeatures {
   phraseKey?: string;
 }
 
+/**
+ * baseline: 基準版（手がかりから順方向に探す）。
+ * evidence: 改善版（根拠を積み、両側から探して組み合わせを選ぶ）。正解データで評価するまで比較用。
+ */
+export type CmEstimationMethod = "baseline" | "evidence";
+
 export interface CmTotalConstraint {
   fromSeconds: number;
   toSeconds: number;

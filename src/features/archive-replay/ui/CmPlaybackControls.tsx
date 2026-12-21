@@ -1,8 +1,8 @@
 import type { Dispatch, SetStateAction } from "react";
 import { Button } from "src/view/browser/ui/Button";
 
+import type { CmSegmentsController } from "../browser/use-cm-segments";
 import type { ArchiveReplayTimeline } from "../domain/archive-replay";
-import type { CmSegment } from "../domain/cm-estimation/types";
 import type { getCmAdjustedElapsed, resolveCmPlayback } from "../domain/cm-proposal";
 import type { CmSyncAnchor, constraintsFromSyncAnchors } from "../domain/sync-anchors";
 import { formatReplayDuration } from "./archive-replay-window-helpers";
@@ -13,7 +13,8 @@ interface Props {
   timeline: ArchiveReplayTimeline;
   cmElapsed: ReturnType<typeof getCmAdjustedElapsed>;
   cmPlayback: ReturnType<typeof resolveCmPlayback>;
-  cmSegments: CmSegment[];
+  /** CM区間の状態と操作。推定方式の切り替えもここから行う。 */
+  cm: CmSegmentsController;
   lastSkippedCm: string | null;
   setLastSkippedCm: Dispatch<SetStateAction<string | null>>;
   setDismissedCm: Dispatch<SetStateAction<ReadonlySet<string>>>;
@@ -23,13 +24,6 @@ interface Props {
   position: number;
   syncOffset: number;
   seek: (position: number) => void;
-  updateCmSegment: (
-    id: string,
-    changes: Partial<Pick<CmSegment, "status" | "startSeconds" | "endSeconds">>,
-  ) => void;
-  addCmSegment: (start: number, end: number) => void;
-  removeCmSegment: (id: string) => void;
-  approveAllCm: () => void;
   recordSyncAnchor: () => void;
 }
 
@@ -37,7 +31,7 @@ export function CmPlaybackControls({
   timeline,
   cmElapsed,
   cmPlayback,
-  cmSegments,
+  cm,
   lastSkippedCm,
   setLastSkippedCm,
   setDismissedCm,
@@ -47,12 +41,15 @@ export function CmPlaybackControls({
   position,
   syncOffset,
   seek,
-  updateCmSegment,
-  addCmSegment,
-  removeCmSegment,
-  approveAllCm,
   recordSyncAnchor,
 }: Props) {
+  const {
+    segments: cmSegments,
+    update: updateCmSegment,
+    add: addCmSegment,
+    remove: removeCmSegment,
+    approveAll: approveAllCm,
+  } = cm;
   return (
     <>
       <p className="archive-replay-window__position">
@@ -76,6 +73,8 @@ export function CmPlaybackControls({
       <CmSegmentPanel
         duration={timeline.durationSeconds}
         segments={cmSegments}
+        method={cm.method}
+        setMethod={cm.setMethod}
         position={position - syncOffset}
         comments={timeline.comments}
         add={addCmSegment}
