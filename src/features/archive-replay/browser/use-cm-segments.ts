@@ -113,7 +113,8 @@ export function useCmSegments(
         current.map((segment) => {
           if (segment.id !== id) return segment;
           const editsBoundary =
-            changes.startSeconds !== undefined || changes.endSeconds !== undefined;
+            (changes.startSeconds !== undefined && changes.startSeconds !== segment.startSeconds) ||
+            (changes.endSeconds !== undefined && changes.endSeconds !== segment.endSeconds);
           return { ...segment, ...changes, ...(editsBoundary ? { userEdited: true } : {}) };
         }),
       );
