@@ -99,6 +99,7 @@ import { useThreadReplyNotification } from "src/view/browser/pages/thread/use-th
 import { useThreadResContextMenu } from "src/view/browser/pages/thread/use-thread-res-context-menu";
 import { useThreadSmoothScroll } from "src/view/browser/pages/thread/use-thread-smooth-scroll";
 import { useThreadStatusSync } from "src/view/browser/pages/thread/use-thread-status-sync";
+import { useThreadTextSelection } from "src/view/browser/pages/thread/use-thread-text-selection";
 import { useThreadTopBar } from "src/view/browser/pages/thread/use-thread-top-bar";
 import { useThreadTopScrollOpenFilter } from "src/view/browser/pages/thread/use-thread-top-scroll-open-filter";
 import {
@@ -369,12 +370,14 @@ export const ThreadPage: React.FC<ThreadPageProps> = ({
     expired,
     missingFromSubject,
   });
+  const isTextSelecting = useThreadTextSelection(rootRef);
   const isThreadDisplayPaused = useThreadDisplayPause({
     tabId,
     threadUrl: page.threadUrl,
     isActive,
     isAutoRefreshEnabled,
     popupCount: popups.length,
+    isTextSelecting,
   });
   // 自動追従の結果は自動更新と再生の循環依存を避けて描画後に同期する。
   const [liveChatFollowing, setLiveChatFollowing] = useState(false);
