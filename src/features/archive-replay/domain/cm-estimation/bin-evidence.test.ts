@@ -119,6 +119,25 @@ describe("5秒ごとの根拠", () => {
     expect(drops).toEqual([100]);
   });
 
+  it("アイキャッチの直後に勢いが落ちれば入り、上がれば明けだけの根拠にする", () => {
+    const partOf = (before: number, after: number) =>
+      evidenceOf(
+        [
+          ...chatter(0, 160, before),
+          say(150, "アイキャッチ", "user0001"),
+          ...chatter(160, 400, after),
+        ],
+        400,
+      )[30].evidence.filter((item) => item.kind === "part");
+    expect(partOf(3, 1)).toEqual([{ scale: "enter", kind: "part", weight: 1 }]);
+    expect(partOf(1, 3)).toEqual([{ scale: "exit", kind: "part", weight: 1 }]);
+    // 勢いが変わらなければどちらとも決められないため、両方へ弱く加点する。
+    expect(partOf(2, 2).map((item) => [item.scale, item.weight])).toEqual([
+      ["enter", 0.5],
+      ["exit", 0.5],
+    ]);
+  });
+
   it("過去回で確認した文は広告・本編の根拠として使う", () => {
     const posts = [
       ...chatter(0, 300),

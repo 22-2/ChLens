@@ -61,6 +61,8 @@ export interface CmEvidenceParams {
   absent: number;
   sponsor: number;
   part: number;
+  /** 直後の勢いの変化で、アイキャッチが入り・明けのどちらかわかる場合の加点。 */
+  partWithEdge: number;
   dropEdge: number;
   riseEdge: number;
   surge: number;
@@ -92,6 +94,7 @@ export const DEFAULT_CM_EVIDENCE_PARAMS: CmEvidenceParams = {
   absent: 1,
   sponsor: 0.3,
   part: 0.5,
+  partWithEdge: 1,
   // 勢いの変化だけでは境界の下限に届かない重みにし、発言や急増と重なったときに境界とする。
   dropEdge: 0.7,
   riseEdge: 0.7,
@@ -163,6 +166,22 @@ export function scoreCmEvidence(
   };
 
   const edges = bins.map((_, index) => measureEdge(bins, index, params.minEdgeCount));
+  const isDrop = (index: number) => {
+    const edge = edges[index];
+    return !!edge && edge.ratio <= params.dropEdgeRatio && isSharpest(edges, index);
+  };
+  const isRise = (index: number) => {
+    const edge = edges[index];
+    return !!edge && edge.ratio >= params.riseEdgeRatio && isSharpest(edges, index);
+  };
+  /** 30秒以内に最初に現れる勢いの変化の向き。落ち込みは -1、立ち上がりは 1、なければ 0。 */
+  const edgeAfter = (index: number) => {
+    for (let at = index; at <= index + EDGE_BINS; at++) {
+      if (isDrop(at)) return -1;
+      if (isRise(at)) return 1;
+    }
+    return 0;
+  };
   bins.forEach((bin, index) => {
     if (!bin.observed) return;
     // 投稿は場面より遅れるため、同じ窓と次の窓の発言をまとめて数える。
@@ -178,8 +197,14 @@ export function scoreCmEvidence(
       add(index, "exit", "sponsor", params.sponsor);
     }
     if (bin.cues.part > 0) {
-      add(index, "enter", "part", params.part);
-      add(index, "exit", "part", params.part);
+      // アイキャッチはCMの入りにも明けにも出るため、直後の勢いの向きで見分ける。
+      const direction = edgeAfter(index);
+      if (direction <= 0) {
+        add(index, "enter", "part", direction ? params.partWithEdge : params.part);
+      }
+      if (direction >= 0) {
+        add(index, "exit", "part", direction ? params.partWithEdge : params.part);
+      }
     }
     // 「CM入れないで」「普段はここでCMなのに」は、前後30秒にCMがない反証として使う。
     const absent = authorWeight(near, "absent");
@@ -194,13 +219,8 @@ export function scoreCmEvidence(
     if (music >= 2) add(index, "program", "music", params.music * music);
 
     // 前後30秒の比は境界の手前から閾値を超えるため、変化が最も確からしい窓だけを境界にする。
-    const edge = edges[index];
-    if (edge && edge.ratio <= params.dropEdgeRatio && isSharpest(edges, index)) {
-      add(index, "enter", "drop-edge", params.dropEdge);
-    }
-    if (edge && edge.ratio >= params.riseEdgeRatio && isSharpest(edges, index)) {
-      add(index, "exit", "rise-edge", params.riseEdge);
-    }
+    if (isDrop(index)) add(index, "enter", "drop-edge", params.dropEdge);
+    if (isRise(index)) add(index, "exit", "rise-edge", params.riseEdge);
 
     if (isSustainedDrop(bins, index, params.activityDropRatio)) {
       add(index, "commercial", "sustained-drop", params.sustainedDrop);
