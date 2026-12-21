@@ -18,7 +18,43 @@
 
 ## 2. 調査記録
 
-時刻は日本時間。件数は取得したスレ全体で、放送枠外や別番組の投稿も含み得る。異なるIDは投稿者数の近似。以下の「復帰」「CM候補」は発言からの推測で、映像で確定した正解には使わない。スレ本文、投稿者ID、実スレURLは保存しない。
+時刻は日本時間。件数は取得したスレ全体で、放送枠外や別番組の投稿も含み得る。異なるIDは投稿者数の近似。以下の「復帰」「CM候補」は発言からの推測で、映像で確定した正解には使わない。調査元をたどれるよう、この計画書にはスレのURLを記載する。評価用データには本文・投稿者ID・URLを含めない。
+
+| 作品 | 放送日（2026年） | 調査したエッヂのスレ |
+| --- | --- | --- |
+| カナン様 | 4/26 | [MX ★11][edge-4-26-1]・[BS18][edge-4-26-2]・[BS19][edge-4-26-3] |
+| カナン様 | 5/3 | [MX ★9][edge-5-3-1]・[BS18][edge-5-3-2]・[BS19][edge-5-3-3] |
+| マリッジトキシン | 5/19 | [★1][edge-5-19-1]・[★2][edge-5-19-2] |
+| マリッジトキシン | 5/26 | [★1][edge-5-26-1]・[★2][edge-5-26-2] |
+| マリッジトキシン | 6/2 | [★1][edge-6-2-1]・[★2][edge-6-2-2] |
+| マリッジトキシン | 6/9 | [★1][edge-6-9-1]・[★2][edge-6-9-2] |
+| プリキュア | 11/29 | [☆2][edge-11-29-1]・[☆3][edge-11-29-2] |
+| プリキュア | 12/6 | [☆2][edge-12-6-1]・[☆3][edge-12-6-2] |
+| プリキュア | 12/13 | [☆2][edge-12-13-1]・[☆3][edge-12-13-2] |
+| プリキュア | 12/20 | [☆2][edge-12-20-1]・[☆3][edge-12-20-2] |
+
+[edge-4-26-1]: https://bbs.eddibb.cc/test/read.cgi/liveedge/1777133503/
+[edge-4-26-2]: https://bbs.eddibb.cc/test/read.cgi/liveedge/1777132993/
+[edge-4-26-3]: https://bbs.eddibb.cc/test/read.cgi/liveedge/1777133665/
+[edge-5-3-1]: https://bbs.eddibb.cc/test/read.cgi/liveedge/1777738368/
+[edge-5-3-2]: https://bbs.eddibb.cc/test/read.cgi/liveedge/1777737914/
+[edge-5-3-3]: https://bbs.eddibb.cc/test/read.cgi/liveedge/1777738537/
+[edge-5-19-1]: https://bbs.eddibb.cc/test/read.cgi/liveedge/1779199080/
+[edge-5-19-2]: https://bbs.eddibb.cc/test/read.cgi/liveedge/1779200140/
+[edge-5-26-1]: https://bbs.eddibb.cc/test/read.cgi/liveedge/1779803880/
+[edge-5-26-2]: https://bbs.eddibb.cc/test/read.cgi/liveedge/1779804693/
+[edge-6-2-1]: https://bbs.eddibb.cc/test/read.cgi/liveedge/1780408662/
+[edge-6-2-2]: https://bbs.eddibb.cc/test/read.cgi/liveedge/1780409836/
+[edge-6-9-1]: https://bbs.eddibb.cc/test/read.cgi/liveedge/1781013480/
+[edge-6-9-2]: https://bbs.eddibb.cc/test/read.cgi/liveedge/1781014807/
+[edge-11-29-1]: https://bbs.eddibb.cc/test/read.cgi/liveedge/1795908884/
+[edge-11-29-2]: https://bbs.eddibb.cc/test/read.cgi/liveedge/1795909343/
+[edge-12-6-1]: https://bbs.eddibb.cc/test/read.cgi/liveedge/1796513728/
+[edge-12-6-2]: https://bbs.eddibb.cc/test/read.cgi/liveedge/1796514261/
+[edge-12-13-1]: https://bbs.eddibb.cc/test/read.cgi/liveedge/1797118600/
+[edge-12-13-2]: https://bbs.eddibb.cc/test/read.cgi/liveedge/1797118974/
+[edge-12-20-1]: https://bbs.eddibb.cc/test/read.cgi/liveedge/1797723388/
+[edge-12-20-2]: https://bbs.eddibb.cc/test/read.cgi/liveedge/1797723958/
 
 ### カナン様はあくまでチョロい
 
