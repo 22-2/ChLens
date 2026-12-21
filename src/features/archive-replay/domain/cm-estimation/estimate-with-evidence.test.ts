@@ -195,6 +195,22 @@ describe("候補の生成", () => {
       [50, 145],
     ]);
   });
+
+  it("反応の遅れを補正した後の長さが上限を超える候補を作らない", () => {
+    const evidence = Array.from({ length: 80 }, (_, index) => ({
+      startSeconds: index * 5,
+      observed: true,
+      commercial: 0,
+      program: 0,
+      enter: index === 10 ? 1 : 0,
+      exit: index === 55 || index === 58 ? 1 : 0,
+      evidence:
+        index === 10 ? [{ scale: "enter" as const, kind: "enter-cue" as const, weight: 1 }] : [],
+    }));
+    const candidates = generateCmCandidates(evidence, 5, [], { observed: [], unobserved: [] });
+    // 発言で知ったCM入りは15秒前へ補正する。290秒の明けは窓の幅では240秒に収まるが、補正すると250秒になる。
+    expect(candidates.map((c) => [c.startSeconds, c.endSeconds])).toEqual([[35, 270]]);
+  });
 });
 
 describe("書き出したデータでの再現", () => {

@@ -174,9 +174,8 @@ function buildCandidate(
     startSeconds + params.minSegmentSeconds,
     (surge ? surge.onsetSeconds : endBinStart) - (hasEnd ? params.endLeadSeconds : 0),
   );
-  if (endSeconds - startSeconds > params.maxSegmentSeconds + params.cueStartLeadSeconds) {
-    return null;
-  }
+  // 探索の幅は窓の数で測るため、反応の遅れを補正すると上限を超えることがある。補正後の長さで判定する。
+  if (endSeconds - startSeconds > params.maxSegmentSeconds) return null;
   const inside = evidence.slice(startIndex, Math.max(startIndex + 1, endIndex));
   const meanCommercial = mean(inside.map((bin) => bin.commercial));
   const meanProgram = mean(inside.map((bin) => bin.program));
