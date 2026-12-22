@@ -5,7 +5,7 @@ import type { CmPhraseKnowledge } from "../domain/cm-estimation/bin-evidence";
 import { binCmPosts } from "../domain/cm-estimation/binning";
 import { estimateCmSegments } from "../domain/cm-estimation/estimate-cm-segments";
 import { estimateCmSegmentsWithEvidence } from "../domain/cm-estimation/estimate-with-evidence";
-import { extractCmPostFeatures } from "../domain/cm-estimation/post-features";
+import { extractTimelineCmFeatures } from "../domain/cm-estimation/timeline-features";
 import { createStreamLengthConstraint } from "../domain/cm-estimation/total-check";
 import {
   type CmEstimationMethod,
@@ -54,16 +54,7 @@ export function useCmSegments(
     return stream ? [...syncConstraints, stream] : syncConstraints;
   }, [streamSeconds, syncConstraints, timeline]);
   const { knowledge } = options;
-  const features = useMemo(
-    () =>
-      timeline?.comments.map((comment) =>
-        extractCmPostFeatures(comment.replayOffsetSeconds, comment.text, {
-          authorId: comment.id,
-          series: comment.sourceThreadUrl,
-        }),
-      ) ?? [],
-    [timeline],
-  );
+  const features = useMemo(() => (timeline ? extractTimelineCmFeatures(timeline) : []), [timeline]);
   // シークバーの勢いの表示は、推定と同じ5秒ごとの集計で描き、推定の根拠と見比べられるようにする。
   const activityCounts = useMemo(
     () =>
