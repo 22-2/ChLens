@@ -1,4 +1,4 @@
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 type MessageSender = { tab?: { id?: number } };
 type MessageListener = (message: unknown, sender: MessageSender) => void;
@@ -109,5 +109,41 @@ describe("background", () => {
 
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(backgroundMocks.tabs.remove).not.toHaveBeenCalled();
+  });
+});
+
+describe("webRequestを使えない環境のbackground", () => {
+  const { webRequest } = backgroundMocks;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.resetModules();
+    // manifestに権限がないと、拡張APIの名前空間そのものが undefined になる。
+    Object.assign(backgroundMocks, { webRequest: undefined });
+  });
+
+  afterEach(() => {
+    Object.assign(backgroundMocks, { webRequest });
+    vi.unstubAllGlobals();
+  });
+
+  it("起動を止めず、画面からの通信を中継する", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => ({
+        status: 200,
+        headers: new Headers({ "content-type": "text/plain" }),
+        arrayBuffer: async () => new TextEncoder().encode("板一覧").buffer,
+        url,
+      })),
+    );
+
+    await import("src/background");
+    const relayListener = backgroundMocks.runtime.onMessage.addListener.mock.calls[0]?.[0];
+    if (!relayListener) throw new Error("通信を中継するリスナーが登録されていません");
+
+    await expect(
+      relayListener({ type: "shared-http-request", url: "https://example.com/bbsmenu.html" }, {}),
+    ).resolves.toMatchObject({ ok: true, response: { status: 200, body: "板一覧" } });
   });
 });

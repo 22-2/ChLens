@@ -101,11 +101,24 @@ export class WriteResultHeaderStore {
   }
 }
 
-/** バックグラウンドの起動時に同期的に呼び、サービスワーカーの再起動後も応答を拾えるようにする。 */
+/**
+ * バックグラウンドの起動時に同期的に呼び、サービスワーカーの再起動後も応答を拾えるようにする。
+ *
+ * manifestに webRequest の権限がない環境では、webRequest 自体が undefined になる。
+ */
 export function startWriteResultHeaderCapture(
-  webRequest: typeof browser.webRequest,
+  webRequest: typeof browser.webRequest | undefined,
   store: WriteResultHeaderStore,
 ): void {
+  // 変更理由: ここで例外になるとサービスワーカーの起動ごと止まり、板やスレの取得を中継する
+  // リスナーまで登録されない。失うのは自分のレス番号の特定だけなので、原因をログに残して続ける。
+  if (!webRequest) {
+    logger.error(
+      "webRequest APIを使えないため、書き込み結果のヘッダーから自分のレス番号を特定できません。manifestのpermissionsにwebRequestがあるか確認してください",
+      { urls: WRITE_RESULT_URL_PATTERNS },
+    );
+    return;
+  }
   webRequest.onHeadersReceived.addListener(
     (details) => {
       store.record(details);
