@@ -15,7 +15,7 @@ import {
 } from "src/view/browser/state/tabs/tab-store-state-helpers";
 import type { ScopedTabActionOf } from "src/view/browser/state/tabs/tab-store-types";
 import { TAB_ACTION_TYPES, type TabStoreState } from "src/view/browser/state/tabs/tab-store-types";
-import { getCurrentPage } from "src/view/browser/types";
+import { getCurrentPage, type Page } from "src/view/browser/types";
 import { normalizePageLocation } from "src/view/browser/utils/page-location";
 
 /** タブ内の遷移（履歴の移動、タイトル更新、再読み込み、次スレ追従）の reducer。 */
@@ -184,6 +184,34 @@ export function updateTabViewState(
       }),
     })),
   };
+}
+
+/**
+ * 初期位置の決定に使い終えたURLのレス番号を、タブの履歴から取り除く。
+ *
+ * 変更理由: 履歴はセッションへそのまま保存されるため、番号を残すとF5・再起動・戻る/進む・
+ * 閉じたタブの復元のたびに同じレスへ戻され、最後に見ていた位置を復元できなかった。
+ */
+export function consumeInitialResNum(
+  state: TabStoreState,
+  action: ScopedTabActionOf<"CONSUME_INITIAL_RES_NUM">,
+): TabStoreState {
+  const tab = findTabAcrossPanes(state, action.tabId);
+  // 使った指定と一致する履歴だけを対象にし、直後に届いた別のレス指定は消さない。
+  const isConsumed = (page: Page) =>
+    page.type === "thread" &&
+    page.threadUrl === action.threadUrl &&
+    page.initialResNum === action.resNum;
+  if (!tab?.history.some(isConsumed)) return state;
+
+  return updateTargetTab(state, resolvePaneId(state, action.paneId), action.tabId, (target) => ({
+    ...target,
+    history: target.history.map((page) => {
+      if (page.type !== "thread" || !isConsumed(page)) return page;
+      const { initialResNum: _consumed, ...rest } = page;
+      return rest;
+    }),
+  }));
 }
 
 export function updateTitle(

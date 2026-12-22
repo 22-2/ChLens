@@ -50,6 +50,7 @@ export const TAB_ACTION_TYPES = {
   GO_FORWARD: "GO_FORWARD",
   GO_TO_HISTORY_INDEX: "GO_TO_HISTORY_INDEX",
   UPDATE_TAB_VIEW_STATE: "UPDATE_TAB_VIEW_STATE",
+  CONSUME_INITIAL_RES_NUM: "CONSUME_INITIAL_RES_NUM",
   UPDATE_TITLE: "UPDATE_TITLE",
   UPDATE_TITLE_FOR_TAB: "UPDATE_TITLE_FOR_TAB",
   RELOAD: "RELOAD",
@@ -108,6 +109,12 @@ export type TabAction =
       tabId: string;
       pageKey: string;
       patch: Partial<TabViewState>;
+    }
+  | {
+      type: typeof TAB_ACTION_TYPES.CONSUME_INITIAL_RES_NUM;
+      tabId: string;
+      threadUrl: string;
+      resNum: number;
     }
   | { type: typeof TAB_ACTION_TYPES.UPDATE_TITLE; title: string }
   | {

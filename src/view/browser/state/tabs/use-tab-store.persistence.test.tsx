@@ -196,6 +196,35 @@ describe("タブセッションの操作時保存と再読み込み", () => {
     expect(add).not.toHaveBeenCalled();
   });
 
+  it("起動URLのレス指定は表示するまで保存し、使い終えたら再読み込み後に残さない", async () => {
+    const threadUrl = "https://example.com/test/read.cgi/sample/123/";
+    const url = new URL(window.location.href);
+    url.searchParams.set("q", `${threadUrl}45`);
+    window.history.replaceState(null, "", url.href);
+    const readActivePage = () => {
+      const state = JSON.parse(screen.getByTestId("state").textContent!) as TabStoreState;
+      const pane = state.panes.find((item) => item.id === state.activePaneId)!;
+      const tab = pane.tabs.find((item) => item.id === pane.activeTabId)!;
+      return { tabId: tab.id, page: getCurrentPage(tab) };
+    };
+    await renderViewer();
+    cleanup();
+    vi.resetModules();
+
+    const dispatch = await renderViewer();
+    const { tabId, page } = readActivePage();
+    expect(page).toMatchObject({ threadUrl, initialResNum: 45 });
+    await act(async () =>
+      dispatch({ type: "CONSUME_INITIAL_RES_NUM", tabId, threadUrl, resNum: 45 }),
+    );
+    cleanup();
+    vi.resetModules();
+
+    await renderViewer();
+    expect(readActivePage().page).toMatchObject({ threadUrl });
+    expect(readActivePage().page).not.toHaveProperty("initialResNum");
+  });
+
   it("Reactの描画完了を待たず、タブを開いた操作の直後に保存する", async () => {
     const dispatch = await renderViewer();
     act(() => {

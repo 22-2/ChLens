@@ -39,6 +39,11 @@ export interface TabActionCreators {
     pageKey: string,
     patch: Partial<TabViewState>,
   ): ActionOf<"UPDATE_TAB_VIEW_STATE">;
+  consumeInitialResNum(
+    tabId: string,
+    threadUrl: string,
+    resNum: number,
+  ): ActionOf<"CONSUME_INITIAL_RES_NUM">;
   updateTitle(title: string): ActionOf<"UPDATE_TITLE">;
   updateTitleForTab(
     tabId: string,
@@ -104,6 +109,12 @@ export const tabActions: TabActionCreators = {
     tabId,
     pageKey,
     patch,
+  }),
+  consumeInitialResNum: (tabId, threadUrl, resNum) => ({
+    type: TAB_ACTION_TYPES.CONSUME_INITIAL_RES_NUM,
+    tabId,
+    threadUrl,
+    resNum,
   }),
   updateTitle: (title) => ({ type: TAB_ACTION_TYPES.UPDATE_TITLE, title }),
   updateTitleForTab: (tabId, title, boardUrl) => ({

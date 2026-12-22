@@ -364,6 +364,36 @@ describe("タブ内の履歴の移動", () => {
   });
 });
 
+describe("URLのレス指定の消費", () => {
+  it("使い終えたレス指定だけを履歴から取り除き、ほかの項目は保つ", () => {
+    const tab = createTabWithHistory([thread(1), { ...thread(2), initialResNum: 45 }]);
+    const state = createState([tab]);
+
+    const next = tabReducer(
+      state,
+      tabActions.consumeInitialResNum(tab.id, thread(2).threadUrl, 45),
+    );
+
+    expect(activeTabOf(next).history).toEqual([thread(1), thread(2)]);
+    expect(activeTabOf(next).history[1]).not.toHaveProperty("initialResNum");
+    expect(activeTabOf(next).currentIndex).toBe(1);
+  });
+
+  it("番号やスレ、タブが一致しない場合は、別の指定を消さず状態を変えない", () => {
+    const tab = createTabWithHistory([{ ...thread(1), initialResNum: 45 }]);
+    const state = createState([tab]);
+    const { threadUrl } = thread(1);
+
+    expect(tabReducer(state, tabActions.consumeInitialResNum(tab.id, threadUrl, 46))).toBe(state);
+    expect(
+      tabReducer(state, tabActions.consumeInitialResNum(tab.id, thread(2).threadUrl, 45)),
+    ).toBe(state);
+    expect(tabReducer(state, tabActions.consumeInitialResNum("missing-tab", threadUrl, 45))).toBe(
+      state,
+    );
+  });
+});
+
 describe("タイトルの更新", () => {
   it("タイトルの更新は、現在表示しているページの題名だけを変える", () => {
     const pages = [thread(1), thread(2)];

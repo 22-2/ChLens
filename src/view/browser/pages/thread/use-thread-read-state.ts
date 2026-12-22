@@ -1,5 +1,5 @@
 import type { RefObject } from "react";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type Dispatch, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createLogger } from "src/app/logger";
 import type { ThreadScrollToResponseOptions } from "src/features/thread/browser/use-thread-virtual-list";
 import { container } from "src/service-container/index";
@@ -7,6 +7,8 @@ import type { IReadState, IRes } from "src/service-container/interfaces";
 import { useLatestRef } from "src/view/browser/hooks/use-latest-ref";
 import { useViewSurface } from "src/view/browser/hooks/use-view-surface";
 import type { ThreadReadPositionMode } from "src/view/browser/pages/thread/use-thread-read-position-mode";
+import { tabActions } from "src/view/browser/state/tabs/tab-store-actions";
+import type { ScopedTabAction } from "src/view/browser/state/tabs/tab-store-types";
 import {
   consumePendingThreadResJump,
   findThreadScrollContainer,
@@ -24,6 +26,7 @@ interface UseThreadReadStateParams {
   responses: IRes[];
   loading: boolean;
   initialResNum?: number;
+  dispatch: Dispatch<ScopedTabAction>;
   rootRef: RefObject<HTMLDivElement | null>;
   /**
    * 指定レスへスクロールする。並びにないレスなら false。
@@ -54,6 +57,7 @@ export function useThreadReadState({
   responses,
   loading,
   initialResNum,
+  dispatch,
   rootRef,
   scrollToResponse,
   measureReadState,
@@ -70,6 +74,15 @@ export function useThreadReadState({
   const latestReadStateRef = useRef<IReadState | null>(null);
   const saveReadStateTimerRef = useRef<number | null>(null);
   const isFilteringRef = useLatestRef(isFiltering);
+
+  // 変更理由: URLのレス指定は開いたときの1回だけ効かせ、以後の復元は保存位置に任せる。
+  // 初期位置を決めた箇所から呼び、まだ表示していないタブの指定は残す。
+  const resolveInitialReadState = useCallback(() => {
+    setIsInitialReadStateResolved(true);
+    if (initialResNum != null) {
+      dispatch(tabActions.consumeInitialResNum(tabId, threadUrl, initialResNum));
+    }
+  }, [dispatch, initialResNum, tabId, threadUrl]);
 
   const saveCurrentReadState = useCallback(async () => {
     // 絞り込みで見えないレスを、表示しただけで既読に進めない。
@@ -245,7 +258,7 @@ export function useThreadReadState({
       setPendingThreadJump((current) =>
         current?.token === pendingThreadJump.token ? null : current,
       );
-      setIsInitialReadStateResolved(true);
+      resolveInitialReadState();
       viewWindow.requestAnimationFrame(() => {
         void saveCurrentReadState();
       });
@@ -261,6 +274,7 @@ export function useThreadReadState({
     loading,
     threadUrl,
     pendingThreadJump,
+    resolveInitialReadState,
     responses.length,
     saveCurrentReadState,
     scrollToResponse,
@@ -289,7 +303,7 @@ export function useThreadReadState({
       });
     }
 
-    setIsInitialReadStateResolved(true);
+    resolveInitialReadState();
     viewWindow.requestAnimationFrame(() => {
       void saveCurrentReadState();
     });
@@ -301,6 +315,7 @@ export function useThreadReadState({
     isInitialReadStateResolved,
     loading,
     pendingThreadJump,
+    resolveInitialReadState,
     responses.length,
     saveCurrentReadState,
     scrollToResponse,

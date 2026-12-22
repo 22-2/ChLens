@@ -604,6 +604,7 @@ export const ThreadPage: React.FC<ThreadPageProps> = ({
     loading: loading || (page.initialResNum != null && isFilterEnabled),
     rootRef,
     initialResNum: page.initialResNum,
+    dispatch,
     scrollToResponse: virtualList.scrollToResponse,
     measureReadState: virtualList.measureReadState,
     readPositionMode,

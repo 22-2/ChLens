@@ -11,6 +11,7 @@ import {
   reopenClosedTab,
 } from "src/view/browser/state/tabs/tab-store-reducer-close";
 import {
+  consumeInitialResNum,
   followNextThread,
   goBack,
   goForward,
@@ -187,6 +188,9 @@ function reduceTabState(state: TabStoreState, action: ScopedTabAction): TabStore
 
     case TAB_ACTION_TYPES.UPDATE_TAB_VIEW_STATE:
       return updateTabViewState(state, action);
+
+    case TAB_ACTION_TYPES.CONSUME_INITIAL_RES_NUM:
+      return consumeInitialResNum(state, action);
 
     case TAB_ACTION_TYPES.UPDATE_TITLE:
       return updateTitle(state, action);
