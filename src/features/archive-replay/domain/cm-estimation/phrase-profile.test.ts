@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vite-plus/test";
 
 import { estimateCmSegmentsWithEvidence } from "./estimate-with-evidence";
-import { buildPhraseProfile, type CmEpisodeRecord, toPhraseKnowledge } from "./phrase-profile";
+import {
+  buildPhraseProfile,
+  type CmEpisodeRecord,
+  summarizeEpisodeBursts,
+  toPhraseKnowledge,
+} from "./phrase-profile";
 import { extractCmPostFeatures } from "./post-features";
 import type { CmPostFeatures } from "./types";
 
@@ -20,16 +25,18 @@ function episode(
   broadcastAt: number,
   adAt: number,
   confirmedSegments?: CmEpisodeRecord["confirmedSegments"],
+  extraPosts: readonly CmPostFeatures[] = [],
 ): CmEpisodeRecord {
   return {
     seriesKey: "作品A/局A",
     broadcastAt,
-    posts: [
+    bursts: summarizeEpisodeBursts([
       ...chatter(0, 1500, 2),
       ...crowd(60, "OPすき"),
       ...crowd(adAt, "プリオケかえして"),
       ...crowd(adAt + 13, "バンドスナッチすき"),
-    ],
+      ...extraPosts,
+    ]),
     ...(confirmedSegments ? { confirmedSegments } : {}),
   };
 }
@@ -65,12 +72,12 @@ describe("過去回の定型文の集計", () => {
   });
 
   it("1回の放送で何度集中しても1回と数え、別の回でも確認できるまで手掛かりにしない", () => {
-    const confirmedSegments = [{ startSeconds: 690, endSeconds: 780 }];
-    const first = episode(1, 700, confirmedSegments);
-    const repeated: CmEpisodeRecord = {
-      ...first,
-      posts: [...first.posts, ...crowd(750, "プリオケかえして"), ...crowd(1200, "OPすき")],
-    };
+    const repeated = episode(
+      1,
+      700,
+      [{ startSeconds: 690, endSeconds: 780 }],
+      [...crowd(750, "プリオケかえして"), ...crowd(1200, "OPすき")],
+    );
     const single = buildPhraseProfile([repeated]);
     expect(single.get("プリオケかえして")).toMatchObject({
       episodes: 1,
@@ -106,9 +113,8 @@ describe("過去回の定型文の集計", () => {
   });
 
   it("2回のCMで確認できた文でも、本編で一度でも集中していれば手掛かりにしない", () => {
-    const first = episode(1, 700, [{ startSeconds: 690, endSeconds: 780 }]);
     const profile = buildPhraseProfile([
-      { ...first, posts: [...first.posts, ...crowd(1200, "プリオケかえして")] },
+      episode(1, 700, [{ startSeconds: 690, endSeconds: 780 }], crowd(1200, "プリオケかえして")),
       episode(2, 460, [{ startSeconds: 450, endSeconds: 540 }]),
     ]);
     expect(profile.get("プリオケかえして")!.contexts).toEqual({
@@ -119,6 +125,24 @@ describe("過去回の定型文の集計", () => {
     const knowledge = toPhraseKnowledge(profile);
     expect(knowledge.adPhrases.has("プリオケかえして")).toBe(false);
     expect(knowledge.programPhrases.has("プリオケかえして")).toBe(false);
+  });
+
+  it("保存する集計に、投稿者と少人数の投稿を含めない", () => {
+    const bursts = summarizeEpisodeBursts([
+      ...crowd(60, "OPすき"),
+      say(100, "ひとりだけの感想"),
+      say(200, "OPすき"),
+    ]);
+    expect(bursts).toEqual([
+      {
+        phraseKey: "opすき",
+        startSeconds: 50,
+        firstSeconds: 60,
+        cues: ["music"],
+        before60: 0,
+        after60: 5,
+      },
+    ]);
   });
 
   it("別作品・別局の回を混ぜない", () => {
@@ -140,13 +164,10 @@ describe("過去回の定型文の集計", () => {
   });
 
   it("OPの曲の間に出た広告の文は、本編にも出る文として除かない", () => {
-    const withOpening = (record: CmEpisodeRecord): CmEpisodeRecord => ({
-      ...record,
-      posts: [...record.posts, ...crowd(90, "プリオケかえして")],
-    });
+    const opening = crowd(90, "プリオケかえして");
     const profile = buildPhraseProfile([
-      withOpening(episode(1, 700, [{ startSeconds: 690, endSeconds: 780 }])),
-      withOpening(episode(2, 460, [{ startSeconds: 450, endSeconds: 540 }])),
+      episode(1, 700, [{ startSeconds: 690, endSeconds: 780 }], opening),
+      episode(2, 460, [{ startSeconds: 450, endSeconds: 540 }], opening),
     ]);
     expect(profile.get("プリオケかえして")).toMatchObject({
       contexts: { commercial: 2, program: 2, unconfirmed: 0 },

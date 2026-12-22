@@ -65,7 +65,9 @@ export function detectPhraseBursts(
 const MUSIC_SECONDS = 80;
 
 /** 「OPすき」のような反応の集中から、OP・EDの曲が流れている範囲を推測する。 */
-export function findMusicRanges(bursts: readonly CmPhraseBurst[]): CmTimeRange[] {
+export function findMusicRanges(
+  bursts: readonly Pick<CmPhraseBurst, "startSeconds" | "firstSeconds" | "cues">[],
+): CmTimeRange[] {
   return bursts
     .filter((burst) => burst.cues.includes("music"))
     .map((burst) => ({

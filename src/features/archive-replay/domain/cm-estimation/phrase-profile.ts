@@ -8,12 +8,36 @@ import {
 } from "./phrase-bursts";
 import type { CmPostFeatures } from "./types";
 
+/**
+ * 1回の放送で見つけた定型文の集中。集計に要る項目だけを持ち、投稿者や元の投稿は含めない。
+ * 確認済みの回はこの形で端末内に保存し、CM区間を訂正したときも元のログなしで集計し直せる。
+ */
+export interface CmEpisodeBurst extends Pick<
+  CmPhraseBurst,
+  "phraseKey" | "startSeconds" | "firstSeconds" | "cues"
+> {
+  /** 集中の前後60秒の投稿数。 */
+  before60: number;
+  after60: number;
+}
+
+export function summarizeEpisodeBursts(posts: readonly CmPostFeatures[]): CmEpisodeBurst[] {
+  return detectPhraseBursts(posts).map(({ phraseKey, startSeconds, firstSeconds, cues }) => ({
+    phraseKey,
+    startSeconds,
+    firstSeconds,
+    cues,
+    before60: countBetween(posts, firstSeconds - 60, firstSeconds),
+    after60: countBetween(posts, firstSeconds, firstSeconds + 60),
+  }));
+}
+
 export interface CmEpisodeRecord {
   /** 同一作品・同一局に限って集計するための識別子。 */
   seriesKey: string;
   /** 放送日時。同じ値の記録は、分かれていても同じ1回の放送として数える。 */
   broadcastAt: number;
-  posts: readonly CmPostFeatures[];
+  bursts: readonly CmEpisodeBurst[];
   /**
    * 利用者が映像で確認したCM区間。未確認の回は undefined にする。
    * 自動推定の結果を正解として再学習しないよう、推定結果は渡さない。
@@ -58,22 +82,14 @@ export function buildPhraseProfile(
   }
   const profile = new Map<string, CmPhraseProfileEntry & { totals: Totals }>();
   for (const episode of episodes) {
-    const bursts = detectPhraseBursts(episode.posts);
+    const { bursts } = episode;
     const musicRanges = findMusicRanges(bursts);
     for (const burst of bursts) {
       const entry = profile.get(burst.phraseKey) ?? createEntry(burst.phraseKey);
       entry.totals.broadcasts.add(episode.broadcastAt);
       entry.bursts++;
-      entry.totals.before += countBetween(
-        episode.posts,
-        burst.firstSeconds - 60,
-        burst.firstSeconds,
-      );
-      entry.totals.after += countBetween(
-        episode.posts,
-        burst.firstSeconds,
-        burst.firstSeconds + 60,
-      );
+      entry.totals.before += burst.before60;
+      entry.totals.after += burst.after60;
       const segment = commercialRangeOf(burst, episode.confirmedSegments);
       const context = !episode.confirmedSegments
         ? "unconfirmed"
@@ -206,7 +222,7 @@ function createEntry(phraseKey: string): CmPhraseProfileEntry & { totals: Totals
 
 /** 集中が出た確認済みのCM区間。本編での集中と、未確認の回では undefined。 */
 function commercialRangeOf(
-  burst: CmPhraseBurst,
+  burst: CmEpisodeBurst,
   confirmed: readonly CmTimeRange[] | undefined,
 ): CmTimeRange | undefined {
   // 反応はCM枠の終わり際にも遅れて届くため、区間の終了から10秒後までをCM中とみなす。
