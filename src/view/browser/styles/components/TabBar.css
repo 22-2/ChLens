@@ -297,8 +297,9 @@
 .tab-bar__footer {
   flex: none;
   margin-top: auto;
-  /* 区切り線は引かず、一覧との間の余白だけで分ける。 */
+  /* 設定はタブではないため、一覧が下まで続いても見分けられるよう、ここだけは線で分ける。 */
   padding-top: var(--sys-space-2);
+  border-top: 1px solid var(--sys-color-border);
 }
 
 .tab-bar__settings {
