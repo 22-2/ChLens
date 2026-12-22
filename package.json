@@ -112,7 +112,6 @@
     "monaco-editor": "^0.57.0",
     "normalize-wheel": "^1.0.1",
     "playwright": "^1.64.1",
-    "preact": "^11.0.1",
     "radix-ui": "^1.8.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

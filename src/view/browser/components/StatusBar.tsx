@@ -223,9 +223,9 @@ export const StatusBarItem: React.FC<StatusBarItemProps> = ({
   }, [alignment, className, id, interactive, operationRank, priority, removeItem, setItem, title]);
 
   // 変更理由: 以前は children の JSX を Provider の state に保存し、StatusBar 側で描画していた。
-  // Preact は初回描画した JSX 要素自体に親 VNode への参照（_parent）を書き込むため、保存した要素が
-  // その時点のアプリ全体の VNode ツリーを保持し、さらにそのツリー内の StatusBar が一つ前の要素を
-  // 保持する連鎖ができた。自動更新でレス数表示が変わるたびに古いツリーが解放されず、メモリが増え続けた。
+  // 当時使っていた Preact は JSX 要素自体に親への参照を書き込むため、保存した要素から古い描画ツリーが
+  // 連鎖して残り、自動更新でレス数表示が変わるたびにメモリが増え続けた。React へ戻した後も、
+  // 表示内容が変わるたびに Provider の state まで更新しないよう、この形を保つ。
   // JSX は保存せず、StatusBar が用意した置き場へ自分の位置から portal で描画する。
   return slot ? createPortal(children, slot) : null;
 };

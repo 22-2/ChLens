@@ -173,7 +173,7 @@ api.register(unsubscribe);
 
 ### 3.5 ステータスバー
 
-表示の仕組み（`StatusBarProvider` / `StatusBarItem` / portal による描画）は変えない。portal 方式は Preact で古い VNode ツリーが解放されずメモリが増え続けた問題への対策であり、登録 API のために JSX を保持する形へ戻さない。
+表示の仕組み（`StatusBarProvider` / `StatusBarItem` / portal による描画）は変えない。portal 方式は、以前使っていた Preact で古い VNode ツリーが解放されずメモリが増え続けた問題への対策であり、登録 API のために JSX を保持する形へ戻さない。
 
 変えるのは「どの項目を、どの順で置くか」の決め方である。サイドパネルのビューと同じく、機能が React コンポーネントと配置情報を定義として登録し、各ペインがそれを描画する。
 
