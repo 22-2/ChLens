@@ -15,8 +15,6 @@ export interface SidePanelState {
 
 export interface BottomPanelLayoutState {
   isOpen?: boolean;
-  height?: number;
-  activeTabId?: string;
 }
 
 export interface TabStoreState {

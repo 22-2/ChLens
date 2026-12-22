@@ -123,7 +123,7 @@ test("フローティングボタンはサイドパネルの開閉とリサイ�
   await expect.poll(async () => (await down.boundingBox())?.x).toBeCloseTo(before.x, 0);
 });
 
-test("狭いペインでも下部パネルのタブからスレ一覧パネルを開ける", async ({
+test("狭いペインでもステータスバーから書き込みパネルを開き、閉じるボタンで閉じられる", async ({
   page,
   extensionId,
   localBoard,
@@ -139,11 +139,12 @@ test("狭いペインでも下部パネルのタブからスレ一覧パネル�
     scrollWidth: element.scrollWidth,
   }));
   expect(dimensions.scrollWidth).toBeLessThanOrEqual(dimensions.width);
-  // スレ一覧パネルの項目はメニューから外れたため（3a271bd3c）、
-  // ステータスバーの書き込みボタンで下部パネルを開き、パネル内のタブで切り替える。
   await page.getByRole("button", { name: "書き込みパネルを開閉" }).click();
-  await page.locator(".bottom-panel").getByRole("tab", { name: "スレ一覧" }).click();
-  await expect(page.locator(".thread-list-panel")).toBeVisible();
+  const writePanel = page.locator(".bottom-panel");
+  await expect(writePanel.getByRole("textbox", { name: "本文" })).toBeVisible();
+  // サイドパネルが重なる幅でも、右端の閉じるボタンが隠れずに押せることを確かめる。
+  await writePanel.getByRole("button", { name: "書き込みパネルを閉じる" }).click();
+  await expect(writePanel).toBeHidden();
 });
 
 test("サイドパネルの開閉で読んでいるレスを保つ", async ({ page, extensionId, localBoard }) => {

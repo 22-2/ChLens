@@ -1,263 +1,42 @@
-/* Bottom panel and its compact tab strip. */
+/* 書き込み専用の下部パネル。入力欄の右に閉じるボタンだけを置く。 */
 .bottom-panel {
   /* 変更理由: viewport固定の自動更新開始ボタンより下部パネルを前面に保つ。 */
   position: relative;
   z-index: var(--sys-z-local-raised);
   flex-shrink: 0;
   display: flex;
-  flex-direction: column;
+  /* 入力欄の行数に応じてパネル全体を伸縮させる。 */
+  max-height: 80%;
   border-top: 1px solid var(--sys-color-border);
   background: var(--sys-color-surface);
   overflow: hidden;
 }
 
-.bottom-panel--write {
-  /* 入力欄の行数に応じてパネル全体を伸縮させる。 */
-  max-height: 80%;
-}
-.bottom-panel--write .bottom-panel__body {
-  flex: 0 1 auto;
-  overflow: auto;
-}
-.bottom-panel--write:has(.write-panel__form--confirm) {
+.bottom-panel:has(.write-panel__form--confirm) {
   height: 200px;
-}
-
-.bottom-panel__resize-handle {
-  height: var(--sys-space-2);
-  cursor: ns-resize;
-  background: transparent;
-  flex-shrink: 0;
-  transition: background var(--sys-duration-fast);
-}
-
-.bottom-panel__resize-handle:hover {
-  background: var(--sys-color-border);
-}
-
-.bottom-panel__resize-handle:focus-visible {
-  outline: 2px solid var(--sys-color-focus-ring);
-  outline-offset: -2px;
-}
-
-.bottom-panel__header {
-  display: flex;
-  align-items: stretch;
-  height: 30px;
-  border-bottom: 1px solid var(--sys-color-border);
-  background: var(--sys-color-surface-muted);
-  flex-shrink: 0;
-}
-
-.bottom-panel__tab-strip {
-  display: flex;
-  align-items: flex-end;
-  flex: 1;
-  min-width: 0;
-  padding: 0 var(--sys-space-2);
-}
-
-.bottom-panel__tab {
-  padding: 0 var(--sys-space-6);
-  height: 28px;
-  border: none;
-  border-bottom: 2px solid transparent;
-  background: transparent;
-  font-size: var(--sys-font-size-sm);
-  color: var(--sys-color-text-muted);
-  cursor: pointer;
-  white-space: nowrap;
-  font-family: inherit;
-  transition: color var(--sys-duration-fast);
-}
-
-.bottom-panel__tab:hover,
-.bottom-panel__tab--active {
-  color: var(--sys-color-text);
-}
-
-.bottom-panel__tab--active {
-  border-bottom-color: var(--sys-color-focus-ring);
-}
-
-.bottom-panel__header-actions {
-  display: flex;
-  align-items: center;
-  padding: 0 var(--sys-space-2);
-  gap: var(--sys-space-1);
-}
-
-.bottom-panel__icon-btn {
-  width: 24px;
-  height: 24px;
-  border: none;
-  background: transparent;
-  cursor: pointer;
-  border-radius: var(--sys-radius-md);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--sys-color-text-muted);
-  transition: background var(--sys-duration-fast);
 }
 
 .bottom-panel__body {
   flex: 1;
-  overflow: hidden;
-  min-height: 0;
-}
-
-.thread-list-panel {
-  --cmp-thread-list-row-hover-overlay: color-mix(
-    in srgb,
-    var(--sys-color-focus-ring) 6%,
-    transparent
-  );
-  --cmp-thread-list-current-overlay: color-mix(
-    in srgb,
-    var(--sys-color-focus-ring) 14%,
-    transparent
-  );
-  --cmp-thread-list-current-hover-overlay: color-mix(
-    in srgb,
-    var(--sys-color-focus-ring) 24%,
-    transparent
-  );
-
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-  min-height: 0;
-  background: var(--sys-color-surface);
-}
-
-.thread-list-panel__toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex: 0 0 30px;
   min-width: 0;
-  padding: 0 var(--sys-space-3) 0 var(--sys-space-6);
-  border-bottom: 1px solid var(--sys-color-border);
-  background: var(--sys-color-table-heading-bg);
-  color: var(--sys-color-text-muted);
+  min-height: 0;
+  overflow: auto;
 }
 
-.thread-list-panel__board-title {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: var(--sys-font-size-xs);
-}
-
-.thread-list-panel__toolbar-actions {
+.bottom-panel__close {
   display: flex;
-  align-items: center;
   flex-shrink: 0;
-  gap: var(--sys-space-1);
-}
-
-.thread-list-panel__refresh-target {
-  display: inline-flex;
-}
-
-/* 無効な更新ボタン上でも親要素から自動更新設定を開ける。 */
-.thread-list-panel__refresh-target button:disabled {
-  pointer-events: none;
-}
-
-.thread-list-panel__toolbar-btn {
-  display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: var(--sys-space-1);
-  flex: 0 0 30px;
-  width: 30px;
-  height: 30px;
+  /* 入力欄が伸びても、1行目の高さにそろえたままにする。 */
+  align-self: flex-start;
+  width: var(--sys-space-11);
+  height: var(--sys-space-11);
+  margin: var(--sys-space-3) var(--sys-space-2) 0 0;
   border: none;
   border-radius: var(--sys-radius-md);
   background: transparent;
   color: var(--sys-color-text-muted);
-  font-family: inherit;
   cursor: pointer;
-}
-
-.thread-list-panel .thread-list-panel__toolbar-btn {
-  /* ナビゲーションメニューの共通ボタン幅に揃えつつ、ツールバー内で伸長させない。 */
-  flex: 0 0 30px;
-}
-
-.thread-list-panel__search-bar {
-  flex: 0 0 auto;
-}
-
-.thread-list-panel__table-scroller {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow: auto;
-  scrollbar-gutter: stable;
-}
-
-.thread-list-panel__status {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--sys-space-4);
-  min-height: 56px;
-  padding: var(--sys-space-6);
-  color: var(--sys-color-text-muted);
-  font-size: var(--sys-font-size-sm);
-}
-
-.thread-list-panel__status--error {
-  flex-direction: column;
-  color: var(--sys-color-error);
-}
-
-.thread-list-panel__status--error button {
-  padding: var(--sys-space-2) var(--sys-space-5);
-  border: 1px solid var(--sys-color-border);
-  border-radius: var(--sys-radius-md);
-  background: var(--sys-color-surface-muted);
-  color: inherit;
-  cursor: pointer;
-  font-family: inherit;
-}
-
-.simple-data-table__row.thread-list-panel__row--current {
-  /* ハイライト行では背景を混色せず、左端と上下の印だけで現在スレを示してルール色を保つ。 */
-  box-shadow:
-    inset 5px 0 var(--sys-color-focus-ring),
-    inset 0 1px color-mix(in srgb, var(--sys-color-focus-ring) 75%, transparent),
-    inset 0 -1px color-mix(in srgb, var(--sys-color-focus-ring) 75%, transparent);
-}
-
-/* 通常行だけへ薄い青を重ね、既存ホバー色を濃くしすぎずにカーソル位置を示す。 */
-.thread-list-panel
-  .simple-data-table__row:not(.thread-list__row--highlight):not(
-    .simple-data-table__row--highlight
-  ):hover {
-  background-image: linear-gradient(
-    var(--cmp-thread-list-row-hover-overlay),
-    var(--cmp-thread-list-row-hover-overlay)
-  );
-}
-
-.simple-data-table__row.thread-list-panel__row--current:not(.thread-list__row--highlight):not(
-    .simple-data-table__row--highlight
-  ) {
-  background-image: linear-gradient(
-    var(--cmp-thread-list-current-overlay),
-    var(--cmp-thread-list-current-overlay)
-  );
-}
-
-.simple-data-table__row.thread-list-panel__row--current:not(.thread-list__row--highlight):not(
-    .simple-data-table__row--highlight
-  ):hover {
-  background-image: linear-gradient(
-    var(--cmp-thread-list-current-hover-overlay),
-    var(--cmp-thread-list-current-hover-overlay)
-  );
+  transition: background var(--sys-duration-fast);
 }

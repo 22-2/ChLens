@@ -1,5 +1,4 @@
 import { Bookmark, Command, Filter, History, Info, type LucideIcon, PenLine } from "lucide-react";
-import { type useBottomPanel } from "src/view/browser/hooks/use-bottom-panel";
 import type { useTabStore } from "src/view/browser/state/tabs/use-tab-store";
 import { createQuickAccessPage, type QuickAccessPage } from "src/view/browser/utils/tab-pages";
 
@@ -10,7 +9,6 @@ import { createQuickAccessPage, type QuickAccessPage } from "src/view/browser/ut
 export type NavigationMenuAction =
   | { type: "open-command-palette" }
   | { type: "toggle-filter" }
-  | { type: "toggle-panel"; panelTabId: string }
   | { type: "open-quick-access"; page: QuickAccessPage; inNewTab: boolean };
 
 export type NavigationMenuEntry =
@@ -28,8 +26,6 @@ export interface NavigationMenuInput {
   viewPage: ReturnType<typeof useTabStore>["viewPage"];
   canWrite: boolean;
   canToggleFilter: boolean;
-  isPanelOpen: boolean;
-  activePanelTabId: ReturnType<typeof useBottomPanel>["activePanelTabId"];
 }
 
 function quickAccessEntry(

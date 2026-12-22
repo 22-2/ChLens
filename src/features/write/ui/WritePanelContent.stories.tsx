@@ -3,10 +3,7 @@ import { isTauriAndroidBuild } from "src/app/platform/runtime";
 import { AutoScrollStateProvider } from "src/features/auto-refresh/browser/use-auto-scroll-state";
 import { WritePanelContent } from "src/features/write/ui/WritePanelContent";
 import { StatusBar, StatusBarProvider } from "src/view/browser/components/StatusBar";
-import {
-  BOTTOM_PANEL_WRITE_TAB_ID,
-  BottomPanelProvider,
-} from "src/view/browser/hooks/use-bottom-panel";
+import { BottomPanelProvider } from "src/view/browser/hooks/use-bottom-panel";
 import { PaneProvider, useTabStore } from "src/view/browser/state/tabs/use-tab-store";
 
 import { PanelStoryEnvironment } from "../../../../.storybook/panel-story-fixtures";
@@ -32,10 +29,7 @@ function WritePanelStory({ authScenario = false }: { authScenario?: boolean }) {
   const mobile = isTauriAndroidBuild();
   return (
     <PaneProvider paneId={paneId}>
-      <BottomPanelProvider
-        isolated
-        layout={{ isOpen: true, height: 460, activeTabId: BOTTOM_PANEL_WRITE_TAB_ID }}
-      >
+      <BottomPanelProvider layout={{ isOpen: true }}>
         <AutoScrollStateProvider>
           <div
             className="browser-shell"
@@ -61,22 +55,8 @@ function WritePanelStory({ authScenario = false }: { authScenario?: boolean }) {
                 )}
               </div>
               <StatusBarProvider>
-                <section
-                  className={`bottom-panel${mobile ? " bottom-panel--write" : ""}`}
-                  style={mobile ? undefined : { height: 460 }}
-                >
-                  <div className="bottom-panel__header">
-                    <div className="bottom-panel__tab-strip" role="tablist">
-                      <button
-                        className="bottom-panel__tab bottom-panel__tab--active"
-                        role="tab"
-                        aria-selected="true"
-                      >
-                        書き込み
-                      </button>
-                    </div>
-                  </div>
-                  <div className="bottom-panel__body" role="tabpanel">
+                <section className="bottom-panel">
+                  <div className="bottom-panel__body">
                     <WritePanelContent />
                   </div>
                 </section>

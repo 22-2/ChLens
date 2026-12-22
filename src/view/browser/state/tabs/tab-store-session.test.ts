@@ -331,12 +331,12 @@ describe("下部パネルのセッション", () => {
       activePaneId: "pane",
       closedTabs: [],
       bottomPanels: {
-        pane: { isOpen: true, height: 320, activeTabId: "write" },
+        pane: { isOpen: true },
         removed: { isOpen: true },
       },
     });
     expect(loadTabStoreSession()?.bottomPanels).toEqual({
-      pane: { isOpen: true, height: 320, activeTabId: "write" },
+      pane: { isOpen: true },
     });
   });
 });

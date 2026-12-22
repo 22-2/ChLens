@@ -1,5 +1,4 @@
 import { useMemo } from "react";
-import type { useBottomPanel } from "src/view/browser/hooks/use-bottom-panel";
 import { useViewSurface } from "src/view/browser/hooks/use-view-surface";
 import type { useTabStore } from "src/view/browser/state/tabs/use-tab-store";
 import type { ContextMenuItem } from "src/view/browser/ui/ContextMenu";
@@ -33,9 +32,6 @@ export function useNavigationMenuItems({
   canWrite,
   canToggleFilter,
   toggleFilterFromMenu,
-  isPanelOpen,
-  activePanelTabId,
-  togglePanel,
   openQuickAccessPage,
   openQuickAccessPageInNewTab,
 }: {
@@ -43,9 +39,6 @@ export function useNavigationMenuItems({
   canWrite: boolean;
   canToggleFilter: boolean;
   toggleFilterFromMenu: () => void;
-  isPanelOpen: boolean;
-  activePanelTabId: ReturnType<typeof useBottomPanel>["activePanelTabId"];
-  togglePanel: ReturnType<typeof useBottomPanel>["togglePanel"];
   openQuickAccessPage: (page: QuickAccessPage) => void;
   openQuickAccessPageInNewTab: (page: QuickAccessPage) => void;
 }): ContextMenuItem[] {
@@ -54,7 +47,6 @@ export function useNavigationMenuItems({
     const deps: NavigationMenuDeps = {
       viewWindow,
       toggleFilterFromMenu,
-      togglePanel,
       openQuickAccessPage,
       openQuickAccessPageInNewTab,
     };
@@ -62,17 +54,12 @@ export function useNavigationMenuItems({
       viewPage,
       canWrite,
       canToggleFilter,
-      isPanelOpen,
-      activePanelTabId,
     }).map((entry) => toContextMenuItem(entry, deps));
   }, [
     viewPage,
     canWrite,
     canToggleFilter,
     toggleFilterFromMenu,
-    isPanelOpen,
-    activePanelTabId,
-    togglePanel,
     openQuickAccessPage,
     openQuickAccessPageInNewTab,
     viewWindow,

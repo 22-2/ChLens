@@ -25,7 +25,7 @@ interface Options {
 /**
  * スレタイNGダイアログの入力・保存状態を共有する。
  *
- * 変更理由: ThreadListPageとThreadListPanelで同じ登録処理を持つと、入力検証や通知先の
+ * 変更理由: スレ一覧と次スレ検索で同じ登録処理を持つと、入力検証や通知先の
  * 差分が生じるため、表示環境に応じたtoastだけを注入して状態遷移を一元化する。
  */
 export function useThreadTitleNgDialog({

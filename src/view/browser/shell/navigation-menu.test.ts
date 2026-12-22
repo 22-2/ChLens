@@ -1,4 +1,3 @@
-import { BOTTOM_PANEL_THREAD_LIST_TAB_ID } from "src/view/browser/hooks/use-bottom-panel";
 import {
   buildNavigationMenuEntries,
   type NavigationMenuEntry,
@@ -20,8 +19,6 @@ function createInput(overrides: Partial<NavigationMenuInput> = {}): NavigationMe
     viewPage: THREAD_PAGE,
     canWrite: true,
     canToggleFilter: true,
-    isPanelOpen: false,
-    activePanelTabId: BOTTOM_PANEL_THREAD_LIST_TAB_ID,
     ...overrides,
   };
 }
@@ -56,10 +53,9 @@ describe("buildNavigationMenuEntries", () => {
     expect(getIds(entries)).not.toContain("open-filter-toolbar");
   });
 
-  it("スレッド以外のページでは、スレ一覧パネルと書き込みパネルを返さない", () => {
+  it("スレッド以外のページでは、書き込みパネルを返さない", () => {
     const entries = buildNavigationMenuEntries(createInput({ viewPage: BOARD_PAGE }));
 
-    expect(getIds(entries)).not.toContain("open-thread-list-panel");
     expect(getIds(entries)).not.toContain("open-write-panel");
   });
 

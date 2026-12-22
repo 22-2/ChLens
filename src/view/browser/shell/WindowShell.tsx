@@ -144,7 +144,7 @@ const PaneColumnInner: React.FC<{ isActive: boolean }> = ({ isActive }) => {
             commandPalette.close();
             return;
           }
-          if (document.querySelector('.browser-shell[data-android="true"] .bottom-panel--write')) {
+          if (document.querySelector('.browser-shell[data-android="true"] .bottom-panel')) {
             document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
             return;
           }

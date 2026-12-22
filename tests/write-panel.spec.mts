@@ -58,7 +58,7 @@ test("書き込み欄は入力に合わせて伸縮し、メニューは画面�
   expect(bounds.y).toBeGreaterThanOrEqual(0);
   expect(bounds.x + bounds.width).toBeLessThanOrEqual(620);
   expect(bounds.y + bounds.height).toBeLessThanOrEqual(700);
-  await page.locator(".bottom-panel__header").click();
+  await input.click();
   await expect(menu).toBeHidden();
   await trigger.click();
   await expect(menu).toBeVisible();

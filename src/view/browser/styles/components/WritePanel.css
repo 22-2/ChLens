@@ -439,11 +439,11 @@
   flex-shrink: 0;
 }
 
-.bottom-panel--write .write-panel,
-.bottom-panel--write .write-panel__form {
+.bottom-panel .write-panel,
+.bottom-panel .write-panel__form {
   height: auto;
 }
-.bottom-panel--write:has(.write-panel__form--confirm) .write-panel,
-.bottom-panel--write:has(.write-panel__form--confirm) .write-panel__form {
+.bottom-panel:has(.write-panel__form--confirm) .write-panel,
+.bottom-panel:has(.write-panel__form--confirm) .write-panel__form {
   height: 100%;
 }

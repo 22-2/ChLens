@@ -4,47 +4,37 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { isTauriAndroidBuild } from "src/app/platform/runtime";
 import { useAutoScrollState } from "src/features/auto-refresh/browser/use-auto-scroll-state";
-import { ThreadListPanel } from "src/features/thread-list/ui/ThreadListPanel";
 import { WritePanelContent } from "src/features/write/ui/WritePanelContent";
-import {
-  BOTTOM_PANEL_MAX_HEIGHT,
-  BOTTOM_PANEL_MIN_HEIGHT,
-  BOTTOM_PANEL_THREAD_LIST_TAB_ID,
-  BOTTOM_PANEL_WRITE_TAB_ID,
-  useBottomPanel,
-} from "src/view/browser/hooks/use-bottom-panel";
-import { useResizeHandle } from "src/view/browser/hooks/use-resize-handle";
+import { useBottomPanel } from "src/view/browser/hooks/use-bottom-panel";
 import { useViewSurface } from "src/view/browser/hooks/use-view-surface";
 import { useTabStore } from "src/view/browser/state/tabs/use-tab-store";
 import type { Page } from "src/view/browser/types";
 import { getResizeObserverForWindow, isHTMLElementInWindow } from "src/view/browser/utils/dom";
 
 /**
- * 下部パネルを出せる画面か。スレでは全タブを、スレ一覧ではスレ立てに使う書き込みタブだけを出す。
+ * 下部パネルを出せる画面か。スレではレスの投稿に、スレ一覧ではスレ立てに使う。
  * Android版はスレ立てを初版の範囲外にしている。
  */
-function canShowBottomPanel(page: Page, activePanelTabId: string): boolean {
+function canShowBottomPanel(page: Page): boolean {
   if (page.type === "thread") return true;
-  return (
-    page.type === "threadList" &&
-    activePanelTabId === BOTTOM_PANEL_WRITE_TAB_ID &&
-    !isTauriAndroidBuild() &&
-    canCreateThread(page.boardUrl)
-  );
+  return page.type === "threadList" && !isTauriAndroidBuild() && canCreateThread(page.boardUrl);
 }
 
+/**
+ * 書き込み専用の下部パネル。
+ * 変更理由: スレ一覧は2ペインで並べて見られるため、パネル内のタブで切り替える形をやめた。
+ */
 export const BottomPanel: React.FC = () => {
   const { viewPage } = useTabStore();
   // 変更理由: 下部パネルを別窓へ移しても、開閉直後の追従を
   // 元のWindowへ登録しないよう、表示先のイベント境界を揃える。
   const { window: viewWindow, document: viewDocument } = useViewSurface();
   const { canAutoScroll } = useAutoScrollState();
-  const { isOpen, height, activePanelTabId, tabs, closePanel, setHeight, setActivePanelTab } =
-    useBottomPanel();
-  const mobileWrite = isTauriAndroidBuild() && activePanelTabId === BOTTOM_PANEL_WRITE_TAB_ID;
+  const { isOpen, closePanel } = useBottomPanel();
+  const isMobile = isTauriAndroidBuild();
 
   useEffect(() => {
-    if (!isOpen || !mobileWrite) return;
+    if (!isOpen || !isMobile) return;
     const handleBack = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented) return;
       event.preventDefault();
@@ -52,24 +42,19 @@ export const BottomPanel: React.FC = () => {
     };
     viewDocument.addEventListener("keydown", handleBack);
     return () => viewDocument.removeEventListener("keydown", handleBack);
-  }, [closePanel, isOpen, mobileWrite, viewDocument]);
+  }, [closePanel, isMobile, isOpen, viewDocument]);
 
   const rootRef = useRef<HTMLDivElement>(null);
   const [sideOverlap, setSideOverlap] = useState(0);
   const wasOpenRef = useRef(false);
   const canAutoScrollWhenClosedRef = useRef(canAutoScroll);
 
-  const canShow = canShowBottomPanel(viewPage, activePanelTabId);
-  // スレ一覧ではスレ立てに使う書き込みタブだけを、スレ立てとして見せる。
-  const isThreadCreate = viewPage.type === "threadList";
-  const visibleTabs = isThreadCreate
-    ? tabs.filter((tab) => tab.id === BOTTOM_PANEL_WRITE_TAB_ID)
-    : tabs;
+  const canShow = canShowBottomPanel(viewPage);
   const previousPageTypeRef = useRef(viewPage.type);
   useEffect(() => {
     const previousPageType = previousPageTypeRef.current;
     previousPageTypeRef.current = viewPage.type;
-    // スレ一覧・書き込みのどちらも現在スレを操作対象にするため、別ページへ移動したら
+    // 書き込みは表示中のスレ・板を対象にするため、別ページへ移動したら
     // 下部パネルを閉じて、板・スレの文脈がない状態で誤操作できないようにする。
     // スレとスレ一覧では書き込み欄の意味（レス投稿・スレ立て）が変わるので、行き来したときも閉じる。
     if (isOpen && (!canShow || previousPageType !== viewPage.type)) {
@@ -88,11 +73,7 @@ export const BottomPanel: React.FC = () => {
     wasOpenRef.current = isOpen;
 
     const justOpened = !wasOpen && isOpen;
-    if (
-      !justOpened ||
-      viewPage.type !== "thread" ||
-      activePanelTabId !== BOTTOM_PANEL_WRITE_TAB_ID
-    ) {
+    if (!justOpened || viewPage.type !== "thread") {
       return;
     }
 
@@ -120,7 +101,7 @@ export const BottomPanel: React.FC = () => {
     return () => {
       viewWindow.cancelAnimationFrame(rafId);
     };
-  }, [activePanelTabId, canAutoScroll, isOpen, viewDocument, viewPage.type, viewWindow]);
+  }, [canAutoScroll, isOpen, viewDocument, viewPage.type, viewWindow]);
 
   useLayoutEffect(() => {
     const root = rootRef.current;
@@ -168,79 +149,38 @@ export const BottomPanel: React.FC = () => {
     };
   }, [isOpen, viewWindow]);
 
-  const resize = useResizeHandle({
-    value: height,
-    min: BOTTOM_PANEL_MIN_HEIGHT,
-    max: BOTTOM_PANEL_MAX_HEIGHT,
-    axis: "y",
-    // 画面の下端に置くため、上へ引くほど高くなる。
-    direction: -1,
-    keyboardStep: 20,
-    onCommit: setHeight,
-  });
-
   if (!isOpen || !canShow) return null;
 
-  const panel = (
-    <div
-      ref={rootRef}
-      className={`bottom-panel${activePanelTabId === BOTTOM_PANEL_WRITE_TAB_ID ? " bottom-panel--write" : ""}`}
-      style={{
-        marginRight: mobileWrite ? 0 : sideOverlap,
-        ...(activePanelTabId === BOTTOM_PANEL_WRITE_TAB_ID ? {} : { height: resize.size }),
-      }}
+  const closeLabel =
+    viewPage.type === "threadList" ? "スレ立てパネルを閉じる" : "書き込みパネルを閉じる";
+  const closeButton = (
+    <button
+      type="button"
+      className="bottom-panel__close icon-button"
+      onClick={closePanel}
+      aria-label={closeLabel}
+      title={closeLabel}
     >
-      {activePanelTabId !== BOTTOM_PANEL_WRITE_TAB_ID && (
-        <div
-          className="bottom-panel__resize-handle"
-          aria-label="下部パネルの高さ"
-          title="ドラッグしてサイズを変更"
-          {...resize.handleProps}
-        />
-      )}
+      <X size={14} aria-hidden="true" />
+    </button>
+  );
 
-      {/* タブストリップ */}
-      <div className="bottom-panel__header">
-        {mobileWrite ? (
+  const panel = (
+    <div ref={rootRef} className="bottom-panel" style={{ marginRight: isMobile ? 0 : sideOverlap }}>
+      {/* 画面全体を使うスマホでは、投稿先のスレが隠れるため名前を出す。 */}
+      {isMobile && (
+        <div className="bottom-panel__header">
           <div className="bottom-panel__mobile-title">{viewPage.title}</div>
-        ) : (
-          <div className="bottom-panel__tab-strip" role="tablist">
-            {visibleTabs.map((tab) => (
-              <button
-                key={tab.id}
-                role="tab"
-                aria-selected={activePanelTabId === tab.id}
-                className={`bottom-panel__tab${
-                  activePanelTabId === tab.id ? " bottom-panel__tab--active" : ""
-                }`}
-                onClick={() => setActivePanelTab(tab.id)}
-              >
-                {isThreadCreate ? "スレ立て" : tab.label}
-              </button>
-            ))}
-          </div>
-        )}
-        <div className="bottom-panel__header-actions">
-          <button
-            className="bottom-panel__icon-btn icon-button"
-            onClick={closePanel}
-            title="パネルを閉じる"
-          >
-            <X size={14} />
-          </button>
+          {closeButton}
         </div>
+      )}
+      <div className="bottom-panel__body">
+        <WritePanelContent />
       </div>
-
-      {/* タブコンテンツ */}
-      <div className="bottom-panel__body" role="tabpanel">
-        {activePanelTabId === BOTTOM_PANEL_THREAD_LIST_TAB_ID && viewPage.type === "thread" && (
-          <ThreadListPanel threadUrl={viewPage.threadUrl} />
-        )}
-        {activePanelTabId === BOTTOM_PANEL_WRITE_TAB_ID && <WritePanelContent />}
-      </div>
+      {!isMobile && closeButton}
     </div>
   );
   // スマホではタブバーを含む画面全体を編集領域にする。Reactのペイン状態は共有する。
-  const mobileHost = mobileWrite ? viewDocument.querySelector(".browser-shell") : null;
+  const mobileHost = isMobile ? viewDocument.querySelector(".browser-shell") : null;
   return mobileHost ? createPortal(panel, mobileHost) : panel;
 };

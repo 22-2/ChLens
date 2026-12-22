@@ -1,5 +1,4 @@
 import { cleanup, renderHook } from "@testing-library/react";
-import { BOTTOM_PANEL_THREAD_LIST_TAB_ID } from "src/view/browser/hooks/use-bottom-panel";
 import { useNavigationMenuItems } from "src/view/browser/shell/use-navigation-menu-items";
 import type { ThreadPage as ThreadPageType } from "src/view/browser/types";
 import { createBoardPage, createQuickAccessPage } from "src/view/browser/utils/tab-pages";
@@ -25,9 +24,6 @@ function createOptions(overrides: Partial<Options> = {}) {
     canWrite: true,
     canToggleFilter: true,
     toggleFilterFromMenu: vi.fn(),
-    isPanelOpen: false,
-    activePanelTabId: BOTTOM_PANEL_THREAD_LIST_TAB_ID,
-    togglePanel: vi.fn(),
     openQuickAccessPage: vi.fn(),
     openQuickAccessPageInNewTab: vi.fn(),
     ...overrides,
@@ -108,10 +104,9 @@ describe("useNavigationMenuItems", () => {
     expect(options.toggleFilterFromMenu).toHaveBeenCalledTimes(1);
   });
 
-  it("スレッド以外のページでは、スレ一覧パネルと書き込みパネルを出さない", () => {
+  it("スレッド以外のページでは、書き込みパネルを出さない", () => {
     const { result } = renderMenu({ viewPage: BOARD_PAGE });
 
-    expect(getIds(result.current)).not.toContain("open-thread-list-panel");
     expect(getIds(result.current)).not.toContain("open-write-panel");
   });
 

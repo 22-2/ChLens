@@ -26,7 +26,7 @@ function toThreadCommandTarget(target: ThreadMenuTarget): CommandTarget {
 /**
  * スレッド関連メニューのコピー項目を共通化する。
  *
- * 変更理由: スレッドタブ・スレ一覧ページ・下部パネルで項目を個別に定義すると、
+ * 変更理由: スレッドタブ・スレ一覧・次スレ検索で項目を個別に定義すると、
  * 並び順やラベル、アイコン、コピー形式がずれるため、1つの定義から生成する。
  */
 export function createThreadCopyMenuItems(
@@ -71,7 +71,7 @@ export function createThreadCopyMenuItems(
 /**
  * スレ一覧の行メニューで共通するNG・ブックマーク・コピー項目を生成する。
  *
- * 変更理由: 一覧ページと下部パネルが同じ操作を別々に組み立てると、項目の順序や
+ * 変更理由: スレ一覧と次スレ検索が同じ操作を別々に組み立てると、項目の順序や
  * ブックマーク更新時の失敗処理がずれるため、共有の操作境界へ集約する。
  */
 export function createThreadContextMenuItems({

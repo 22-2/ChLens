@@ -15,7 +15,7 @@ const logger = createLogger("thread-list");
 const UI_CACHE_STORE = "UICache";
 const threadListCacheKey = (boardUrl: string) => `threadList:${boardUrl}`;
 
-// 変更理由: 通常ページと下部パネルは別マウントになるため、一覧を共有のIDBキャッシュから
+// 変更理由: ページは開くたびにマウントし直すため、一覧をIDBキャッシュから
 // 復元し、通信中も直前の表示を維持してページ切替時のちらつきを抑える。
 export async function getThreadListCache(boardUrl: string): Promise<IThread[] | null> {
   try {

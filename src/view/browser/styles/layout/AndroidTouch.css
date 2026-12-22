@@ -3,8 +3,12 @@
   --android-touch-target: var(--sys-space-15);
   --android-touch-icon: var(--sys-space-9);
   /* 手に持って読む画面では、補足の文字をPCほど小さくしない。 */
-  --sys-font-size-res-meta: var(--sys-font-size-sm);
   --sys-font-size-list-meta: var(--sys-font-size-md);
+}
+
+.browser-shell[data-android="true"] .res--compact {
+  --sys-font-size-res-num: var(--sys-font-size-sm);
+  --sys-font-size-res-meta: var(--sys-font-size-sm);
 }
 
 /* タイトルバーとナビゲーションのボタンを同じ大きさにする。 */
@@ -64,15 +68,9 @@
   height: var(--android-touch-icon);
 }
 
-.browser-shell[data-android="true"] .bottom-panel__header {
-  height: calc(var(--android-touch-target) + var(--sys-space-1));
-}
-
-.browser-shell[data-android="true"] .bottom-panel__tab {
-  height: var(--android-touch-target);
-}
-
-.browser-shell[data-android="true"] .bottom-panel__icon-btn {
+.browser-shell[data-android="true"] .bottom-panel__close {
+  align-self: center;
+  margin: 0;
   width: var(--android-touch-target);
   height: var(--android-touch-target);
 }
@@ -250,8 +248,9 @@
 }
 
 /* 書き込み中は既存の下書きと送信処理を使いながら、画面全体を編集に使う。 */
-.browser-shell[data-android="true"] .bottom-panel--write {
+.browser-shell[data-android="true"] .bottom-panel {
   position: fixed;
+  flex-direction: column;
   inset: 0;
   z-index: var(--sys-z-context-menu);
   height: var(--mobile-viewport-height, 100dvh);
@@ -263,8 +262,14 @@
   border: 0;
 }
 
-.browser-shell[data-android="true"] .bottom-panel--write .bottom-panel__header {
+.browser-shell[data-android="true"] .bottom-panel__header {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
   height: var(--sys-space-16);
+  padding-inline-end: var(--sys-space-2);
+  border-bottom: 1px solid var(--sys-color-border);
+  background: var(--sys-color-surface-muted);
 }
 
 .browser-shell[data-android="true"] .bottom-panel__mobile-title {
@@ -277,18 +282,18 @@
   text-overflow: ellipsis;
 }
 
-.browser-shell[data-android="true"] .bottom-panel--write .bottom-panel__body {
+.browser-shell[data-android="true"] .bottom-panel .bottom-panel__body {
   flex: 1;
   min-height: 0;
   overflow: hidden;
 }
 
-.browser-shell[data-android="true"] .bottom-panel--write .write-panel,
-.browser-shell[data-android="true"] .bottom-panel--write .write-panel__form {
+.browser-shell[data-android="true"] .bottom-panel .write-panel,
+.browser-shell[data-android="true"] .bottom-panel .write-panel__form {
   height: 100%;
 }
 
-.browser-shell[data-android="true"] .bottom-panel--write .write-panel__form {
+.browser-shell[data-android="true"] .bottom-panel .write-panel__form {
   min-height: 0;
   overflow: hidden;
   padding: var(--sys-space-4);
@@ -304,11 +309,11 @@
   font-size: var(--sys-font-size-body);
 }
 
-.browser-shell[data-android="true"] .bottom-panel--write .write-panel__body-row {
+.browser-shell[data-android="true"] .bottom-panel .write-panel__body-row {
   flex: 1;
 }
 
-.browser-shell[data-android="true"] .bottom-panel--write .write-panel__textarea {
+.browser-shell[data-android="true"] .bottom-panel .write-panel__textarea {
   height: 100%;
   padding: var(--sys-space-3);
   padding-right: var(--sys-space-12);

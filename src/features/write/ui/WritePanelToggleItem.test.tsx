@@ -23,7 +23,6 @@ vi.mock("src/features/write/browser/use-write-session", () => ({
   }),
 }));
 vi.mock("src/view/browser/hooks/use-bottom-panel", () => ({
-  BOTTOM_PANEL_WRITE_TAB_ID: "write",
   useBottomPanel: () => ({
     isOpen: false,
     togglePanel: mocks.togglePanel,
@@ -48,7 +47,7 @@ describe("Androidの書き込みボタン", () => {
     render(<WritePanelToggleItem mobile />);
     fireEvent.click(screen.getByRole("button", { name: "書き込みパネルを開閉" }));
     expect(mocks.selectThread).toHaveBeenCalledWith(mocks.page.threadUrl);
-    expect(mocks.togglePanel).toHaveBeenCalledWith("write");
+    expect(mocks.togglePanel).toHaveBeenCalledOnce();
     expect(mocks.requestWritePanelFocus).toHaveBeenCalledOnce();
   });
 

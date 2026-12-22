@@ -7,10 +7,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test"
 
 const mocks = vi.hoisted(() => ({
   closePanel: vi.fn(),
-  setHeight: vi.fn(),
   canAutoScroll: false,
   isAutoScrolling: false,
-  activePanelTabId: "write",
   viewPage: {
     type: "thread",
     title: "スレッド",
@@ -27,23 +25,9 @@ vi.mock("src/view/browser/state/tabs/use-tab-store", () => ({
 }));
 
 vi.mock("src/view/browser/hooks/use-bottom-panel", () => ({
-  BOTTOM_PANEL_MIN_HEIGHT: 80,
-  BOTTOM_PANEL_MAX_HEIGHT: 1000,
-  BOTTOM_PANEL_THREAD_LIST_TAB_ID: "thread-list",
-  BOTTOM_PANEL_WRITE_TAB_ID: "write",
   useBottomPanel: () => ({
     isOpen: true,
-    height: 200,
-    activePanelTabId: mocks.activePanelTabId,
-    tabs: [
-      { id: "write", label: "書き込み" },
-      { id: "thread-list", label: "スレ一覧" },
-    ],
-    openPanel: vi.fn(),
     closePanel: mocks.closePanel,
-    togglePanel: vi.fn(),
-    setHeight: mocks.setHeight,
-    setActivePanelTab: vi.fn(),
   }),
 }));
 
@@ -55,10 +39,6 @@ vi.mock("src/features/auto-refresh/browser/use-auto-scroll-state", () => ({
   }),
 }));
 
-vi.mock("src/features/thread-list/ui/ThreadListPanel", () => ({
-  ThreadListPanel: () => <div>thread list</div>,
-}));
-
 vi.mock("src/features/write/ui/WritePanelContent", () => ({
   WritePanelContent: () => <div>write panel</div>,
 }));
@@ -66,10 +46,8 @@ vi.mock("src/features/write/ui/WritePanelContent", () => ({
 describe("BottomPanel", () => {
   beforeEach(() => {
     mocks.closePanel.mockReset();
-    mocks.setHeight.mockReset();
     mocks.canAutoScroll = false;
     mocks.isAutoScrolling = false;
-    mocks.activePanelTabId = "write";
     mocks.viewPage = {
       type: "thread",
       title: "スレッド",
@@ -90,22 +68,16 @@ describe("BottomPanel", () => {
     expect(mocks.closePanel).toHaveBeenCalledOnce();
   });
 
-  it("スレッドでは書き込みパネルを表示する", () => {
+  it("スレッドでは書き込み欄だけをタブなしで表示し、閉じるボタンで閉じる", () => {
     render(<BottomPanel />);
 
     expect(screen.getByText("write panel")).toBeInTheDocument();
+    expect(screen.queryByRole("tab")).not.toBeInTheDocument();
+    expect(screen.queryByText("スレッド")).not.toBeInTheDocument();
     expect(mocks.closePanel).not.toHaveBeenCalled();
-  });
 
-  it("区切り線を上へ動かすと高くなり、キーボードでも変えられる", () => {
-    mocks.activePanelTabId = "thread-list";
-    render(<BottomPanel />);
-    const handle = screen.getByRole("separator", { name: "下部パネルの高さ" });
-    fireEvent.pointerDown(handle, { clientY: 500, pointerId: 1 });
-    fireEvent.pointerUp(handle, { clientY: 450, pointerId: 1 });
-    expect(mocks.setHeight).toHaveBeenLastCalledWith(250);
-    fireEvent.keyDown(handle, { key: "ArrowUp" });
-    expect(mocks.setHeight).toHaveBeenLastCalledWith(220);
+    fireEvent.click(screen.getByRole("button", { name: "書き込みパネルを閉じる" }));
+    expect(mocks.closePanel).toHaveBeenCalledOnce();
   });
 
   it("スレッド以外へ移動したらパネルを閉じて非表示にする", async () => {

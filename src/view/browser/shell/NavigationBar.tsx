@@ -39,7 +39,7 @@ import { useZenMode } from "src/view/browser/commands/zen-mode-store";
 import { Omnibar } from "src/view/browser/components/Omnibar";
 import { toggleFilter as toggleFilterForTab } from "src/view/browser/extension/page-actions";
 import { createBoundWorkspace } from "src/view/browser/extension/workspace-api";
-import { BOTTOM_PANEL_WRITE_TAB_ID, useBottomPanel } from "src/view/browser/hooks/use-bottom-panel";
+import { useBottomPanel } from "src/view/browser/hooks/use-bottom-panel";
 import { useBrowserCommandRunner } from "src/view/browser/hooks/use-browser-command-runner";
 import { useOmnibar } from "src/view/browser/hooks/use-omnibar";
 import { useToast } from "src/view/browser/hooks/use-toast";
@@ -116,7 +116,7 @@ export const NavigationBar: React.FC<NavigationBarProps> = ({
   const { panes, activePaneId } = useWindowPanes();
   const isTwoPane = panes.length >= 2;
   const isActivePane = activePaneId === paneId;
-  const { isOpen: isPanelOpen, activePanelTabId, togglePanel } = useBottomPanel();
+  const { isOpen: isPanelOpen, togglePanel } = useBottomPanel();
   const isZenMode = useZenMode();
 
   const back = canGoBack(viewTab);
@@ -266,7 +266,7 @@ export const NavigationBar: React.FC<NavigationBarProps> = ({
       canWriteToThread: threadCapabilities?.canWrite ?? false,
       clearCachedThreadReadState,
       dispatch,
-      toggleWritePanel: () => togglePanel(BOTTOM_PANEL_WRITE_TAB_ID),
+      toggleWritePanel: togglePanel,
       openResponseJumpDialog,
       openNextThreadSearchDialog,
       openRelatedThreadSearchDialog,
@@ -534,9 +534,6 @@ export const NavigationBar: React.FC<NavigationBarProps> = ({
     canWrite: threadCapabilities?.canWrite ?? false,
     canToggleFilter,
     toggleFilterFromMenu,
-    isPanelOpen,
-    activePanelTabId,
-    togglePanel,
     openQuickAccessPage,
     openQuickAccessPageInNewTab,
   });

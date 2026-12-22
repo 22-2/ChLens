@@ -8,11 +8,11 @@ import {
 import { useWriteSessionControls } from "src/features/write/browser/use-write-session";
 import { STATUS_BAR_PRIORITY } from "src/view/browser/components/status-bar-priority";
 import { StatusBarItem } from "src/view/browser/components/StatusBar";
-import { BOTTOM_PANEL_WRITE_TAB_ID, useBottomPanel } from "src/view/browser/hooks/use-bottom-panel";
+import { useBottomPanel } from "src/view/browser/hooks/use-bottom-panel";
 import { useTabStore } from "src/view/browser/state/tabs/use-tab-store";
 
 export const WritePanelToggleItem: React.FC<{ mobile?: boolean }> = ({ mobile = false }) => {
-  const { isOpen, activePanelTabId, togglePanel, requestWritePanelFocus } = useBottomPanel();
+  const { isOpen, togglePanel, requestWritePanelFocus } = useBottomPanel();
   const { viewPage, viewTab } = useTabStore();
   const replayPosition = useArchiveReplayPositionStore((state) => state.position);
   const threadCapabilities =
@@ -46,13 +46,13 @@ export const WritePanelToggleItem: React.FC<{ mobile?: boolean }> = ({ mobile = 
     <button
       type="button"
       className={mobile ? "nav-bar__btn icon-button" : "status-bar__btn"}
-      aria-pressed={isOpen && activePanelTabId === BOTTOM_PANEL_WRITE_TAB_ID}
+      aria-pressed={isOpen}
       onClick={() => {
         if (canCreate) {
           // スレ立ては表示中の板だけを対象にするため、共有書き込み窓やサイドの編集欄ではなく
           // このペインの下部パネルで開く。
-          togglePanel(BOTTOM_PANEL_WRITE_TAB_ID);
-          if (!isOpen || activePanelTabId !== BOTTOM_PANEL_WRITE_TAB_ID) {
+          togglePanel();
+          if (!isOpen) {
             requestWritePanelFocus();
           }
           return;
@@ -72,10 +72,8 @@ export const WritePanelToggleItem: React.FC<{ mobile?: boolean }> = ({ mobile = 
           showSideEditor();
           return;
         }
-        // 変更理由: 書き込みは入力欄と本文を両方見渡せる既定サイズで開き、
-        // スレ一覧を使った後も大きな高さがそのまま残らないようにする。
-        togglePanel(BOTTOM_PANEL_WRITE_TAB_ID);
-        if (!isOpen || activePanelTabId !== BOTTOM_PANEL_WRITE_TAB_ID) {
+        togglePanel();
+        if (!isOpen) {
           requestWritePanelFocus();
         }
       }}
