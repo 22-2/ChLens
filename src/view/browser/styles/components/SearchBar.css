@@ -3,8 +3,8 @@
   display: flex;
   align-items: center;
   padding: var(--sys-space-2) var(--sys-space-4);
-  background: var(--sys-color-table-heading-bg);
-  border-bottom: 1px solid var(--sys-color-border);
+  /* 直下の列見出しが境目の線を持つため、検索欄は面も線も付けずに一覧へなじませる。 */
+  background: var(--sys-color-surface);
   gap: var(--sys-space-4);
 }
 

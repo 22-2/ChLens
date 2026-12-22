@@ -46,6 +46,7 @@ const COLUMNS: ColumnDef<BookmarkEntry>[] = [
   {
     key: "boardTitle",
     header: "板",
+    headerClassName: "simple-data-table__th--end",
     cellClassName: "simple-data-table__count",
     sortable: true,
     searchable: true,
@@ -78,6 +79,7 @@ const COLUMNS: ColumnDef<BookmarkEntry>[] = [
   {
     key: "createdAt",
     header: "作成日時",
+    headerClassName: "simple-data-table__th--end",
     cellClassName: "simple-data-table__count",
     sortable: true,
     cell: (row) =>

@@ -16,16 +16,6 @@ allowBuilds:
   spawn-sync: true
   zopflipng-bin: true
 
-onlyBuiltDependencies:
-  - "@parcel/watcher"
-  - core-js
-  - dtrace-provider
-  - es5-ext
-  - esbuild
-  - fsevents
-  - msw
-  - sharp
-  - spawn-sync
 catalog:
   vite: npm:@voidzero-dev/vite-plus-core@1.2.0
   vitest: 5.0.4

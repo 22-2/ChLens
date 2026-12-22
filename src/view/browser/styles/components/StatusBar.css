@@ -14,8 +14,9 @@
   border-top: 0;
 }
 
-.status-bar--active {
-  color: var(--sys-color-status-active-fg);
+/* 変更理由: 更新中に全体を塗ると本文より目立つため、動いている自動更新の項目だけを強調色にする。 */
+.status-bar--active .auto-refresh-controls {
+  color: var(--sys-color-accent-text-on-tint);
 }
 
 .status-bar--replay {
@@ -29,6 +30,10 @@
   right: 0;
   bottom: 0;
   left: auto;
+  /* 項目を画面の角から離して浮かせる。この余白もバーの高さに含まれるため、
+     バーの位置を基準にするミニマップと操作ボタンは重ならない。 */
+  box-sizing: content-box;
+  padding: 0 var(--sys-space-4) var(--sys-space-4) 0;
   pointer-events: none;
 }
 
@@ -36,6 +41,7 @@
 .pane-column > .bottom-panel ~ .status-bar {
   position: relative;
   flex-shrink: 0;
+  padding: 0;
 }
 
 .pane-column > .status-bar .status-bar__item {
@@ -44,18 +50,34 @@
 
 /* 変更理由: 帯の背景は消したまま、右側の項目のまとまりだけを背景付きの塊として見せる。 */
 .pane-column > .status-bar .status-bar__group--right {
-  background: var(--sys-color-tab-strip);
-  border: 1px solid var(--sys-color-status-border);
-  border-right: none;
-  border-bottom: none;
-  border-top-left-radius: var(--sys-radius-lg);
+  padding: var(--sys-space-1);
+  background: var(--sys-color-title-bar);
+  border: 1px solid var(--sys-color-border);
+  border-radius: var(--sys-radius-pill);
 }
 
-/* 変更理由: 右側の項目のまとまりが背景を持つため、自動更新中の青と待機の色はこの塊へ適用する。 */
-.pane-column > .status-bar--active .status-bar__group--right {
-  background: var(--sys-color-status-active-bg);
+/* ホームや板一覧では項目が1つもない。余白と枠線だけの細い塊が残らないようにする。 */
+.pane-column > .status-bar .status-bar__group--right:empty {
+  display: none;
 }
 
+/* 塊の丸みに合わせ、ホバーの面が角からはみ出さないようにする。 */
+.pane-column > .status-bar .status-bar__btn {
+  border-radius: var(--sys-radius-pill);
+}
+
+/* 自動更新は2つのボタンで1項目なので、隣り合う側は丸めずに1つの塊に見せる。 */
+.pane-column > .status-bar .auto-refresh-controls .status-bar__btn:not(:last-child) {
+  border-start-end-radius: 0;
+  border-end-end-radius: 0;
+}
+
+.pane-column > .status-bar .auto-refresh-controls .status-bar__btn:not(:first-child) {
+  border-start-start-radius: 0;
+  border-end-start-radius: 0;
+}
+
+/* 変更理由: 右側の項目のまとまりが背景を持つため、再生中と待機の色はこの塊へ適用する。 */
 .pane-column > .status-bar--replay .status-bar__group--right {
   background: var(--sys-color-status-replay-bg);
 }
@@ -69,10 +91,6 @@
   background: var(--sys-color-tab-strip);
 }
 
-.pane-column > .bottom-panel ~ .status-bar--active {
-  background: var(--sys-color-status-active-bg);
-}
-
 .pane-column > .bottom-panel ~ .status-bar--replay {
   background: var(--sys-color-status-replay-bg);
 }
@@ -82,12 +100,13 @@
 }
 
 .pane-column > .bottom-panel ~ .status-bar .status-bar__group--right {
+  padding: 0;
   background: transparent;
   border: 0;
   border-radius: 0;
 }
 
-/* 変更理由: 待機は通知と同じ色にして、自動更新中の青と取り違えないようにする。 */
+/* 変更理由: 待機は通知と同じ色にして、自動更新中の強調色と取り違えないようにする。 */
 .status-bar--waiting {
   color: var(--sys-color-status-waiting-fg);
 }
@@ -121,10 +140,6 @@
 
 .status-bar__item--active {
   background: var(--sys-color-status-item-active);
-}
-
-.status-bar--active .status-bar__item--active {
-  background: var(--sys-color-status-active-item);
 }
 
 .status-bar__meta {
@@ -175,10 +190,6 @@
   width: 1px;
   height: var(--sys-space-6);
   background: var(--sys-color-divider-subtle);
-}
-
-.status-bar--active .status-bar__divider {
-  background: var(--sys-color-status-active-divider);
 }
 
 .status-bar__btn {
@@ -280,11 +291,6 @@
   height: 13px;
   flex-shrink: 0;
   display: block;
-}
-
-.status-bar--active .status-bar__item--interactive:hover .status-bar__btn,
-.status-bar--active .status-bar__btn:hover {
-  background: var(--sys-color-status-active-item);
 }
 
 @keyframes icon-spin {

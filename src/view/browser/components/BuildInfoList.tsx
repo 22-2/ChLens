@@ -27,7 +27,7 @@ function renderValue(row: BuildInfoRow, info: ChlensBuildInfo): ReactNode {
     case "buildTime":
       return <time dateTime={info.buildTime}>{row.value}</time>;
     case "gitHash":
-      return <code className="build-info-list__hash">{row.value}</code>;
+      return renderGitHash(info);
     case "repositoryUrl":
       return (
         <ConfirmableLink
@@ -42,4 +42,20 @@ function renderValue(row: BuildInfoRow, info: ChlensBuildInfo): ReactNode {
     default:
       return row.value;
   }
+}
+
+function renderGitHash({ gitHash, repositoryUrl }: ChlensBuildInfo): ReactNode {
+  const hash = <code className="build-info-list__hash">{gitHash}</code>;
+  // 変更理由: git が無い環境でのビルドは "unknown" になり、対応するコミットページが無いためリンクにしない。
+  if (gitHash === "unknown") return hash;
+  return (
+    <ConfirmableLink
+      className="build-info-list__link"
+      href={`${repositoryUrl}/commit/${gitHash}`}
+      target="_blank"
+      rel="noopener noreferrer"
+    >
+      {hash}
+    </ConfirmableLink>
+  );
 }

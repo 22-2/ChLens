@@ -6,6 +6,7 @@ import path from "path";
 import { defineConfig, lazyPlugins, Plugin } from "vite-plus";
 
 import { createExtensionManifest, type ExtensionManifest } from "./scripts/extension-manifest";
+import { webPreviewEntryPlugin } from "./scripts/web-preview-entry";
 import { webPreviewProxyPlugin } from "./scripts/web-preview-proxy";
 import type { ChlensBuildInfo } from "./src/app/build-info";
 
@@ -685,7 +686,9 @@ export default defineConfig(async ({ mode, command }) => {
     },
     plugins: lazyPlugins(() => [
       react(),
-      ...(platform === "web" ? [webPreviewProxyPlugin(webBase)] : []),
+      ...(platform === "web"
+        ? [webPreviewEntryPlugin(webBase), webPreviewProxyPlugin(webBase)]
+        : []),
       ...(coveragePlugin ? [coveragePlugin] : []),
       browserHtmlPlugin(outputDir, entry, platform),
       overlayHtmlPlugin(outputDir, entry),
