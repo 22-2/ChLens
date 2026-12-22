@@ -35,7 +35,8 @@ const TabBarSettings: React.FC = () => {
         onMouseDown={(event) => event.preventDefault()}
         onContextMenu={(event) => event.stopPropagation()}
       >
-        <Settings size={17} />
+        <Settings size={15} aria-hidden="true" />
+        <span className="tab-bar__button-label">設定</span>
       </button>
     </div>
   );

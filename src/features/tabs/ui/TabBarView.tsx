@@ -79,6 +79,7 @@ const SortableTab: React.FC<SortableTabProps> = ({
   });
 
   const page = getCurrentPage(tab);
+  const pinIcon = tab.pinned ? <Pin className="tab__pin" size={11} aria-hidden="true" /> : null;
   // 変更理由: 垂直タブの隣に開く設定メニューはポップアップ階層にあるため、
   // タブ名のツールチップだけをその上へ重ねる。
   const { show, move, hide, tooltip } = useCursorTooltip({ abovePopups: isVertical });
@@ -167,7 +168,15 @@ const SortableTab: React.FC<SortableTabProps> = ({
           </span>
         ) : (
           <>
-            {tab.pinned ? <Pin className="tab__pin" size={11} aria-hidden="true" /> : null}
+            {/* 変更理由: 縦の広い表示では、文字だけが並ぶと板とスレを見分けにくいため、
+                簡易表示と同じアイコンを付ける。横の表示は幅が限られるので固定の印だけにする。 */}
+            {isVertical ? (
+              <span className="tab__icon">
+                {pinIcon ?? <PageTypeIcon type={page.type} size={15} />}
+              </span>
+            ) : (
+              pinIcon
+            )}
             <span className="tab__title">{page.title}</span>
           </>
         )}
@@ -366,7 +375,10 @@ export const TabBarView: React.FC<TabBarViewProps> = ({
       style={concealed ? { visibility: "hidden" } : undefined}
       tabIndex={concealed ? -1 : undefined}
     >
-      <Plus size={13} />
+      {/* 縦の表示では、タブのアイコンと大きさを揃える。 */}
+      <Plus size={isVertical ? 15 : 13} />
+      {/* 文字の表示は縦の広い表示だけ。切り替えはCSSで行う。 */}
+      <span className="tab-bar__button-label">新しいタブ</span>
     </button>
   );
   const addTabButton = renderAddTabButton();

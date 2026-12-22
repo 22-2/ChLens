@@ -244,6 +244,19 @@ describe("TabBar vertical", () => {
     expect(container.querySelector(".tab-bar__resize-handle")).not.toBeNull();
   });
 
+  it("広く開いた垂直タブではアイコンとタイトルを並べる", () => {
+    const { container } = render(<TabBar orientation="vertical" />);
+
+    expect(container.querySelectorAll(".tab .tab__icon svg")).toHaveLength(2);
+    expect(container.querySelectorAll(".tab .tab__title")).toHaveLength(2);
+  });
+
+  it("水平タブにはページのアイコンを付けない", () => {
+    const { container } = render(<TabBar orientation="horizontal" />);
+
+    expect(container.querySelector(".tab__icon")).toBeNull();
+  });
+
   it("簡易表示の切り替えを保存する", () => {
     const { container } = render(<TabBar orientation="vertical" />);
     const toggle = container.querySelector(".tab-bar__collapse") as HTMLButtonElement;

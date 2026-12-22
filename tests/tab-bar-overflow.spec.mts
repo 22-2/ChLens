@@ -16,16 +16,21 @@ test("2ペインの垂直タブバーは横にはみ出さず縦にスクロー�
   await command("2ペインで表示");
   const bar = page.locator(".tab-bar--vertical.tab-bar--multiple-panes");
   await expect(bar).toBeVisible();
-  // フォーカス先を切り替えても、青線は2列の左端に1本だけ表示する。
+  // フォーカス先を切り替えても、左右の選択中タブは同じ行に並び、操作先でないほうだけ控えめにする。
   const activeTabs = bar.locator(".tab--active");
   await expect(activeTabs).toHaveCount(2);
   for (const index of [0, 1]) {
     await activeTabs.nth(index).click();
-    const colors = await activeTabs.evaluateAll((tabs) =>
-      tabs.map((tab) => getComputedStyle(tab).borderLeftColor),
+    await expect(activeTabs.nth(index)).not.toHaveClass(/tab--pane-unfocused/u);
+    await expect(activeTabs.nth(1 - index)).toHaveClass(/tab--pane-unfocused/u);
+    const states = await activeTabs.evaluateAll((tabs) =>
+      tabs.map((tab) => ({
+        top: tab.getBoundingClientRect().top,
+        background: getComputedStyle(tab).backgroundColor,
+      })),
     );
-    expect(colors[0]).not.toBe("rgba(0, 0, 0, 0)");
-    expect(colors[1]).toBe("rgba(0, 0, 0, 0)");
+    expect(states[0]!.top).toBe(states[1]!.top);
+    for (const state of states) expect(state.background).not.toBe("rgba(0, 0, 0, 0)");
   }
   const handle = bar.getByRole("separator", { name: "タブバーの幅を変更" });
   const initialWidth = (await bar.boundingBox())!.width;
