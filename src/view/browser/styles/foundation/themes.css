@@ -131,10 +131,7 @@
   /* ブックマークの印は警告色と区別し、テーマが変わっても黄色で認識できるようにする。 */
   --sys-color-bookmark-star: var(--ref-color-bookmark-yellow);
   --sys-shadow-media-embed: var(--ref-shadow-media-embed);
-  /* 番号と名前は全レスに付くため、色は付けずに控えめにする。色は返信の多さや連投など、
-     目を留めてほしいレスだけに使う。 */
-  --sys-color-res-num: var(--sys-color-text-muted);
-  --sys-color-res-name: var(--sys-color-text-muted);
+  --sys-color-res-num: var(--ref-color-blue-900);
   --sys-color-res-heat-warm: var(--ref-color-orange-700);
   --sys-color-res-heat-hot: var(--ref-color-red-600);
   /* 変更理由: 返信が10件以上集まったレスを本文とミニマップで同じ赤紫で示し、ひと目で見つけられるようにする。
@@ -149,6 +146,8 @@
   /* 変更理由: IDの多投稿は返信数の強調（注目）とは意味が違うため、返信数の色を変えても
      つられて変わらないよう専用のトークンにする。値は従来どおり赤。 */
   --sys-color-res-id-hot: var(--ref-color-red-600);
+  --sys-color-status-active-bg: var(--ref-color-blue-800);
+  --sys-color-status-active-fg: var(--ref-color-neutral-0);
   /* 未読数は塗りつぶさず淡い面に載せ、件数の多い一覧でもスレタイより目立たせない。 */
   --sys-color-unread-badge-bg: color-mix(in srgb, var(--sys-color-accent-text) 14%, transparent);
   /* 次スレ待機は新しい色を増やさず、通知（warning）と同じ色を別名で使う。 */
@@ -158,6 +157,8 @@
   --sys-color-divider-subtle: var(--ref-color-alpha-black-18);
   --sys-color-status-border: var(--ref-color-alpha-black-12);
   --sys-color-status-item-active: var(--ref-color-alpha-black-14);
+  --sys-color-status-active-item: var(--ref-color-alpha-white-18);
+  --sys-color-status-active-divider: var(--ref-color-alpha-white-35);
   --sys-color-scrim: var(--ref-color-alpha-black-70);
   --sys-color-table-heading-bg: var(--ref-color-neutral-50);
   --sys-color-table-heading-border: var(--ref-color-neutral-1000);
@@ -167,7 +168,7 @@
   --sys-color-reply-tree-guide: var(--ref-color-alpha-gray-30);
   --sys-color-table-row-border: var(--ref-color-neutral-75);
   --sys-color-table-muted: var(--ref-color-neutral-550);
-  --sys-color-table-link: var(--ref-color-blue-700);
+  --sys-color-table-link: var(--ref-color-blue-link);
   --sys-color-table-highlight-bg: var(--ref-color-yellow-100);
   --sys-color-table-highlight-hover-bg: var(--ref-color-yellow-200);
   --sys-color-table-highlight-fg: var(--ref-color-neutral-950);
@@ -299,8 +300,7 @@
   --sys-color-media-badge-bg: var(--ref-color-alpha-ink-78);
   --sys-color-media-play-bg: var(--ref-color-alpha-ink-62);
   --sys-shadow-media-embed: var(--ref-shadow-dark-media-embed);
-  --sys-color-res-num: var(--sys-color-text-muted);
-  --sys-color-res-name: var(--sys-color-text-muted);
+  --sys-color-res-num: var(--ref-color-dark-blue-300);
   --sys-color-res-heat-warm: var(--ref-color-dark-orange-700);
   --sys-color-res-heat-hot: var(--ref-color-dark-red-600);
   --sys-color-res-heat-blaze: var(--ref-color-dark-blaze);
@@ -309,6 +309,8 @@
   --sys-color-res-id-muted: var(--ref-color-dark-neutral-600);
   --sys-color-res-id-cool: var(--ref-color-dark-blue-300);
   --sys-color-res-id-hot: var(--ref-color-dark-red-600);
+  --sys-color-status-active-bg: var(--ref-color-dark-blue-600);
+  --sys-color-status-active-fg: var(--ref-color-neutral-0);
   --sys-color-unread-badge-bg: color-mix(in srgb, var(--sys-color-accent-text) 18%, transparent);
   /* 次スレ待機は新しい色を増やさず、通知（warning）と同じ色を別名で使う。 */
   --sys-color-status-waiting-bg: var(--sys-color-warning-surface);
@@ -317,6 +319,8 @@
   --sys-color-divider-subtle: var(--ref-color-alpha-white-18);
   --sys-color-status-border: var(--ref-color-alpha-white-08);
   --sys-color-status-item-active: var(--ref-color-alpha-black-14);
+  --sys-color-status-active-item: var(--ref-color-alpha-white-18);
+  --sys-color-status-active-divider: var(--ref-color-alpha-white-18);
   --sys-color-scrim: var(--ref-color-alpha-black-70);
   --sys-color-table-heading-bg: var(--ref-color-dark-neutral-50);
   --sys-color-table-heading-border: var(--ref-color-dark-neutral-300);
@@ -535,14 +539,16 @@
   --sys-color-focus-ring: var(--ref-accent-base);
   --sys-color-selection: color-mix(in srgb, var(--ref-accent-base) 28%, transparent);
   --sys-color-settings-active-bg: color-mix(in srgb, var(--ref-accent-base) 14%, transparent);
+  --sys-color-status-active-bg: var(--ref-accent-base);
+  --sys-color-status-active-fg: var(--ref-accent-fg);
   --sys-color-accent-text-on-tint: color-mix(
     in srgb,
     var(--ref-accent-base) 54%,
     var(--ref-color-black)
   );
-  /* リンク・IDの色の起点は文字として使う強調色なので、アクセントの文字用の色に揃える。
-     アンカー（>>1）は table-link、連投バッヂの枠はIDの色を引き継ぐ。
-     レス番号と一覧のスレタイは全件に付くため、アクセント色では染めない。 */
+  /* レス番号・リンク・IDの色の起点は文字として使う強調色なので、アクセントの文字用の色に揃える。
+     アンカー（>>1）と一覧のスレタイは table-link、連投バッヂの枠はIDの色を引き継ぐ。 */
+  --sys-color-res-num: var(--sys-color-accent-text);
   --sys-color-res-reply-link: var(--sys-color-accent-text);
   --sys-color-table-link: var(--sys-color-accent-text);
   --sys-color-res-id-cool: var(--sys-color-accent-text);
@@ -565,8 +571,11 @@
   --sys-color-focus-ring: var(--sys-color-accent-text);
   --sys-color-selection: color-mix(in srgb, var(--ref-accent-base) 40%, transparent);
   --sys-color-settings-active-bg: color-mix(in srgb, var(--ref-accent-base) 40%, transparent);
+  --sys-color-status-active-bg: var(--ref-accent-base);
+  --sys-color-status-active-fg: var(--ref-accent-fg);
   --sys-color-accent-text-on-tint: var(--sys-color-accent-text);
-  /* リンク・IDの色の起点は文字として使う強調色なので、アクセントの文字用の色に揃える。 */
+  /* レス番号・リンク・IDの色の起点は文字として使う強調色なので、アクセントの文字用の色に揃える。 */
+  --sys-color-res-num: var(--sys-color-accent-text);
   --sys-color-res-reply-link: var(--sys-color-accent-text);
   --sys-color-table-link: var(--sys-color-accent-text);
   --sys-color-res-id-cool: var(--sys-color-accent-text);

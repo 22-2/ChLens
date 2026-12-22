@@ -156,20 +156,45 @@ test("サイドパネルの開閉で読んでいるレスを保つ", async ({ pa
   await expect
     .poll(async () => panel.evaluate((element) => element.scrollTop))
     .toBeGreaterThan(1000);
-  const visibleRes = () =>
-    panel.evaluate((element) => {
-      const top = element.getBoundingClientRect().top + 80;
-      return [...element.querySelectorAll<HTMLElement>("[data-res-num]")].find(
-        (res) => res.getBoundingClientRect().bottom > top,
-      )?.dataset.resNum;
+  // 位置を保つ基準は、画面の上端にかかるレス。その下のレスは、幅が狭まって上のレスの折り返しが
+  // 増えると押し下げられるため、途中の高さに見えるレスで比べると書体や文字サイズ次第で変わる。
+  const readTopRes = () =>
+    panel.evaluate(async (element) => {
+      // 幅が変わった後の位置の補正は次のフレームで行われるため、描画が進んでから読む。
+      await new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+      );
+      const top = element.getBoundingClientRect().top;
+      const res = [...element.querySelectorAll<HTMLElement>("[data-res-num]")].find(
+        (item) => item.getBoundingClientRect().bottom > top,
+      );
+      return {
+        num: res?.dataset.resNum,
+        offset: res ? res.getBoundingClientRect().top - top : Number.NaN,
+      };
     });
-  // 仮想スクロールはスクロール後に描画が追いつくまで項目が並ばないため、見えるレスが出るまで待つ。
-  await expect.poll(visibleRes).toBeDefined();
-  const before = await visibleRes();
+  const expectTopRes = async (expected: Awaited<ReturnType<typeof readTopRes>>) => {
+    const current = await readTopRes();
+    expect(current.num).toBe(expected.num);
+    expect(Math.abs(current.offset - expected.offset)).toBeLessThanOrEqual(1);
+  };
+  // 仮想スクロールはスクロール後の実測でも位置を補正するため、動かなくなるまで待つ。
+  let before = await readTopRes();
+  await expect(async () => {
+    const previous = before;
+    before = await readTopRes();
+    expect(before.num).toBeDefined();
+    expect(before).toEqual(previous);
+  }).toPass({ timeout: 5000 });
+  const panelWidth = () => panel.evaluate((element) => element.clientWidth);
+  const widthBefore = await panelWidth();
   await page.getByRole("button", { name: "サイドパネルを開く" }).click();
-  await expect.poll(visibleRes).toBe(before);
+  // 幅が変わる前の位置を読むと必ず一致してしまうため、狭まったことを先に確かめる。
+  await expect.poll(panelWidth).toBeLessThan(widthBefore);
+  await expect(() => expectTopRes(before)).toPass({ timeout: 5000 });
   await page.getByRole("button", { name: "サイドパネルを閉じる" }).click();
-  await expect.poll(visibleRes).toBe(before);
+  await expect.poll(panelWidth).toBe(widthBefore);
+  await expect(() => expectTopRes(before)).toPass({ timeout: 5000 });
 });
 
 test("2ペインではサイドパネルの幅に合わせて両ペインが縮む", async ({

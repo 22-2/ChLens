@@ -52,8 +52,8 @@
 .simple-data-table__title,
 .thread-list__title {
   padding: 6px 8px;
-  /* 一覧の全行が開けるリンクなので、リンク色にはせず本文と同じ色で読ませる。 */
-  color: var(--sys-color-text);
+  /* 開けるリンクだと分かるようリンク色にする。本文と同じ色にすると一覧では違和感があった。 */
+  color: var(--sys-color-table-link);
   /* Keep row height stable for virtualized scrolling; full text is in a tooltip. */
   overflow: hidden;
   text-overflow: ellipsis;
@@ -322,7 +322,7 @@
   border-left: 4px solid var(--data-table-divider-accent, transparent);
   border-bottom: 1px solid var(--sys-color-border);
   background: transparent;
-  color: var(--sys-color-text-muted);
+  color: var(--sys-color-text);
   font: inherit;
   font-size: var(--sys-font-size-sm);
   font-weight: 600;
