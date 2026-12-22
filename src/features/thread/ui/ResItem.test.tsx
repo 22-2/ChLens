@@ -679,7 +679,7 @@ describe("コンパクト表示", () => {
     const compact = renderNgRes(withId, { compact: true, repCount: 2, idCount: 1, isOwn: true });
     expect(compact.container.querySelector(".res__header")?.textContent).not.toMatch(/自分|返信/u);
     expect(compact.container.querySelector(".res__main-meta")).toHaveTextContent(
-      "自分dummy001返信(2)",
+      "自分返信(2)dummy001",
     );
     compact.unmount();
 

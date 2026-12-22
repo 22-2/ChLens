@@ -44,7 +44,7 @@
 }
 
 /*
- * バッジ・ID・返信数は本文の右上へ回り込ませ、探しやすさを保ったまま行を増やさない。
+ * バッジ・返信数・IDは本文の右上へ回り込ませ、探しやすさを保ったまま行を増やさない。
  * 狭いペインでは本文の1行目が残るよう、幅を抑えて折り返す。
  */
 .res__main-meta {
@@ -59,14 +59,11 @@
 }
 
 .res__main-meta > .res__id,
-.res__main-meta .res__rep {
+.res__main-meta > .res__rep {
   margin: 0;
 }
 
-.res__main-reply-count {
-  /* 「返信(12)」までが収まる幅。返信がないレスでも空けて、IDの右端をそろえる。 */
-  min-width: 4em;
-  text-align: end;
+.res__main-meta > .res__rep {
   white-space: nowrap;
 }
 

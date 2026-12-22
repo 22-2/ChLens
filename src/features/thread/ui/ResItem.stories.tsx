@@ -187,7 +187,7 @@ export function Compact() {
   );
 }
 
-// コンパクト表示のバッジと返信数。行の高さが変わらず、IDと返信数が縦にそろうことを確認する。
+// コンパクト表示のバッジと返信数。行の高さが変わらず、IDの右端が縦にそろうことを確認する。
 export function CompactBadges() {
   const resMap = new Map<number, IRes>([[42, { ...baseRes, num: 42 }]]);
   const props = {

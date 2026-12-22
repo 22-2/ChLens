@@ -235,7 +235,8 @@
   --ref-thread-inline-image-max-width: 480px;
   --ref-thread-inline-image-max-height: 60vh;
   /* コンパクト表示の左カラム。4桁のレス番号と「hh:mm:ss」が1行に収まる幅にする。 */
-  --ref-thread-compact-meta-width: 104px;
+  /* 4桁の番号と時刻が1行に収まる幅（文字が大きいAndroidで約81px）。本文を広く取るため、これ以上は空けない。 */
+  --ref-thread-compact-meta-width: 84px;
   --ref-space-1: 2px;
   --ref-space-2: 4px;
   --ref-space-3: 6px;

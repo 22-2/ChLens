@@ -379,9 +379,9 @@ export const ResItem: React.FC<ResItemProps> = React.memo(
             compact && (isOwn || isReplyToOwn || isNgMatched || idElement || replyCountElement) ? (
               <div className="res__main-meta">
                 {badges}
+                {/* 右端に置くと、返信がないレスでも場所を空けないとIDがそろわず本文が狭くなるため、IDの左に置く。 */}
+                {replyCountElement}
                 {idElement}
-                {/* 返信がないレスでも場所を空け、IDと返信数をそれぞれ縦一列にそろえる。 */}
-                <span className="res__main-reply-count">{replyCountElement}</span>
               </div>
             ) : null
           }
@@ -436,13 +436,13 @@ export const ResItem: React.FC<ResItemProps> = React.memo(
 ResItem.displayName = "ResItem";
 
 /**
- * コンパクト表示では、番号と時刻の左カラムの右に本文側をまとめ、バッジ・ID・返信数を本文の右上へ回り込ませる。
+ * コンパクト表示では、番号と時刻の左カラムの右に本文側をまとめ、バッジ・返信数・IDを本文の右上へ回り込ませる。
  * 返信先の要約があるときは、そのための行を増やさないよう、要約と同じ行の右端に置く。
  * 通常表示では包まず、従来のDOMのままにする。
  */
 const ResMain: React.FC<{
   compact: boolean;
-  /** コンパクト表示で本文の右上に置く、バッジ・ID・返信数。 */
+  /** コンパクト表示で本文の右上に置く、バッジ・返信数・ID。 */
   meta: React.ReactNode;
   /** 本文の上に置く返信先の要約。 */
   lead: React.ReactNode;
