@@ -382,7 +382,8 @@
   --sys-font-size-lg: var(--ref-font-size-lg);
   /* 本文とスレタイを主役にし、番号・日時・件数などの補足は一段小さくして読む順序を示す。 */
   --sys-font-size-res-body: var(--ref-font-size-reading);
-  --sys-font-size-res-meta: var(--ref-font-size-xs);
+  --sys-font-size-res-num: var(--ref-font-size-md);
+  --sys-font-size-res-meta: var(--ref-font-size-sm);
   --sys-font-size-list-title: var(--ref-font-size-body);
   --sys-font-size-list-meta: var(--ref-font-size-xs);
   --sys-duration-instant: var(--ref-duration-instant);

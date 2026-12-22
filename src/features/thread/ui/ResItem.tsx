@@ -239,7 +239,8 @@ export const ResItem: React.FC<ResItemProps> = React.memo(
       .join(" ");
 
     // 日時や返信数を左にまとめ、IDは右端で探せるようにする。
-    // 変更理由: コンパクト表示ではメタ情報を左カラムへ寄せるため、IDだけは本文側の右上へ回す。
+    // 変更理由: コンパクト表示の左カラムは番号と時刻でほぼ埋まり、バッジや返信数まで置くと
+    // 折り返して行が高くなる。そのため、ID・バッジ・返信数は本文側の右上へまとめる。
     const idElement = res.id && (
       <span
         className={`res__id${
@@ -271,6 +272,45 @@ export const ResItem: React.FC<ResItemProps> = React.memo(
             )
           : renderHighlightedText(res.id, searchHighlight?.id ?? null)}
         {idCount >= 2 && `(${idPos}/${idCount})`}
+      </span>
+    );
+
+    const badges = (
+      <>
+        {isOwn ? <span className="res__badge res__badge--own">自分</span> : null}
+        {isReplyToOwn ? <span className="res__badge res__badge--reply-to-own">返信</span> : null}
+        {isNgMatched ? <NgBadge result={res.ng} /> : null}
+        {isNgActive && ngDisplayMode === "soft-ng" && isNgRevealed ? (
+          <button
+            type="button"
+            className="res__ng-hide"
+            aria-label={`レス${res.num}をNG表示に戻す`}
+            onClick={(event) => {
+              event.stopPropagation();
+              // NG判定とレスデータは保持したまま表示状態だけ戻すことで、再表示時の情報を保つ。
+              setIsNgRevealed(false);
+            }}
+          >
+            再非表示
+          </button>
+        ) : null}
+      </>
+    );
+    const replyCountElement = repCount > 0 && (
+      <span
+        className={repClassName}
+        onClick={(e) => {
+          e.stopPropagation();
+          onRepClick(res.num, e);
+        }}
+        onContextMenu={(e) => {
+          // 右クリックはツリーではなく、そのレスへの直接返信だけを開く操作として扱う。
+          e.preventDefault();
+          e.stopPropagation();
+          onRepClick(res.num, e);
+        }}
+      >
+        返信({repCount})
       </span>
     );
 
@@ -328,46 +368,23 @@ export const ResItem: React.FC<ResItemProps> = React.memo(
           {showName ? (
             <span className={nameClassName} dangerouslySetInnerHTML={nameMarkup} />
           ) : null}
-          {isOwn ? <span className="res__badge res__badge--own">自分</span> : null}
-          {isReplyToOwn ? <span className="res__badge res__badge--reply-to-own">返信</span> : null}
-          {isNgMatched ? <NgBadge result={res.ng} /> : null}
-          {isNgActive && ngDisplayMode === "soft-ng" && isNgRevealed ? (
-            <button
-              type="button"
-              className="res__ng-hide"
-              aria-label={`レス${res.num}をNG表示に戻す`}
-              onClick={(event) => {
-                event.stopPropagation();
-                // NG判定とレスデータは保持したまま表示状態だけ戻すことで、再表示時の情報を保つ。
-                setIsNgRevealed(false);
-              }}
-            >
-              再非表示
-            </button>
-          ) : null}
+          {compact ? null : badges}
           <ResDate rawDate={res.date ?? res.other ?? ""} timeOnly={compact} />
-          {repCount > 0 && (
-            <span
-              className={repClassName}
-              onClick={(e) => {
-                e.stopPropagation();
-                onRepClick(res.num, e);
-              }}
-              onContextMenu={(e) => {
-                // 右クリックはツリーではなく、そのレスへの直接返信だけを開く操作として扱う。
-                e.preventDefault();
-                e.stopPropagation();
-                onRepClick(res.num, e);
-              }}
-            >
-              返信({repCount})
-            </span>
-          )}
+          {compact ? null : replyCountElement}
           {compact ? null : idElement}
         </header>
         <ResMain
           compact={compact}
-          idElement={idElement}
+          meta={
+            compact && (isOwn || isReplyToOwn || isNgMatched || idElement || replyCountElement) ? (
+              <div className="res__main-meta">
+                {badges}
+                {idElement}
+                {/* 返信がないレスでも場所を空け、IDと返信数をそれぞれ縦一列にそろえる。 */}
+                <span className="res__main-reply-count">{replyCountElement}</span>
+              </div>
+            ) : null
+          }
           lead={
             replyPreview ? (
               <ResReplyPreview
@@ -419,17 +436,18 @@ export const ResItem: React.FC<ResItemProps> = React.memo(
 ResItem.displayName = "ResItem";
 
 /**
- * コンパクト表示では、メタ情報の左カラムの右に本文側をまとめ、IDを本文の右上へ回り込ませる。
- * 返信先の要約があるときは、IDのための行を増やさないよう、要約と同じ行の右端にIDを置く。
+ * コンパクト表示では、番号と時刻の左カラムの右に本文側をまとめ、バッジ・ID・返信数を本文の右上へ回り込ませる。
+ * 返信先の要約があるときは、そのための行を増やさないよう、要約と同じ行の右端に置く。
  * 通常表示では包まず、従来のDOMのままにする。
  */
 const ResMain: React.FC<{
   compact: boolean;
-  idElement: React.ReactNode;
+  /** コンパクト表示で本文の右上に置く、バッジ・ID・返信数。 */
+  meta: React.ReactNode;
   /** 本文の上に置く返信先の要約。 */
   lead: React.ReactNode;
   children: React.ReactNode;
-}> = ({ compact, idElement, lead, children }) => {
+}> = ({ compact, meta, lead, children }) => {
   if (!compact) {
     return (
       <>
@@ -443,10 +461,10 @@ const ResMain: React.FC<{
       {lead ? (
         <div className="res__main-lead">
           {lead}
-          {idElement}
+          {meta}
         </div>
       ) : (
-        idElement
+        meta
       )}
       {children}
     </div>

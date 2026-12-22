@@ -187,6 +187,41 @@ export function Compact() {
   );
 }
 
+// コンパクト表示のバッジと返信数。行の高さが変わらず、IDと返信数が縦にそろうことを確認する。
+export function CompactBadges() {
+  const resMap = new Map<number, IRes>([[42, { ...baseRes, num: 42 }]]);
+  const props = {
+    ...handlers,
+    idPos: 1,
+    idCount: 2,
+    repCount: 0,
+    miniAa: false,
+    isOwn: false,
+    isReplyToOwn: false,
+    compact: true,
+    resMap,
+  };
+  const short: IRes = { ...baseRes, name: "", message: "一行のレスです。" };
+  const reply = "&gt;&gt;42<br>返信先の要約が付くレスです。";
+  const ng = { type: "Body", ruleDescription: "本文に『NG対象』を含む" };
+  return (
+    <div className="storybook-demo">
+      <ResItem {...props} res={{ ...short, num: 42 }} idCount={1} repCount={1} />
+      <ResItem {...props} res={{ ...short, num: 43 }} isOwn />
+      <ResItem
+        {...props}
+        res={{ ...short, num: 1044, name: "案内人" }}
+        repCount={12}
+        isReplyToOwn
+      />
+      <ResItem {...props} res={{ ...short, num: 1045, message: reply }} repCount={5} isReplyToOwn />
+      <ResItem {...props} res={{ ...short, num: 1046, ng }} repCount={2} ngRevealed />
+      <ResItem {...props} res={{ ...baseRes, num: 1047, name: "" }} idCount={1} isOwn />
+      <ResItem {...props} res={{ ...short, num: 1048, id: undefined }} />
+    </div>
+  );
+}
+
 // コンパクト表示の日付の区切り行。レスごとの日付は省き、日付が変わる位置にだけ置く。
 export function CompactDateDivider() {
   const props = {

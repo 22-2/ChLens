@@ -1,12 +1,17 @@
 /*
- * コンパクト表示: レス番号・時刻などのメタ情報を本文の左カラムへ寄せ、ヘッダー行の高さをなくす。
+ * コンパクト表示: レス番号・名前・時刻を本文の左カラムへ寄せ、ヘッダー行の高さをなくす。
  * 変更理由: 一度に表示できるレスを増やすため。通常表示のDOMとCSSは変えず、.res--compact のときだけ適用する。
  * 左カラムの幅は、仮想リストの高さ見積もり（use-thread-virtual-list.ts）と同じ値を使う。
  */
 .res--compact {
+  /* 左カラムは幅が決まっているため、番号と時刻が折り返さないよう小さい文字のままにする。 */
+  --sys-font-size-res-num: var(--sys-font-size-xs);
+  --sys-font-size-res-meta: var(--sys-font-size-xs);
   display: grid;
   grid-template-columns: var(--sys-thread-compact-meta-width) minmax(0, 1fr);
   column-gap: var(--sys-space-4);
+  /* 左カラムは本文より文字が小さいため、上端ではなく1行目の文字の高さでそろえる。 */
+  align-items: baseline;
   padding-block: var(--sys-space-2);
   /* 変更理由: ヘッダー行をなくすとレスの切れ目が見分けにくいため、レスごとに薄い区切り線を引く。 */
   border-block-end: var(--sys-border-width-thin) solid var(--sys-color-divider-subtle);
@@ -16,6 +21,7 @@
   grid-column: 1;
   align-content: flex-start;
   gap: var(--sys-space-1) var(--sys-space-3);
+  margin-block-end: 0;
   min-width: 0;
 }
 
@@ -32,18 +38,56 @@
   min-width: 0;
 }
 
-/* 左カラムで本文を字下げしていた余白は不要になる。 */
+/* 区切り線と文字が近づきすぎないよう、行の上下にわずかな余白を残す。 */
 .res--compact .res__body {
-  padding-inline-start: 0;
+  padding-block: var(--sys-space-1);
 }
 
-/* IDは本文の右上へ回り込ませ、探しやすさを保ったまま行を増やさない。 */
-.res--compact .res__main > .res__id {
+/*
+ * バッジ・ID・返信数は本文の右上へ回り込ませ、探しやすさを保ったまま行を増やさない。
+ * 狭いペインでは本文の1行目が残るよう、幅を抑えて折り返す。
+ */
+.res__main-meta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: baseline;
+  gap: 0 var(--sys-space-4);
+  max-width: 60%;
+  font-size: var(--sys-font-size-res-meta);
+  line-height: 1.5;
+}
+
+.res__main-meta > .res__id,
+.res__main-meta .res__rep {
+  margin: 0;
+}
+
+.res__main-reply-count {
+  /* 「返信(12)」までが収まる幅。返信がないレスでも空けて、IDの右端をそろえる。 */
+  min-width: 4em;
+  text-align: end;
+  white-space: nowrap;
+}
+
+/* 1行のレスを高くしないよう、バッジはIDと同じ高さに収める。 */
+.res__main-meta .res__badge {
+  border-block-width: 0;
+  padding-block: 0;
+}
+
+.res__main-meta .res__ng-hide {
+  margin: 0;
+}
+
+.res--compact .res__main > .res__main-meta {
   float: right;
   margin-inline-start: var(--sys-space-4);
+  /* 回り込ませた要素は文字の高さでそろわないため、本文の1行目に合わせて下げる。 */
+  margin-block-start: var(--sys-space-3);
 }
 
-/* 返信先の要約があるときは、要約と同じ行の右端にIDを置き、IDのための行を増やさない。 */
+/* 返信先の要約があるときは、要約と同じ行の右端に置き、そのための行を増やさない。 */
 .res--compact .res__main-lead {
   display: flex;
   align-items: center;
@@ -56,10 +100,8 @@
   width: auto;
 }
 
-.res--compact .res__main-lead > .res__id {
-  float: none;
+.res--compact .res__main-lead > .res__main-meta {
   flex: none;
-  margin: 0;
 }
 
 /* 日付が切り替わる位置の区切り行。レスごとの日付を省く代わりに、その日の最初のレスの上へ置く。 */

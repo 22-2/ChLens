@@ -4,7 +4,7 @@
   align-items: flex-start;
   gap: var(--sys-space-3);
   max-width: 100%;
-  margin: var(--sys-space-1) 0 var(--sys-space-1) var(--sys-space-4);
+  margin: var(--sys-space-1) 0;
   padding: 0 var(--sys-space-3);
   border: 0;
   border-top: 2px solid var(--sys-color-border);
@@ -28,7 +28,7 @@
   padding: 0 var(--sys-space-3);
   border-radius: var(--sys-radius-md);
   background: var(--sys-color-border);
-  color: var(--sys-color-text);
+  color: var(--sys-color-res-body);
   font-weight: bold;
 }
 

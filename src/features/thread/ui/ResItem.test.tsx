@@ -673,6 +673,20 @@ describe("コンパクト表示", () => {
     expect(normal.container.querySelector(".res--compact")).toBeNull();
     expect(normal.container.querySelector(".res__reply-preview-number")?.textContent).toBe("#1");
   });
+
+  it("バッジ・ID・返信数を左カラムに入れず、本文の右上にまとめる", () => {
+    const withId = { ...target, id: "dummy001" } as IRes;
+    const compact = renderNgRes(withId, { compact: true, repCount: 2, idCount: 1, isOwn: true });
+    expect(compact.container.querySelector(".res__header")?.textContent).not.toMatch(/自分|返信/u);
+    expect(compact.container.querySelector(".res__main-meta")).toHaveTextContent(
+      "自分dummy001返信(2)",
+    );
+    compact.unmount();
+
+    const normal = renderNgRes(withId, { repCount: 2, idCount: 1, isOwn: true });
+    expect(normal.container.querySelector(".res__main-meta")).toBeNull();
+    expect(normal.container.querySelector(".res__header")?.textContent).toMatch(/自分.*返信\(2\)/u);
+  });
 });
 
 function containerQueryByClass(className: string): HTMLElement {
@@ -694,6 +708,7 @@ function renderNgRes(
       | "onNgRevealedChange"
       | "idCount"
       | "repCount"
+      | "isOwn"
       | "onRepClick"
       | "onOpenRootReplyTree"
       | "onIdClick"

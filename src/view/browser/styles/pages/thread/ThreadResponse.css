@@ -1,7 +1,9 @@
 /* Thread response metadata, body, and media/link-card layout. */
 .res {
-  /* 区切り線は使わず余白でレスを分け、未読線と末尾を見つけやすくする。 */
-  padding: var(--sys-space-4) var(--sys-space-8);
+  /* 区切り線は使わず余白でレスを分け、未読線と末尾を見つけやすくする。
+     本文は字下げせず、番号と左端をそろえる。上下の余白を変えるときは、
+     仮想リストの高さ見積もり（res-height-estimate.ts）も合わせる。 */
+  padding: var(--sys-space-4) var(--sys-space-8) var(--sys-space-5);
   border-inline-start: 3px solid transparent;
 }
 
@@ -60,11 +62,14 @@
   display: flex;
   align-items: baseline;
   gap: var(--sys-space-4);
+  /* 投稿者の行と本文がくっつくと1つの塊に見えるため、レスの間より狭い余白で分ける。 */
+  margin-block-end: var(--sys-space-2);
   font-size: var(--sys-font-size-res-meta);
   flex-wrap: wrap;
 }
 
 .res__num {
+  font-size: var(--sys-font-size-res-num);
   font-weight: bold;
   color: var(--sys-color-res-num);
 }
@@ -83,7 +88,8 @@
 }
 
 .res__name {
-  font-weight: 600;
+  /* 緑の色だけで名前と分かるため、本文より強い太字にはしない。 */
+  font-weight: 500;
   color: var(--sys-color-success);
 }
 
@@ -159,8 +165,7 @@
 }
 
 .res__body {
-  padding: var(--sys-space-1) 0 var(--sys-space-1) var(--sys-space-8);
-  color: var(--sys-color-text);
+  color: var(--sys-color-res-body);
   font-size: var(--sys-font-size-res-body);
   line-height: 1.6;
   word-break: break-all;
@@ -369,7 +374,7 @@
 }
 
 .res__ng-reveal {
-  padding: var(--sys-space-3) 0 var(--sys-space-2) var(--sys-space-8);
+  padding: var(--sys-space-3) 0 var(--sys-space-2);
   color: var(--sys-color-text-muted);
   font-size: var(--sys-font-size-sm);
 }
@@ -405,7 +410,7 @@
   display: flex;
   flex-wrap: wrap;
   gap: var(--sys-space-2);
-  padding: var(--sys-space-1) 0 0 var(--sys-space-8);
+  padding: var(--sys-space-1) 0 0;
 }
 
 .res__link {
@@ -435,7 +440,7 @@
   display: grid;
   grid-template-columns: repeat(3, max-content);
   gap: var(--sys-space-4);
-  padding: var(--sys-space-3) 0 var(--sys-space-1) var(--sys-space-8);
+  padding: var(--sys-space-3) 0 var(--sys-space-1);
 }
 
 /* 展開画像は列を横断し、狭いペインでも元の比率を保って収める。 */
@@ -578,7 +583,7 @@
 }
 
 .res__image-actions {
-  padding: var(--sys-space-2) 0 0 var(--sys-space-8);
+  padding: var(--sys-space-2) 0 0;
 }
 .res__image-save,
 .res__image-save-all {
@@ -884,7 +889,7 @@
 }
 
 .res__media-embed {
-  margin: var(--sys-space-5) var(--sys-space-8) var(--sys-space-2);
+  margin: var(--sys-space-5) 0 var(--sys-space-2);
   border: 1px solid var(--sys-color-border);
   border-radius: var(--sys-radius-xl);
   background: var(--sys-color-surface);

@@ -26,7 +26,8 @@ export const DEFAULT_RES_HEIGHT_METRICS: ResHeightMetrics = {
   lineHeight: 24,
   fontSize: 15,
   contentWidth: 800,
-  chromeHeight: 36,
+  // ThreadResponse.css の上下の余白（18px）、投稿者の行（19px）、本文との間（4px）の合計。
+  chromeHeight: 41,
   mediaRowHeight: 124,
   mediaColumns: 3,
 };
