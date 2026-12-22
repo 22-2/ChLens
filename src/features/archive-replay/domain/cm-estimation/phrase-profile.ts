@@ -6,6 +6,7 @@ import type { CmPostFeatures } from "./types";
 export interface CmEpisodeRecord {
   /** 同一作品・同一局に限って集計するための識別子。 */
   seriesKey: string;
+  /** 放送日時。同じ値の記録は、分かれていても同じ1回の放送として数える。 */
   broadcastAt: number;
   posts: readonly CmPostFeatures[];
   /**
@@ -25,7 +26,10 @@ export interface CmPhraseProfileEntry {
   /** 集中の前後60秒の投稿数の平均。広告への反応は直後に勢いが落ちやすい。 */
   meanBefore60: number;
   meanAfter60: number;
-  /** 確認済み区間との位置関係で数えた文脈ごとの回数。同じ文がOPとCMに出る場合も分けて残す。 */
+  /**
+   * 確認済み区間との位置関係で分けた、文脈ごとの放送回の数。同じ文がOPとCMに出る場合も分けて残す。
+   * 1回の放送で何度集中しても1と数え、その回だけの偶然を繰り返しの根拠にしない。
+   */
   contexts: Record<CmPhraseContext, number>;
   /** 同じ回で前後120秒以内に集中した別の文と、その平均の時間差（秒）。 */
   neighbors: readonly { phraseKey: string; meanDeltaSeconds: number; count: number }[];
@@ -46,11 +50,9 @@ export function buildPhraseProfile(
   const profile = new Map<string, CmPhraseProfileEntry & { totals: Totals }>();
   for (const episode of episodes) {
     const bursts = detectPhraseBursts(episode.posts);
-    const seenInEpisode = new Set<string>();
     for (const burst of bursts) {
       const entry = profile.get(burst.phraseKey) ?? createEntry(burst.phraseKey);
-      if (!seenInEpisode.has(burst.phraseKey)) entry.episodes++;
-      seenInEpisode.add(burst.phraseKey);
+      entry.totals.broadcasts.add(episode.broadcastAt);
       entry.bursts++;
       entry.totals.before += countBetween(
         episode.posts,
@@ -62,7 +64,7 @@ export function buildPhraseProfile(
         burst.firstSeconds,
         burst.firstSeconds + 60,
       );
-      entry.contexts[contextOf(burst, episode.confirmedSegments)]++;
+      entry.totals.contexts[contextOf(burst, episode.confirmedSegments)].add(episode.broadcastAt);
       entry.lastSeenAt = Math.max(entry.lastSeenAt, episode.broadcastAt);
       for (const other of bursts) {
         const delta = other.firstSeconds - burst.firstSeconds;
@@ -81,6 +83,12 @@ export function buildPhraseProfile(
       key,
       {
         ...entry,
+        episodes: totals.broadcasts.size,
+        contexts: {
+          commercial: totals.contexts.commercial.size,
+          program: totals.contexts.program.size,
+          unconfirmed: totals.contexts.unconfirmed.size,
+        },
         meanBefore60: totals.before / entry.bursts,
         meanAfter60: totals.after / entry.bursts,
         neighbors: [...totals.neighbors]
@@ -96,12 +104,12 @@ export function buildPhraseProfile(
 }
 
 export interface CmPhraseKnowledgeParams {
-  /** 確認済みの文脈がこの回数以上そろった文だけを手掛かりにする。 */
+  /** 同じ文脈を、別々の放送でこの回数以上確認できた文だけを手掛かりにする。 */
   minConfirmed: number;
 }
 
 /**
- * 確認済みの区間で一貫して同じ文脈に出た文だけを、推定の手掛かりとして渡す。
+ * 別々の放送の確認済みの区間で、一貫して同じ文脈に出た文だけを、推定の手掛かりとして渡す。
  * OPとCMの両方に出る文は文脈で意味が変わるため、どちらにも入れず単話の根拠に任せる。
  * 未確認の反復は弱い手掛かりに留め、ここでは使わない。
  */
@@ -120,6 +128,10 @@ export function toPhraseKnowledge(
 }
 
 interface Totals {
+  /** 集中が出た放送の日時。 */
+  broadcasts: Set<number>;
+  /** 文脈ごとの、集中が出た放送の日時。 */
+  contexts: Record<CmPhraseContext, Set<number>>;
   before: number;
   after: number;
   neighbors: Map<string, { sum: number; count: number }>;
@@ -135,7 +147,13 @@ function createEntry(phraseKey: string): CmPhraseProfileEntry & { totals: Totals
     contexts: { commercial: 0, program: 0, unconfirmed: 0 },
     neighbors: [],
     lastSeenAt: Number.NEGATIVE_INFINITY,
-    totals: { before: 0, after: 0, neighbors: new Map() },
+    totals: {
+      broadcasts: new Set(),
+      contexts: { commercial: new Set(), program: new Set(), unconfirmed: new Set() },
+      before: 0,
+      after: 0,
+      neighbors: new Map(),
+    },
   };
 }
 

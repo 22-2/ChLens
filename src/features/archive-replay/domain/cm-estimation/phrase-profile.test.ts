@@ -64,6 +64,63 @@ describe("過去回の定型文の集計", () => {
     expect(unconfirmed.programPhrases.size).toBe(0);
   });
 
+  it("1回の放送で何度集中しても1回と数え、別の回でも確認できるまで手掛かりにしない", () => {
+    const confirmedSegments = [{ startSeconds: 690, endSeconds: 780 }];
+    const first = episode(1, 700, confirmedSegments);
+    const repeated: CmEpisodeRecord = {
+      ...first,
+      posts: [...first.posts, ...crowd(750, "プリオケかえして"), ...crowd(1200, "OPすき")],
+    };
+    const single = buildPhraseProfile([repeated]);
+    expect(single.get("プリオケかえして")).toMatchObject({
+      episodes: 1,
+      bursts: 2,
+      contexts: { commercial: 1, program: 0, unconfirmed: 0 },
+    });
+    const singleKnowledge = toPhraseKnowledge(single);
+    expect(singleKnowledge.adPhrases.size).toBe(0);
+    expect(singleKnowledge.programPhrases.size).toBe(0);
+
+    const both = toPhraseKnowledge(
+      buildPhraseProfile([repeated, episode(2, 460, [{ startSeconds: 450, endSeconds: 540 }])]),
+    );
+    expect(both.adPhrases.has("プリオケかえして")).toBe(true);
+    expect(both.programPhrases.has("opすき")).toBe(true);
+  });
+
+  it("同じ放送の記録が分かれていても、別の回として数えない", () => {
+    const confirmedSegments = [
+      { startSeconds: 690, endSeconds: 780 },
+      { startSeconds: 1090, endSeconds: 1180 },
+    ];
+    const profile = buildPhraseProfile([
+      episode(1, 700, confirmedSegments),
+      episode(1, 1100, confirmedSegments),
+    ]);
+    expect(profile.get("プリオケかえして")).toMatchObject({
+      episodes: 1,
+      bursts: 2,
+      contexts: { commercial: 1, program: 0, unconfirmed: 0 },
+    });
+    expect(toPhraseKnowledge(profile).adPhrases.size).toBe(0);
+  });
+
+  it("2回のCMで確認できた文でも、本編で一度でも集中していれば手掛かりにしない", () => {
+    const first = episode(1, 700, [{ startSeconds: 690, endSeconds: 780 }]);
+    const profile = buildPhraseProfile([
+      { ...first, posts: [...first.posts, ...crowd(1200, "プリオケかえして")] },
+      episode(2, 460, [{ startSeconds: 450, endSeconds: 540 }]),
+    ]);
+    expect(profile.get("プリオケかえして")!.contexts).toEqual({
+      commercial: 2,
+      program: 1,
+      unconfirmed: 0,
+    });
+    const knowledge = toPhraseKnowledge(profile);
+    expect(knowledge.adPhrases.has("プリオケかえして")).toBe(false);
+    expect(knowledge.programPhrases.has("プリオケかえして")).toBe(false);
+  });
+
   it("別作品・別局の回を混ぜない", () => {
     expect(() =>
       buildPhraseProfile([episode(1, 700), { ...episode(2, 460), seriesKey: "作品B/局A" }]),
