@@ -317,11 +317,14 @@
   justify-content: space-between;
   gap: 8px;
   box-sizing: border-box;
-  padding: 7px 10px;
+  /* 左は枠線の3pxと合わせて8pxにし、題名の列と文字の左端をそろえる。右は作成日時の列に合わせる。 */
+  padding: 7px 12px 7px 5px;
   border: 0;
-  border-left: 4px solid var(--data-table-divider-accent, transparent);
-  border-bottom: 1px solid var(--sys-color-border);
-  background: transparent;
+  /* 内側の影で描くと、表示倍率によっては下端にも色が漏れるため、枠線で描く。 */
+  border-left: 3px solid var(--data-table-divider-accent, transparent);
+  /* 変更理由: 面を付けず上下の線だけで区切ると、行の罫線と混ざって見出しに見えなかった。
+     淡い面で区切り、線は重ねない。 */
+  background: var(--sys-color-surface-muted);
   color: var(--sys-color-text);
   font: inherit;
   font-size: var(--sys-font-size-sm);
