@@ -146,6 +146,8 @@
   /* 変更理由: IDの多投稿は返信数の強調（注目）とは意味が違うため、返信数の色を変えても
      つられて変わらないよう専用のトークンにする。値は従来どおり赤。 */
   --sys-color-res-id-hot: var(--ref-color-red-600);
+  --sys-color-status-active-bg: var(--ref-color-blue-800);
+  --sys-color-status-active-fg: var(--ref-color-neutral-0);
   /* 未読数は塗りつぶさず淡い面に載せ、件数の多い一覧でもスレタイより目立たせない。 */
   --sys-color-unread-badge-bg: color-mix(in srgb, var(--sys-color-accent-text) 14%, transparent);
   /* 次スレ待機は新しい色を増やさず、通知（warning）と同じ色を別名で使う。 */
@@ -155,6 +157,8 @@
   --sys-color-divider-subtle: var(--ref-color-alpha-black-18);
   --sys-color-status-border: var(--ref-color-alpha-black-12);
   --sys-color-status-item-active: var(--ref-color-alpha-black-14);
+  --sys-color-status-active-item: var(--ref-color-alpha-white-18);
+  --sys-color-status-active-divider: var(--ref-color-alpha-white-35);
   --sys-color-scrim: var(--ref-color-alpha-black-70);
   --sys-color-table-heading-bg: var(--ref-color-neutral-50);
   --sys-color-table-heading-border: var(--ref-color-neutral-1000);
@@ -305,6 +309,8 @@
   --sys-color-res-id-muted: var(--ref-color-dark-neutral-600);
   --sys-color-res-id-cool: var(--ref-color-dark-blue-300);
   --sys-color-res-id-hot: var(--ref-color-dark-red-600);
+  --sys-color-status-active-bg: var(--ref-color-dark-blue-600);
+  --sys-color-status-active-fg: var(--ref-color-neutral-0);
   --sys-color-unread-badge-bg: color-mix(in srgb, var(--sys-color-accent-text) 18%, transparent);
   /* 次スレ待機は新しい色を増やさず、通知（warning）と同じ色を別名で使う。 */
   --sys-color-status-waiting-bg: var(--sys-color-warning-surface);
@@ -313,6 +319,8 @@
   --sys-color-divider-subtle: var(--ref-color-alpha-white-18);
   --sys-color-status-border: var(--ref-color-alpha-white-08);
   --sys-color-status-item-active: var(--ref-color-alpha-black-14);
+  --sys-color-status-active-item: var(--ref-color-alpha-white-18);
+  --sys-color-status-active-divider: var(--ref-color-alpha-white-18);
   --sys-color-scrim: var(--ref-color-alpha-black-70);
   --sys-color-table-heading-bg: var(--ref-color-dark-neutral-50);
   --sys-color-table-heading-border: var(--ref-color-dark-neutral-300);
@@ -531,6 +539,8 @@
   --sys-color-focus-ring: var(--ref-accent-base);
   --sys-color-selection: color-mix(in srgb, var(--ref-accent-base) 28%, transparent);
   --sys-color-settings-active-bg: color-mix(in srgb, var(--ref-accent-base) 14%, transparent);
+  --sys-color-status-active-bg: var(--ref-accent-base);
+  --sys-color-status-active-fg: var(--ref-accent-fg);
   --sys-color-accent-text-on-tint: color-mix(
     in srgb,
     var(--ref-accent-base) 54%,
@@ -561,6 +571,8 @@
   --sys-color-focus-ring: var(--sys-color-accent-text);
   --sys-color-selection: color-mix(in srgb, var(--ref-accent-base) 40%, transparent);
   --sys-color-settings-active-bg: color-mix(in srgb, var(--ref-accent-base) 40%, transparent);
+  --sys-color-status-active-bg: var(--ref-accent-base);
+  --sys-color-status-active-fg: var(--ref-accent-fg);
   --sys-color-accent-text-on-tint: var(--sys-color-accent-text);
   /* レス番号・リンク・IDの色の起点は文字として使う強調色なので、アクセントの文字用の色に揃える。 */
   --sys-color-res-num: var(--sys-color-accent-text);
