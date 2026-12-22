@@ -144,7 +144,7 @@ describe("ResPopup", () => {
     expect(copiedText).toContain("https://example.com/test/read.cgi/board/123/");
   });
 
-  it("hard-ngのレスをIDとアンカーのポップアップおよびコピーから除く", () => {
+  it("hard-ngのレスをIDのポップアップとコピーから除き、アンカーのプレビューには出す", () => {
     vi.spyOn(container.config, "get").mockImplementation((key) =>
       key === "display_ng" ? "hard-ng" : "default",
     );
@@ -179,7 +179,7 @@ describe("ResPopup", () => {
       </NgStatusProvider>,
     );
     expect(screen.getByText("表示本文")).toBeInTheDocument();
-    expect(screen.queryByText("非表示本文")).not.toBeInTheDocument();
+    expect(screen.getByText("非表示本文")).toBeInTheDocument();
   });
 
   it("NGを一時解除するとhard-ngのレスもポップアップへ戻る", () => {

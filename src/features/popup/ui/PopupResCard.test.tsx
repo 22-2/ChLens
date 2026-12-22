@@ -88,6 +88,7 @@ function PopupResCard({
   disableRepClick,
   isHighlighted,
   isFocused,
+  showNgContent,
   onOpenRootReplyTree = () => {},
   // 既定では起点が自分自身（遡る先がない）とみなす。
   resolveReplyTreeRoot = (resNum) => resNum,
@@ -112,6 +113,7 @@ function PopupResCard({
         disableRepClick={disableRepClick}
         isHighlighted={isHighlighted}
         isFocused={isFocused}
+        showNgContent={showNgContent}
       />
     </PopupResCardScope>
   );
@@ -296,6 +298,34 @@ describe("PopupResCard", () => {
 
     expect(container.querySelector(".res")).not.toBeInTheDocument();
   });
+
+  it.each(["hard-ng", "soft-ng"])(
+    "showNgContentなら%sでもNGレスの本文を表示する",
+    (displayMode) => {
+      ngMocks.configValue = displayMode;
+      const { container } = render(
+        <NgStatusProvider>
+          <PopupResCard
+            res={{ ...BASE_RES, ng: { type: "word" } }}
+            showNgContent
+            messageProtocol="https:"
+            anchorPreviewDepth={0}
+            onUrlClick={() => {}}
+            onUrlContextMenu={() => {}}
+            onIdLinkClick={() => {}}
+            onAnchorClick={() => {}}
+            onAnchorHover={() => {}}
+            onAnchorLeave={() => {}}
+          />
+        </NgStatusProvider>,
+      );
+
+      expect(container.querySelector(".res__body")).toBeInTheDocument();
+      expect(container.querySelector(".res__badge--ng")).toBeInTheDocument();
+      // もともと隠していないので、隠す状態に戻すボタンは出さない。
+      expect(container.querySelector(".res__ng-hide")).toBeNull();
+    },
+  );
 
   it("highlight-ngではNGレスの本文を表示し、強調クラスを付ける", () => {
     ngMocks.configValue = "highlight-ng";

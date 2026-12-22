@@ -22,7 +22,15 @@ import { shouldOpenReplyTreeOnTap } from "src/view/browser/utils/reply-tap";
 import { decodeResponseHtml } from "src/view/browser/utils/response-format";
 
 export const PopupResCard: React.FC<StaticResCardProps> = React.memo(
-  ({ res, anchorPreviewDepth, repIndex, disableRepClick, isHighlighted, isFocused }) => {
+  ({
+    res,
+    anchorPreviewDepth,
+    repIndex,
+    disableRepClick,
+    isHighlighted,
+    isFocused,
+    showNgContent = false,
+  }) => {
     const {
       messageProtocol,
       idIndex,
@@ -45,7 +53,6 @@ export const PopupResCard: React.FC<StaticResCardProps> = React.memo(
       onAnchorLeave,
       onContextMenu,
     } = usePopupResCardShared();
-    const isImageBlurred = blurredResNums?.has(res.num);
     const isOwn = ownResNums?.has(res.num);
     const isReplyToOwn = replyToOwnResNums?.has(res.num);
     const { window: viewWindow } = useViewSurface();
@@ -88,16 +95,21 @@ export const PopupResCard: React.FC<StaticResCardProps> = React.memo(
     const isNgHighlighted = isNgMatched && ngDisplayMode === "highlight-ng";
     const [isNgRevealed, setIsNgRevealed] = useState(false);
     const canRevealNg = ngDisplayMode === "soft-ng";
+    const isHardNg = isNgActive && ngDisplayMode === "hard-ng";
+    // 画像が理由のNGは、画像そのものが見たくない対象なので、かざしただけでは見せずにぼかしておく。
+    const isImageBlurred =
+      blurredResNums?.has(res.num) ||
+      (showNgContent && isNgActive && res.ng?.type === "SimilarImage");
     // 表示方式の変更後に以前の一時表示を引き継がず、各方式のNG方針を保つ。
     // 描画中に state を直すのは、effect で直すと一度古い表示が描かれるため。条件が偽になるので再描画は一度で終わる。
     if (!canRevealNg && isNgRevealed) {
       setIsNgRevealed(false);
     }
-    if (isNgActive && ngDisplayMode === "hard-ng") {
+    if (isHardNg && !showNgContent) {
       // 通常レスと同じhard-ngを適用し、ポップアップだけから本文を覗けないようにする。
       return null;
     }
-    if (isNgActive && canRevealNg && !isNgRevealed) {
+    if (isNgActive && canRevealNg && !isNgRevealed && !showNgContent) {
       return (
         <article
           className="res res--ng-placeholder"
@@ -134,7 +146,9 @@ export const PopupResCard: React.FC<StaticResCardProps> = React.memo(
           .join(" ")}
         onClick={(event) => {
           // 表示中のツリーと同じ起点なら、同じ内容を重ねて開かない。
+          // 完全非表示のレスは返信ツリーに含まれず、開いても中身が空になる。
           if (
+            isHardNg ||
             displayedTreeRootResNum === treeRootResNum ||
             !shouldOpenReplyTreeOnTap(event, res.message, repCount)
           )
@@ -305,4 +319,6 @@ export interface StaticResCardProps {
   isHighlighted?: boolean;
   /** 操作の起点になった元レスを、参照元より薄く強調する。 */
   isFocused?: boolean;
+  /** NGのレスも、NGの表示方式にかかわらず本文を表示する。 */
+  showNgContent?: boolean;
 }

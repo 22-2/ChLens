@@ -185,6 +185,7 @@ export async function verifySimilarImageNgResponseAction(
       `名無し<>sage<>2026/10/02(金) 12:00:00 ID:local001<>元の画像 ${localBoard.origin}/img/1.png<>ローカルテストスレッド`,
       `名無し<>sage<>2026/10/02(金) 12:01:00 ID:local002<>再圧縮 ${localBoard.origin}/img/2.png<>`,
       `名無し<>sage<>2026/10/02(金) 12:02:00 ID:local003<>別の画像 ${localBoard.origin}/img/3.png<>`,
+      "名無し<>sage<>2026/10/02(金) 12:03:00 ID:local004<>&gt;&gt;1 への返信<>",
     ].join("\n"),
   );
 
@@ -216,6 +217,13 @@ export async function verifySimilarImageNgResponseAction(
 
   // 似た画像（元の画像・再圧縮した画像）を含むレスだけが対象になる。
   await expect(panel.locator('[data-res-num="3"]')).toContainText("別の画像");
+  // 赤いアンカーにかざすと隠したレスも読めるが、NGの理由になった画像はぼかしたままにする。
+  await article(4).locator("a.anchor--ng-target").hover();
+  const preview = page.locator(".anchor-preview");
+  await expect(preview.locator(".res__body")).toContainText("元の画像");
+  await expect(preview.locator(".res__thumb--image")).toHaveClass(/res__thumb--blurred/);
+  await page.mouse.move(0, 0);
+  await expect(preview).toHaveCount(0);
   if (action === "hide") {
     await expect(article(1)).toHaveCount(0);
     await expect(article(2)).toHaveCount(0);
