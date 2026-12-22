@@ -36,6 +36,6 @@ test("返信ツリーとIDポップアップで同じ宛先への複数返信ID�
   await popup.getByRole("button", { name: "閉じる", exact: true }).click();
   await responses.locator('[data-res-num="2"] .res__id').click();
   await expect(popup.locator(".res__id--repeated-reply")).toHaveCount(2);
-  // ID全体の投稿数は既存の値を維持する。
-  await expect(popup.locator(".res__id").first()).toContainText("(3)");
+  // 本文のレスと同じく、ID全体で何番目の投稿かを件数と並べて示す。
+  await expect(popup.locator(".res__id").first()).toContainText("(1/3)");
 });
