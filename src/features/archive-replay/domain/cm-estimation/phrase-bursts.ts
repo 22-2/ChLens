@@ -34,7 +34,7 @@ export const DEFAULT_CM_PHRASE_BURST_PARAMS: CmPhraseBurstParams = {
 
 /**
  * 同じ文を異なるIDが短時間に投稿した集中を探す。
- * 広告やOPへの定型の反応、台詞の復唱がこの形で現れる。窓は5秒ずつ重ねて調べ、
+ * 広告やOPへの定型の反応、台詞の復唱がこの形で現れる。窓を重ねて調べ、
  * 窓をまたいで続く同じ集中は一度だけ数える。IDが不明な投稿は人数に数えない。
  */
 export function detectPhraseBursts(
@@ -72,7 +72,13 @@ function findBurstsOfPhrase(
     params.windowSeconds +
     params.stepSeconds;
   const lastOffset = sorted.at(-1)!.offsetSeconds;
+  // 刻みの窓だけでは、窓の長さに収まる集中でも境目をまたぐと人数が割れて数え漏れる。
+  // 各投稿から始まる窓も調べれば、窓の長さに収まる組み合わせは必ずどれかにそろう。
+  const starts = new Set(sorted.map((post) => post.offsetSeconds));
   for (let start = Math.max(0, firstWindow); start <= lastOffset; start += params.stepSeconds) {
+    starts.add(start);
+  }
+  for (const start of [...starts].sort((a, b) => a - b)) {
     const end = start + params.windowSeconds;
     const inWindow = sorted.filter(
       (post) => post.offsetSeconds >= start && post.offsetSeconds < end,

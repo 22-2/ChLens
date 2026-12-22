@@ -26,6 +26,20 @@ describe("定型文の集中", () => {
     });
   });
 
+  it("集計窓の境目をまたいでも、15秒以内にそろった3 IDを数え漏らさない", () => {
+    // 5秒刻みの窓は [860, 875) と [865, 880) になり、どちらにも3人がそろわない。
+    const within = [
+      say(863.2, "広告の題名", "aaaa0001"),
+      say(872.4, "広告の題名", "aaaa0002"),
+      say(876.1, "広告の題名", "aaaa0003"),
+    ];
+    const bursts = detectPhraseBursts(within);
+    expect(bursts).toHaveLength(1);
+    expect(bursts[0]).toMatchObject({ firstSeconds: 863.2, authorCount: 3, postCount: 3 });
+    const beyond = [...within.slice(0, 2), say(878.3, "広告の題名", "aaaa0003")];
+    expect(detectPhraseBursts(beyond)).toEqual([]);
+  });
+
   it("同じIDの連投やIDが不明な投稿で人数を水増ししない", () => {
     const posts = [
       say(100, "連投", "same0001"),
