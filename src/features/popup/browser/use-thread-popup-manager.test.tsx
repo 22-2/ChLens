@@ -811,7 +811,7 @@ describe("thread popup manager integration", () => {
     expect(screen.getAllByText(">>10 への返信ツリー")).toHaveLength(1);
 
     const firstTreePopup = document.querySelectorAll(".res-popup")[0] as HTMLElement;
-    fireEvent.click(within(firstTreePopup).getAllByText("ID:AAA(2)")[0]);
+    fireEvent.click(within(firstTreePopup).getAllByText("ID:AAA(1/2)")[0]);
 
     expect(document.querySelectorAll(".res-popup")).toHaveLength(2);
     expect(screen.getByText(">>10 への返信ツリー")).toBeInTheDocument();
@@ -820,7 +820,7 @@ describe("thread popup manager integration", () => {
     fireEvent.click(within(firstIdPopup).getByText("返信(1)"));
 
     const nestedTreePopup = document.querySelectorAll(".res-popup")[2] as HTMLElement;
-    fireEvent.click(within(nestedTreePopup).getAllByText("ID:AAA(2)")[0]);
+    fireEvent.click(within(nestedTreePopup).getAllByText("ID:AAA(1/2)")[0]);
 
     // ID popup配下の返信popupからさらにID popupを開いても、既存の祖先枝は残ること。
     expect(document.querySelectorAll(".res-popup")).toHaveLength(4);
@@ -846,7 +846,7 @@ describe("thread popup manager integration", () => {
     fireEvent.click(screen.getByRole("button", { name: "ID親チェーンを開く" }));
 
     const firstTreePopup = document.querySelectorAll(".res-popup")[0] as HTMLElement;
-    fireEvent.click(within(firstTreePopup).getAllByText("ID:AAA(2)")[0]);
+    fireEvent.click(within(firstTreePopup).getAllByText("ID:AAA(1/2)")[0]);
 
     const firstIdPopup = document.querySelectorAll(".res-popup")[1] as HTMLElement;
     fireEvent.click(within(firstIdPopup).getByText("返信(1)"));

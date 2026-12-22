@@ -105,6 +105,12 @@ describe("ResPopup", () => {
     vi.restoreAllMocks();
   });
 
+  it("IDの横に本文と同じ「何番目/件数」を表示する", () => {
+    const { container } = render(<ResPopup {...BASE_PROPS} />);
+    const ids = [...container.ownerDocument.querySelectorAll(".res__id")];
+    expect(ids.map((element) => element.textContent)).toEqual(["ID:AAA(1/2)", "ID:AAA(2/2)"]);
+  });
+
   it("返信先プレビューなどで開くIDポップアップにも「ツリー先頭から」を表示する", () => {
     const onOpenRootReplyTree = vi.fn();
     render(

@@ -5,6 +5,7 @@ import fs from "fs-extra";
 import path from "path";
 import { defineConfig, lazyPlugins, Plugin } from "vite-plus";
 
+import { createExtensionManifest, type ExtensionManifest } from "./scripts/extension-manifest";
 import { webPreviewProxyPlugin } from "./scripts/web-preview-proxy";
 import type { ChlensBuildInfo } from "./src/app/build-info";
 
@@ -178,31 +179,13 @@ function manifestPlugin(platform: string, outputDir: string): Plugin {
     async buildStart() {
       if (platform === "tauri") return;
       await fs.ensureDir(outputDir);
-      const m = await fs.readJson("src/manifest.json");
+      const source = (await fs.readJson("src/manifest.json")) as ExtensionManifest;
+      const manifest =
+        platform === "chrome" || platform === "firefox"
+          ? createExtensionManifest(platform, source)
+          : source;
 
-      if (platform === "chrome") {
-        m.permissions = m.permissions.filter(
-          (v: string) => !["webRequest", "webRequestBlocking"].includes(v),
-        );
-        delete m.background.scripts;
-        delete m.applications;
-      } else if (platform === "firefox") {
-        m.manifest_version = 2;
-        delete m.update_url;
-        delete m.minimum_chrome_version;
-        m.content_security_policy = m.content_security_policy.extension_pages;
-        delete m.incognito;
-        m.permissions = m.permissions.filter((v: string) => !["declarativeNetRequest"].includes(v));
-        delete m.declarative_net_request;
-        delete m.background.service_worker;
-        m.permissions.push(...m.host_permissions);
-        delete m.host_permissions;
-        m.browser_action = m.action;
-        delete m.action;
-        m.web_accessible_resources = m.web_accessible_resources[0].resources;
-      }
-
-      await fs.writeJson(`${outputDir}/manifest.json`, m, { spaces: 2 });
+      await fs.writeJson(`${outputDir}/manifest.json`, manifest, { spaces: 2 });
     },
   };
 }

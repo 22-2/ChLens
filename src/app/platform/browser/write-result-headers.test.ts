@@ -7,6 +7,9 @@ import { GET_WRITE_RESULT_HEADERS_MESSAGE } from "src/app/platform/browser/write
 import { describe, expect, it, vi } from "vite-plus/test";
 import type browser from "webextension-polyfill";
 
+const loggerMock = vi.hoisted(() => ({ error: vi.fn() }));
+vi.mock("src/app/logger", () => ({ createLogger: () => loggerMock }));
+
 type Details = browser.WebRequest.OnHeadersReceivedDetailsType;
 
 function createDetails(overrides: Partial<Details> = {}): Details {
@@ -88,5 +91,14 @@ describe("書き込み結果ヘッダーの控え", () => {
     );
     addListener.mock.calls[0][0](createDetails());
     expect(store.take(10, 3).resNum).toBe("42");
+  });
+
+  it("webRequestを使えないときは例外にせず、原因をログに残す", () => {
+    startWriteResultHeaderCapture(undefined, new WriteResultHeaderStore());
+
+    expect(loggerMock.error).toHaveBeenCalledExactlyOnceWith(
+      expect.stringContaining("webRequest"),
+      { urls: ["*://*/test/bbs.cgi*"] },
+    );
   });
 });
