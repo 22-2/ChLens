@@ -117,6 +117,23 @@ describe("NextThreadSearchDialog", () => {
     expect(document.body.querySelector(":scope > .browser-dialog-content")).toBeNull();
   });
 
+  it("本流スレへの移動前は、次スレとは別の案内と残り秒数を表示する", () => {
+    const onClose = vi.fn();
+    render(
+      <NextThreadSearchDialog
+        state={READY_STATE_WITH_SCORE}
+        autoMoveCountdown={5}
+        autoMoveKind="mainstream"
+        onClose={onClose}
+        onSelect={() => {}}
+      />,
+    );
+    const dialog = screen.getByRole("dialog", { name: "勢いのある本流スレが見つかりました" });
+    expect(dialog).toHaveTextContent("あと 5秒で本流スレへ自動移動します。");
+    fireEvent.click(screen.getByRole("button", { name: "自動移動をキャンセル" }));
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
   it("スコアの数値だけを専用要素で表示する", async () => {
     const shell = document.createElement("div");
     shell.className = "browser-shell";

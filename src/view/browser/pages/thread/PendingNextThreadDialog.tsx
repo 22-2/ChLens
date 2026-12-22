@@ -25,6 +25,7 @@ export const PendingNextThreadDialog: React.FC<PendingNextThreadDialogProps> = (
       error: null,
     }}
     autoMoveCountdown={move.remainingSeconds}
+    autoMoveKind={move.kind}
     onClose={onClose}
     onSelect={onSelect}
   />

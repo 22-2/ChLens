@@ -424,6 +424,30 @@ describe("移動後の本流監視の移動先制約", () => {
   });
 });
 
+describe("自分で開いたスレの本流監視の移動先制約", () => {
+  const now = (BASE_TIMESTAMP + 100) * 1000;
+  const opened = thread("架空の月面探検隊 ★2", 2, { resCount: 20 });
+  const find = (candidate: typeof opened, allowOlderSplit: boolean) =>
+    findMainstreamThreadMatch([opened, candidate], {
+      originalThreadUrl: opened.url,
+      originalThreadTitle: opened.title,
+      currentThreadUrl: opened.url,
+      allowOlderSplit,
+      mode: "balanced",
+      now,
+    });
+
+  it("先に立った同じ番号の分裂スレは、許可したときだけ候補にする", () => {
+    const olderSplit = thread("架空の月面探検隊 ★2", 1, { resCount: 100 });
+    expect(find(olderSplit, true)?.thread.url).toBe(olderSplit.url);
+    expect(find(olderSplit, false)).toBeNull();
+  });
+
+  it("先に立った番号違いのスレへは、勢いが高くても戻らない", () => {
+    expect(find(thread("架空の月面探検隊 ★1", 1, { resCount: 900 }), true)).toBeNull();
+  });
+});
+
 describe("http:// で書かれた次スレ案内", () => {
   it.each(MODES)("%s では https:// の板一覧にある番号なしの反省会スレへ移動する", (mode) => {
     const source = thread("【TX】アイカツ!(再)→ポケモン(終)", 0);

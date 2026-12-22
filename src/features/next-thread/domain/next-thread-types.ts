@@ -67,6 +67,11 @@ export interface MainstreamSearchOptions {
   mode?: AutoNextThreadMode;
   minimumResCount?: number;
   responseLimit?: number | null;
+  /**
+   * 元スレより先に立ったスレも、同じ番号の分裂スレなら候補に含めるか。
+   * 利用者が自分で開いたスレは分裂の後発側かもしれず、本流が先に立っていることがある。
+   */
+  allowOlderSplit?: boolean;
   momentumRatio?: number;
   previousThreads?: readonly IThread[];
   previousObservedAt?: number;

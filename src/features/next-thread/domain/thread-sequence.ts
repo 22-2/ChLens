@@ -60,6 +60,13 @@ export function hasAdjacentNonExplicitNumber(
   );
 }
 
+/** 番号なし同士、または同じ番号同士か。分裂したスレを前後のスレと区別する。 */
+export function hasSameSequenceNumber(leftTitle: string, rightTitle: string): boolean {
+  const left = extractThreadSequenceNumber(leftTitle);
+  const right = extractThreadSequenceNumber(rightTitle);
+  return left.hasNumber === right.hasNumber && left.value === right.value;
+}
+
 export function extractThreadTimestamp(url: string): number {
   const resolved = resolveBoardUrlForBrowser(url);
   if (resolved?.type !== "thread" || !/^\d+$/.test(resolved.threadId)) return 0;

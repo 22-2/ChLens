@@ -25,6 +25,8 @@ interface NextThreadSearchDialogProps {
   onClose: () => void;
   onSelect: (candidate: ThreadSearchCandidate) => void;
   autoMoveCountdown?: number | null;
+  /** 自動移動の確認で、次スレと本流スレのどちらへ移るか。 */
+  autoMoveKind?: "next" | "mainstream";
 }
 
 const EVIDENCE_LABELS: Partial<Record<NextThreadEvidence, string>> = {
@@ -59,6 +61,7 @@ export const NextThreadSearchDialog: React.FC<NextThreadSearchDialogProps> = ({
   onClose,
   onSelect,
   autoMoveCountdown = null,
+  autoMoveKind = "next",
 }) => {
   const [portalContainer, setPortalContainer] = useState<HTMLElement | null>(null);
   const contentRef = useRef<HTMLDivElement>(null);
@@ -74,6 +77,7 @@ export const NextThreadSearchDialog: React.FC<NextThreadSearchDialogProps> = ({
     candidate: ThreadSearchCandidate;
   } | null>(null);
   const isAutoMovePrompt = autoMoveCountdown != null;
+  const isMainstreamPrompt = isAutoMovePrompt && autoMoveKind === "mainstream";
   const isOpen = state.status !== "idle" || isAutoMovePrompt;
   const isSearching = state.status === "searching";
   const isReady = state.status === "ready";
@@ -131,11 +135,13 @@ export const NextThreadSearchDialog: React.FC<NextThreadSearchDialogProps> = ({
           tabIndex={-1}
         >
           <Dialog.Title className="browser-dialog-title">
-            {isAutoMovePrompt
-              ? "次スレ候補が見つかりました"
-              : isRelatedSearch
-                ? "関連スレを検索"
-                : "次スレ候補を検索"}
+            {isMainstreamPrompt
+              ? "勢いのある本流スレが見つかりました"
+              : isAutoMovePrompt
+                ? "次スレ候補が見つかりました"
+                : isRelatedSearch
+                  ? "関連スレを検索"
+                  : "次スレ候補を検索"}
           </Dialog.Title>
           <Dialog.Description className="browser-dialog-description">
             {isAutoMovePrompt ? (
@@ -145,7 +151,9 @@ export const NextThreadSearchDialog: React.FC<NextThreadSearchDialogProps> = ({
                 <strong className="next-thread-search-dialog__countdown">
                   {autoMoveCountdown}秒
                 </strong>
-                で1番目の候補へ自動移動します。候補を選ぶとすぐに移動します。
+                {isMainstreamPrompt
+                  ? "で本流スレへ自動移動します。キャンセルするとこのスレに留まります。"
+                  : "で1番目の候補へ自動移動します。候補を選ぶとすぐに移動します。"}
               </>
             ) : (
               <>
@@ -177,7 +185,13 @@ export const NextThreadSearchDialog: React.FC<NextThreadSearchDialogProps> = ({
           {isReady && state.candidates.length > 0 ? (
             <ol
               className="next-thread-search-dialog__candidate-list"
-              aria-label={isRelatedSearch ? "関連スレ・次スレ候補一覧" : "次スレ候補一覧"}
+              aria-label={
+                isMainstreamPrompt
+                  ? "本流スレ候補一覧"
+                  : isRelatedSearch
+                    ? "関連スレ・次スレ候補一覧"
+                    : "次スレ候補一覧"
+              }
             >
               {state.candidates.map((candidate, index) => {
                 const evidenceLabels = getEvidenceLabels(candidate);

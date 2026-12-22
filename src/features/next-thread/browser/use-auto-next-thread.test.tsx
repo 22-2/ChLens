@@ -1,11 +1,12 @@
 import "@testing-library/jest-dom/vitest";
 
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { resetMainstreamWatchStoreForTest } from "src/features/next-thread/browser/mainstream-watch-store";
 import { useAutoNextThread } from "src/features/next-thread/browser/use-auto-next-thread";
 import type { AutoNextThreadMode } from "src/features/next-thread/domain/next-thread-search";
 import { container } from "src/service-container/index";
 import type { IThread } from "src/service-container/interfaces";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from "vite-plus/test";
 
 function createThread(
   overrides: Partial<IThread> & Pick<IThread, "title" | "url" | "resCount" | "createdAt">,
@@ -37,7 +38,7 @@ function AutoNextThreadHarness({
   skipMoveDelay = true,
   onFollowThread,
   onSearchExhausted,
-  watchStoreKey,
+  watchOpenedThread,
 }: {
   autoRefreshEnabled?: boolean;
   featureEnabled?: boolean;
@@ -52,9 +53,9 @@ function AutoNextThreadHarness({
   skipMoveDelay?: boolean;
   onFollowThread: (thread: Pick<IThread, "title" | "url">) => void;
   onSearchExhausted?: () => void;
-  watchStoreKey?: string;
+  watchOpenedThread?: boolean;
 }) {
-  const { status } = useAutoNextThread({
+  const { status, pendingMove, cancelPendingMove } = useAutoNextThread({
     autoRefreshEnabled,
     featureEnabled,
     threadUrl,
@@ -69,10 +70,18 @@ function AutoNextThreadHarness({
     canAutoScroll,
     followThread: onFollowThread,
     onSearchExhausted,
-    watchStoreKey,
+    watchOpenedThread,
   });
 
-  return <output data-testid="status">{status}</output>;
+  return (
+    <>
+      <output data-testid="status">{status}</output>
+      <output data-testid="pending-kind">{pendingMove?.kind}</output>
+      <button type="button" onClick={cancelPendingMove}>
+        キャンセル
+      </button>
+    </>
+  );
 }
 
 async function flushPromises(): Promise<void> {
@@ -84,6 +93,7 @@ async function flushPromises(): Promise<void> {
 describe("useAutoNextThread", () => {
   beforeEach(() => {
     vi.useFakeTimers();
+    resetMainstreamWatchStoreForTest();
     container.toast = {
       notify: vi.fn(),
       success: vi.fn(),
@@ -300,11 +310,7 @@ describe("useAutoNextThread", () => {
     };
 
     const view = render(
-      <AutoNextThreadHarness
-        key={originalUrl}
-        watchStoreKey="tab-1"
-        onFollowThread={onFollowThread}
-      />,
+      <AutoNextThreadHarness key={originalUrl} onFollowThread={onFollowThread} />,
     );
     await flushPromises();
     await act(async () => {
@@ -317,7 +323,6 @@ describe("useAutoNextThread", () => {
     view.rerender(
       <AutoNextThreadHarness
         key={nextUrl}
-        watchStoreKey="tab-1"
         threadUrl={nextUrl}
         threadTitle="実況スレ Part.21"
         responseCount={24}
@@ -834,5 +839,189 @@ describe("useAutoNextThread", () => {
     view.rerender(<AutoNextThreadHarness {...props} canAutoScroll />);
     await act(async () => vi.advanceTimersByTimeAsync(5000));
     expect(onFollowThread).toHaveBeenCalledOnce();
+  });
+
+  describe("自分で開いたスレの本流監視", () => {
+    const openedUrl = "https://example.com/test/read.cgi/live/1700000201/";
+    // 本流のほうが先に立っていても移れることを確かめるため、開いたスレより古くする。
+    const mainstreamUrl = "https://example.com/test/read.cgi/live/1700000200/";
+    let getThreads: Mock<typeof container.board.getThreads>;
+
+    beforeEach(() => {
+      let fetchCount = 0;
+      getThreads = vi.fn(async () => {
+        fetchCount += 1;
+        return {
+          threads: [
+            createThread({
+              title: "実況スレ Part.21",
+              url: openedUrl,
+              resCount: 20 + fetchCount,
+              createdAt: 1_700_000_201_000,
+            }),
+            createThread({
+              title: "実況スレ Part.21",
+              url: mainstreamUrl,
+              resCount: 40 + fetchCount * 15,
+              createdAt: 1_700_000_200_000,
+            }),
+          ],
+          message: null,
+        };
+      });
+      container.board = { getThreads, getCachedResCount: vi.fn() };
+    });
+
+    function createProps() {
+      return {
+        threadUrl: openedUrl,
+        // 開いた直後でページ名が未取得でも、板一覧の題名で判定する。
+        threadTitle: "",
+        responseCount: 20,
+        skipMoveDelay: false,
+        watchOpenedThread: true,
+        onFollowThread: vi.fn(),
+      };
+    }
+
+    async function advance(ms: number): Promise<void> {
+      for (let elapsed = 0; elapsed < ms; elapsed += 1_000) {
+        await act(async () => vi.advanceTimersByTimeAsync(1_000));
+      }
+    }
+
+    it("自動更新がONなら監視を始め、5秒の確認後に本流へ移動する", async () => {
+      const props = createProps();
+      render(<AutoNextThreadHarness {...props} />);
+      expect(screen.getByTestId("status")).toHaveTextContent("watching");
+      await advance(14_000);
+      expect(getThreads).not.toHaveBeenCalled();
+
+      await advance(11_000);
+      expect(screen.getByTestId("pending-kind")).toHaveTextContent("mainstream");
+      expect(props.onFollowThread).not.toHaveBeenCalled();
+
+      await advance(6_000);
+      expect(props.onFollowThread).toHaveBeenCalledOnce();
+      expect(props.onFollowThread).toHaveBeenCalledWith(
+        expect.objectContaining({ url: mainstreamUrl }),
+      );
+      // oxlint-disable-next-line unbound-method
+      expect(container.toast.info).toHaveBeenCalledWith("本流スレへ移動しました: 実況スレ Part.21");
+    });
+
+    it("実況中は確認を待たずに本流へ移動する", async () => {
+      const props = createProps();
+      render(<AutoNextThreadHarness {...props} skipMoveDelay />);
+      await advance(25_000);
+      expect(props.onFollowThread).toHaveBeenCalledOnce();
+    });
+
+    it("キャンセルしたスレでは、自動更新を入れ直しても再び提案しない", async () => {
+      const props = createProps();
+      const view = render(<AutoNextThreadHarness {...props} />);
+      await advance(25_000);
+      fireEvent.click(screen.getByRole("button", { name: "キャンセル" }));
+      expect(screen.getByTestId("status")).toHaveTextContent("idle");
+      const requestCount = getThreads.mock.calls.length;
+
+      view.rerender(
+        <AutoNextThreadHarness {...props} autoRefreshEnabled={false} watchOpenedThread={false} />,
+      );
+      view.rerender(<AutoNextThreadHarness {...props} />);
+      await advance(80_000);
+      expect(getThreads).toHaveBeenCalledTimes(requestCount);
+      expect(props.onFollowThread).not.toHaveBeenCalled();
+    });
+
+    it("期限で監視を終え、タブの切り替えでは再開せず自動更新の入れ直しで再開する", async () => {
+      getThreads.mockResolvedValue({ threads: [], message: null });
+      const props = createProps();
+      const view = render(<AutoNextThreadHarness {...props} />);
+      await advance(80_000);
+      expect(screen.getByTestId("status")).toHaveTextContent("idle");
+      const requestCount = getThreads.mock.calls.length;
+      expect(requestCount).toBeGreaterThan(0);
+
+      view.rerender(<AutoNextThreadHarness {...props} autoRefreshEnabled={false} />);
+      view.rerender(<AutoNextThreadHarness {...props} />);
+      await advance(30_000);
+      expect(getThreads).toHaveBeenCalledTimes(requestCount);
+
+      view.rerender(
+        <AutoNextThreadHarness {...props} autoRefreshEnabled={false} watchOpenedThread={false} />,
+      );
+      view.rerender(<AutoNextThreadHarness {...props} />);
+      expect(screen.getByTestId("status")).toHaveTextContent("watching");
+    });
+
+    it("監視中にタブを切り替えても、最初の期限を延ばさず続きから監視する", async () => {
+      getThreads.mockResolvedValue({ threads: [], message: null });
+      const props = createProps();
+      const view = render(<AutoNextThreadHarness {...props} />);
+      await advance(30_000);
+      view.rerender(<AutoNextThreadHarness {...props} autoRefreshEnabled={false} />);
+      expect(screen.getByTestId("status")).toHaveTextContent("idle");
+      await advance(20_000);
+      view.rerender(<AutoNextThreadHarness {...props} />);
+      expect(screen.getByTestId("status")).toHaveTextContent("watching");
+      await advance(30_000);
+      expect(screen.getByTestId("status")).toHaveTextContent("idle");
+    });
+
+    it("自動更新か自動次スレ移動がOFFなら監視しない", async () => {
+      const props = createProps();
+      const view = render(<AutoNextThreadHarness {...props} watchOpenedThread={false} />);
+      await advance(30_000);
+      view.rerender(<AutoNextThreadHarness {...props} featureEnabled={false} />);
+      await advance(30_000);
+      expect(getThreads).not.toHaveBeenCalled();
+    });
+  });
+
+  it("固定タブから別タブへ次スレが開いても、移動先のタブで本流監視を続ける", async () => {
+    const nextUrl = "https://example.com/test/read.cgi/live/1700000201/";
+    container.board = {
+      getThreads: vi.fn().mockResolvedValue({
+        threads: [
+          createThread({
+            title: "実況スレ Part.21",
+            url: nextUrl,
+            resCount: 24,
+            createdAt: 1_700_000_201_000,
+          }),
+        ],
+        message: null,
+      }),
+      getCachedResCount: vi.fn(),
+    };
+    const onFollowThread = vi.fn();
+    const source = (isActive: boolean) => (
+      <AutoNextThreadHarness
+        key="pinned"
+        mode="aggressive"
+        autoRefreshEnabled={isActive}
+        watchOpenedThread
+        onFollowThread={onFollowThread}
+      />
+    );
+    const view = render(source(true));
+    await flushPromises();
+    expect(onFollowThread).toHaveBeenCalledWith(expect.objectContaining({ url: nextUrl }));
+
+    // 固定タブは元のスレのまま裏に残り、次スレは新しいタブの画面として後から作られる。
+    view.rerender(source(false));
+    const opened = render(
+      <AutoNextThreadHarness
+        threadUrl={nextUrl}
+        threadTitle="実況スレ Part.21"
+        responseCount={24}
+        watchOpenedThread
+        onFollowThread={onFollowThread}
+      />,
+    );
+    expect(opened.container.querySelector("[data-testid='status']")).toHaveTextContent("watching");
+    await act(async () => vi.advanceTimersByTimeAsync(80_000));
+    expect(opened.container.querySelector("[data-testid='status']")).toHaveTextContent("idle");
   });
 });

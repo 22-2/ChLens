@@ -18,6 +18,7 @@ import {
   extractThreadTimestamp,
   getThreadSortKey,
   hasAdjacentNonExplicitNumber,
+  hasSameSequenceNumber,
 } from "src/features/next-thread/domain/thread-sequence";
 import { calculateBaseTitleSimilarity } from "src/features/next-thread/domain/title-similarity";
 import type { IThread } from "src/service-container/interfaces";
@@ -30,6 +31,7 @@ function filterMainstreamCandidates(
     currentThreadTitle: string;
     minimumResCount: number;
     responseLimit: number | null;
+    allowOlderSplit: boolean;
   },
 ): CandidateScore[] {
   const {
@@ -39,6 +41,7 @@ function filterMainstreamCandidates(
     currentThreadTitle,
     minimumResCount,
     responseLimit,
+    allowOlderSplit,
   } = options;
   const originalSortKey = extractThreadTimestamp(originalThreadUrl);
   const candidates = threads.filter((thread) => {
@@ -54,7 +57,11 @@ function filterMainstreamCandidates(
       return false;
     }
     const candidateSortKey = extractThreadTimestamp(thread.url);
-    return originalSortKey === 0 || candidateSortKey === 0 || candidateSortKey > originalSortKey;
+    if (originalSortKey === 0 || candidateSortKey === 0 || candidateSortKey > originalSortKey) {
+      return true;
+    }
+    // 先に立ったスレは前のスレかもしれないため、番号が同じ分裂スレだけを許す。
+    return allowOlderSplit && hasSameSequenceNumber(currentThreadTitle, thread.title);
   });
 
   if (isMarkedThread(originalThreadTitle)) {
@@ -109,6 +116,7 @@ export function findMainstreamThreadMatch(
     mode = DEFAULT_CONFIG.auto_next_thread_mode as AutoNextThreadMode,
     minimumResCount = 10,
     responseLimit = null,
+    allowOlderSplit = false,
     momentumRatio = 1.5,
     previousThreads,
     previousObservedAt,
@@ -135,6 +143,7 @@ export function findMainstreamThreadMatch(
     currentThreadTitle: currentThread.title,
     minimumResCount,
     responseLimit,
+    allowOlderSplit,
   });
   const minimumSimilarity = mode === "balanced" ? 0.5 : 0.3;
 
