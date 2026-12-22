@@ -9,10 +9,18 @@ import { ArchiveReplayWindow } from "./ArchiveReplayWindow";
 
 const getThreadMock = vi.hoisted(() => vi.fn());
 const mainThreadSyncPublisher = vi.hoisted(() => vi.fn<() => Promise<void>>());
+const loadCmEpisodesMock = vi.hoisted(() => vi.fn());
 
 vi.mock("src/features/archive-replay/browser/edge-archive-source", () => ({
   fetchEdgeArchive: vi.fn(),
   fetchEdgeCurrentThreads: vi.fn(),
+}));
+
+// jsdomにはIndexedDBがないため、確認済みの回の保存先だけを差し替える。
+vi.mock("src/features/archive-replay/browser/cm-episode-store", () => ({
+  loadCmEpisodes: loadCmEpisodesMock,
+  saveCmEpisode: vi.fn(),
+  deleteCmEpisode: vi.fn(),
 }));
 
 vi.mock("src/service-container", () => ({
@@ -44,6 +52,8 @@ describe("過去実況再生ウィンドウ", () => {
       value: {},
     });
     getThreadMock.mockReset();
+    loadCmEpisodesMock.mockReset();
+    loadCmEpisodesMock.mockResolvedValue([]);
     mainThreadSyncPublisher.mockReset();
     mainThreadSyncPublisher.mockResolvedValue(undefined);
     getThreadMock.mockResolvedValue({
@@ -103,6 +113,74 @@ describe("過去実況再生ウィンドウ", () => {
     fireEvent.click(await screen.findByRole("button", { name: "候補を探し直す" }));
     expect(screen.getByLabelText("開始日時（日本時間）")).toHaveValue("2026-09-16T23:30");
     expect(screen.getByLabelText("終了日時（日本時間）")).toHaveValue("2026-09-16T23:40");
+  });
+
+  it("記録済みの回が2回ある作品のスレを読み込むと、改善版の推定に辞書を使う", async () => {
+    const recorded = (startAt: number) => ({
+      id: `架空の実況:${startAt}`,
+      seriesName: "架空の実況",
+      startAt,
+      durationSeconds: 1_800,
+      segments: [{ startSeconds: 695, endSeconds: 760 }],
+      bursts: [
+        {
+          phraseKey: "架空の広告",
+          startSeconds: 690,
+          firstSeconds: 700,
+          cues: [],
+          before60: 0,
+          after60: 3,
+        },
+      ],
+    });
+    loadCmEpisodesMock.mockResolvedValue([
+      recorded(Date.UTC(2026, 8, 2, 14, 30)),
+      recorded(Date.UTC(2026, 8, 9, 14, 30)),
+    ]);
+    const post = (num: number, date: string, message: string) => ({
+      num,
+      name: "名無し",
+      mail: "",
+      date,
+      message,
+    });
+    getThreadMock.mockResolvedValue({
+      title: "架空の実況 #3",
+      res: [
+        post(1, "2026/09/16(水) 23:30:00", "開始"),
+        post(2, "2026/09/16(水) 23:35:05", "架空の広告"),
+        post(3, "2026/09/16(水) 23:36:00", "CM明け"),
+      ],
+    });
+    render(
+      <ArchiveReplayWindow
+        archiveReplayEventBus={new MemoryArchiveReplayOverlayEventBus()}
+        mainThreadSyncPublisher={mainThreadSyncPublisher}
+        overlayPlatform={
+          {
+            show: vi.fn(async () => {}),
+            hide: vi.fn(async () => {}),
+          } as unknown as CommentOverlayWindowPlatform
+        }
+        seekRequestSubscriber={async () => () => {}}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText("実況スレッドURL"), {
+      target: { value: "https://example.com/thread-a/" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "スレ一覧を読み込む" }));
+    expect(await screen.findByLabelText("作品名")).toHaveValue("架空の実況");
+    expect(screen.getByText("作品の辞書（未使用）")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("推定方式"), { target: { value: "evidence" } });
+    expect(await screen.findByText("作品の辞書（確認済み2回を使用中）")).toBeInTheDocument();
+    expect(await screen.findByText("過去回で広告と確認した文")).toBeInTheDocument();
+
+    // 作品名を消すと、同じ回を辞書なしの推定と見比べられる。
+    fireEvent.change(screen.getByLabelText("作品名"), { target: { value: "" } });
+    expect(await screen.findByText("作品の辞書（未使用）")).toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.queryByText("過去回で広告と確認した文")).not.toBeInTheDocument(),
+    );
   });
 
   it("CM候補は操作するまで飛ばさず、承認後の再進入では自動で飛ばして戻せる", async () => {

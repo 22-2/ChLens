@@ -193,16 +193,19 @@
   font-size: var(--sys-font-size-sm);
 }
 
-.archive-replay-window__cm-panel {
+.archive-replay-window__cm-panel,
+.archive-replay-window__cm-dictionary {
   color: var(--sys-color-text);
   font-size: var(--sys-font-size-sm);
 }
 
-.archive-replay-window__cm-panel summary {
+.archive-replay-window__cm-panel summary,
+.archive-replay-window__cm-dictionary summary {
   cursor: pointer;
 }
 
-.archive-replay-window__cm-panel li {
+.archive-replay-window__cm-panel li,
+.archive-replay-window__cm-dictionary li {
   margin-block: var(--sys-space-2);
 }
 

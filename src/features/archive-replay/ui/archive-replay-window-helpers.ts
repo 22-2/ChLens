@@ -44,6 +44,20 @@ export function formatReplayClock(timestamp: number): string {
   }).format(new Date(timestamp));
 }
 
+/** 記録した回を見分けるための放送日時（日本時間）。 */
+export function formatReplayDate(timestamp: number): string {
+  return new Intl.DateTimeFormat("ja-JP", {
+    timeZone: "Asia/Tokyo",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    // hour12: false では、深夜0時の放送が「24:00」と表示される環境がある。
+    hourCycle: "h23",
+  }).format(new Date(timestamp));
+}
+
 export function resolveArchiveReplayThreadSelection(
   timeline: ArchiveReplayTimeline,
   position: number,

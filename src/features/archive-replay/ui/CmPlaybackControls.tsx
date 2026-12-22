@@ -1,11 +1,13 @@
 import type { Dispatch, SetStateAction } from "react";
 import { Button } from "src/view/browser/ui/Button";
 
+import type { CmDictionaryController } from "../browser/use-cm-dictionary";
 import type { CmSegmentsController } from "../browser/use-cm-segments";
 import type { ArchiveReplayTimeline } from "../domain/archive-replay";
 import type { getCmAdjustedElapsed, resolveCmPlayback } from "../domain/cm-proposal";
 import type { CmSyncAnchor, constraintsFromSyncAnchors } from "../domain/sync-anchors";
 import { formatReplayDuration } from "./archive-replay-window-helpers";
+import { CmDictionaryPanel } from "./CmDictionaryPanel";
 import { CmRecordingControls } from "./CmRecordingControls";
 import { CmSegmentPanel } from "./CmSegmentPanel";
 
@@ -15,6 +17,8 @@ interface Props {
   cmPlayback: ReturnType<typeof resolveCmPlayback>;
   /** CM区間の状態と操作。推定方式の切り替えもここから行う。 */
   cm: CmSegmentsController;
+  /** 確認済みの回から作った、この作品の辞書。 */
+  dictionary: CmDictionaryController;
   lastSkippedCm: string | null;
   setLastSkippedCm: Dispatch<SetStateAction<string | null>>;
   setDismissedCm: Dispatch<SetStateAction<ReadonlySet<string>>>;
@@ -32,6 +36,7 @@ export function CmPlaybackControls({
   cmElapsed,
   cmPlayback,
   cm,
+  dictionary,
   lastSkippedCm,
   setLastSkippedCm,
   setDismissedCm,
@@ -83,6 +88,7 @@ export function CmPlaybackControls({
         approveAll={approveAllCm}
         update={updateCmSegment}
       />
+      <CmDictionaryPanel dictionary={dictionary} segments={cmSegments} method={cm.method} />
       <Button
         className="archive-replay-window__secondary-button"
         onClick={() => {

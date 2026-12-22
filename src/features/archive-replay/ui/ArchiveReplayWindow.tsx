@@ -9,6 +9,7 @@ import {
   MAX_CONCURRENT_BATCH_REQUESTS,
 } from "src/core/util/map-with-concurrency";
 import { publishOverlaySeek } from "src/features/archive-replay/browser/seek-overlay";
+import { useCmDictionary } from "src/features/archive-replay/browser/use-cm-dictionary";
 import { useCmSegments } from "src/features/archive-replay/browser/use-cm-segments";
 import { useReplaySyncAnchors } from "src/features/archive-replay/browser/use-replay-sync-anchors";
 import { useSyncConstraints } from "src/features/archive-replay/browser/use-sync-constraints";
@@ -123,7 +124,15 @@ export function ArchiveReplayWindow({
   );
   const syncConstraints = useSyncConstraints(syncAnchors);
   // 同期点から求めたCM合計は、改善版の推定で組み合わせを選ぶ制約にも使う。
-  const cm = useCmSegments(loadedReplay?.timeline, { constraints: syncConstraints.constraints });
+  const cmDictionary = useCmDictionary(
+    loadedReplay?.timeline,
+    loadedReplay?.titles,
+    preparationQuery,
+  );
+  const cm = useCmSegments(loadedReplay?.timeline, {
+    constraints: syncConstraints.constraints,
+    knowledge: cmDictionary.dictionary.knowledge,
+  });
   const { segments: cmSegments, activityCounts } = cm;
   const [playing, setPlaying] = useState(false);
   const [followMode, setFollowMode] = useState<"off" | "live" | "position">("live");
@@ -977,6 +986,7 @@ export function ArchiveReplayWindow({
           syncOffset={0}
           seek={seek}
           cm={cm}
+          dictionary={cmDictionary}
           recordSyncAnchor={recordSyncAnchor}
         />
       ) : null}
