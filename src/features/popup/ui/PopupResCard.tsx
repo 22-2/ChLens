@@ -77,7 +77,10 @@ export const PopupResCard: React.FC<StaticResCardProps> = React.memo(
     const repClassName = `res__rep res__rep--${replyHeat === "none" ? "link" : replyHeat}`;
     // idIndex が渡された場合のみ同一IDのレス数を表示してクリック可能にする
     const isRepeatedReply = useIsRepeatedReply(res.num);
-    const idCount = res.id ? (idIndex?.get(res.id)?.size ?? 0) : 0;
+    const sameIdResNums = res.id ? idIndex?.get(res.id) : undefined;
+    const idCount = sameIdResNums?.size ?? 0;
+    // 本文と同じ「何番目/件数」で表示する。索引はレスの登場順に追加されるため、集合内の順番がそのまま何番目かになる。
+    const idPos = sameIdResNums ? [...sameIdResNums].indexOf(res.num) + 1 : 0;
 
     // NG 判定は ResItem と同じロジック
     const isNgMatched = res.ng != null || res.class?.includes("ng");
@@ -206,7 +209,7 @@ export const PopupResCard: React.FC<StaticResCardProps> = React.memo(
                 </span>
               ) : null}
               {res.id}
-              {idCount >= 2 && `(${idCount})`}
+              {idCount >= 2 && `(${idPos}/${idCount})`}
             </span>
           )}
           <ResDate rawDate={res.date ?? res.other ?? ""} />
