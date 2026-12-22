@@ -193,10 +193,90 @@
   font-size: var(--sys-font-size-sm);
 }
 
-.archive-replay-window__seek-row > input[type="range"] {
+.archive-replay-window__cm-panel,
+.archive-replay-window__cm-dictionary {
+  color: var(--sys-color-text);
+  font-size: var(--sys-font-size-sm);
+}
+
+.archive-replay-window__cm-panel summary,
+.archive-replay-window__cm-dictionary summary {
+  cursor: pointer;
+}
+
+.archive-replay-window__cm-panel li,
+.archive-replay-window__cm-dictionary li {
+  margin-block: var(--sys-space-2);
+}
+
+.archive-replay-window__cm-reasons {
+  display: grid;
+  gap: var(--sys-space-1);
+  margin: var(--sys-space-2) 0;
+}
+
+.archive-replay-window__cm-reasons div {
+  display: flex;
+  gap: var(--sys-space-2);
+}
+
+.archive-replay-window__cm-reasons dt {
+  color: var(--sys-color-text-muted);
+}
+
+.archive-replay-window__cm-reasons dd {
+  margin: 0;
+}
+
+.archive-replay-window__cm-proposal {
+  position: sticky;
+  z-index: var(--sys-z-sticky);
+  bottom: var(--sys-space-2);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sys-space-2);
+  padding: var(--sys-space-3);
+  border-radius: var(--sys-radius-md);
+  background: var(--sys-color-surface-muted);
+  color: var(--sys-color-text);
+}
+
+.archive-replay-window__seek-track {
+  display: flex;
   min-width: 180px;
   flex: 1 1 280px;
+  flex-direction: column;
+  gap: var(--sys-space-1);
+}
+
+.archive-replay-window__seek-track > input[type="range"] {
+  width: 100%;
+  margin: 0;
   accent-color: var(--sys-color-accent);
+}
+
+/* つまみの中心が動く範囲は両端からつまみの半分だけ内側なので、帯も同じだけ内側に描いて時刻をそろえる。 */
+.archive-replay-window__activity-track {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  height: var(--sys-size-replay-activity-track);
+  padding-inline: var(--sys-size-range-thumb-inset);
+  overflow: visible;
+}
+
+.archive-replay-window__activity-bar {
+  fill: color-mix(in srgb, var(--sys-color-text-muted) 45%, transparent);
+}
+
+.archive-replay-window__activity-cm--candidate {
+  fill: color-mix(in srgb, var(--sys-color-warning) 30%, transparent);
+}
+
+.archive-replay-window__activity-cm--approved {
+  fill: color-mix(in srgb, var(--sys-color-warning) 70%, transparent);
 }
 
 @media (max-width: 640px) {

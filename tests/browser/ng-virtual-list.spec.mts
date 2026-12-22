@@ -22,11 +22,6 @@ test.beforeAll(async () => {
       // 変更理由: レスの画像表示が platform を読み込むようになり、実物は拡張機能 API を要求して
       // 画面が開かなくなった。`src/app/platform` と `.../index` の両方を差し替えへ向ける。
       alias: [
-        { find: "react-dom/client", replacement: "preact/compat/client" },
-        { find: "react-dom", replacement: "preact/compat" },
-        { find: "react/jsx-runtime", replacement: "preact/jsx-runtime" },
-        { find: "react/jsx-dev-runtime", replacement: "preact/jsx-dev-runtime" },
-        { find: "react", replacement: "preact/compat" },
         ...(virtualListSource
           ? [
               {

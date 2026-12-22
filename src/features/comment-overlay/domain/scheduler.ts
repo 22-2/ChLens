@@ -493,6 +493,11 @@ export class CommentScheduler {
     }
   }
 
+  /** 描画前に投入されたコメントも含め、現在表示中の項目を返す。 */
+  activeComments(): readonly ScheduledComment[] {
+    return this.allocator.active(this.lastNow ?? 0);
+  }
+
   pause(commentKey: string, now: number): boolean {
     this.assertAndSetNow(now);
     return this.allocator.pause(commentKey, now);

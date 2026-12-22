@@ -74,12 +74,18 @@ export function OverlayImageLane({
     }
   }, [playing]);
 
+  // 表示中の画像は入力から消えても（シーク後でも）流し切るため、重複判定から外さない。
+  const activeKeys = queue.active.map((image) => image.key).join("\n");
+
   useEffect(() => {
     const additions: OverlayImage[] = [];
+    const inputKeys = new Set<string>();
+    const activeKeySet = new Set(activeKeys === "" ? [] : activeKeys.split("\n"));
     for (const comment of comments) {
       const identity = commentIdentity(comment);
       if (comment.asciiArtImageUrl) {
         const key = `${identity}:ascii-art`;
+        inputKeys.add(key);
         if (!seenImages.current.has(key)) {
           seenImages.current.add(key);
           seenOrder.current.push(key);
@@ -88,21 +94,33 @@ export function OverlayImageLane({
       }
       for (const [index, url] of (comment.imageUrls ?? []).entries()) {
         const key = `${identity}:${index}:${url}`;
+        inputKeys.add(key);
         if (seenImages.current.has(key)) continue;
         seenImages.current.add(key);
         seenOrder.current.push(key);
         additions.push({ key, url: toViewerImageUrl(url) ?? url });
       }
     }
+    // 過去実況のシークで入力から消えた待機画像は捨てる。表示中の画像とその重複判定は維持する。
+    seenOrder.current = seenOrder.current.filter((key) => {
+      if (inputKeys.has(key) || activeKeySet.has(key)) return true;
+      seenImages.current.delete(key);
+      return false;
+    });
     while (seenOrder.current.length > MAX_IMAGE_QUEUE_SIZE * 4) {
       const expired = seenOrder.current.shift();
       if (expired) seenImages.current.delete(expired);
     }
-    if (additions.length === 0) return;
     // 再生中の画像を保持し、あふれた場合は待機分だけを間引く。
     // oxlint-disable-next-line react/set-state-in-effect -- 外部の実況入力を待ち行列へ同期する。
     setQueue((current) => {
-      const next = [...current.waiting, ...additions];
+      const retained = current.waiting.filter((image) => inputKeys.has(image.key));
+      if (additions.length === 0) {
+        return retained.length === current.waiting.length
+          ? current
+          : { ...current, waiting: retained };
+      }
+      const next = [...retained, ...additions];
       if (current.active.length === 0 && current.waiting.length === 0) {
         return {
           active: [next[0]],
@@ -114,7 +132,7 @@ export function OverlayImageLane({
       }
       return { ...current, waiting: next.slice(-MAX_IMAGE_QUEUE_SIZE) };
     });
-  }, [comments]);
+  }, [activeKeys, comments]);
 
   const hasWaiting = queue.waiting.length > 0;
   useEffect(() => {

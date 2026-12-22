@@ -32,6 +32,47 @@ describe("OverlayImageLane", () => {
     vi.useRealTimers();
   });
 
+  it("シークしても先頭の画像を保ち、移動前に待機していた画像は流さない", () => {
+    const first: CommentCandidate = {
+      responseNumber: 1,
+      text: "先頭",
+      author: "名無し",
+      imageUrls: ["https://example.com/first.png"],
+    };
+    const pending: CommentCandidate = {
+      responseNumber: 2,
+      text: "待機",
+      author: "名無し",
+      imageUrls: ["https://example.com/pending.png"],
+    };
+    const props = { stageWidth: 800, imageScale: 1, imageOpacity: 1, playing: true };
+    const { rerender } = render(<OverlayImageLane {...props} comments={[first, pending]} />);
+    const flowing = screen.getByTestId("comment-overlay-image");
+    Object.defineProperties(flowing, {
+      naturalWidth: { configurable: true, value: 640 },
+      naturalHeight: { configurable: true, value: 480 },
+    });
+    fireEvent.load(flowing);
+    expect(flowing).toBeVisible();
+    const burst = Array.from({ length: 70 }, (_, index) => ({
+      ...pending,
+      responseNumber: index + 100,
+      imageUrls: [`https://example.com/burst-${index}.png`],
+    }));
+    rerender(<OverlayImageLane {...props} comments={[first, pending, ...burst]} />);
+    expect(screen.getByTestId("comment-overlay-image")).toBe(flowing);
+    rerender(<OverlayImageLane {...props} comments={[]} />);
+    expect(screen.getByTestId("comment-overlay-image")).toBe(flowing);
+    rerender(<OverlayImageLane {...props} comments={[first]} />);
+    fireEvent(flowing, new Event("webkitAnimationEnd", { bubbles: true }));
+    expect(screen.queryByTestId("comment-overlay-image")).not.toBeInTheDocument();
+    rerender(<OverlayImageLane {...props} comments={[pending]} />);
+    expect(screen.getByTestId("comment-overlay-image")).toHaveAttribute(
+      "src",
+      pending.imageUrls![0],
+    );
+  });
+
   it("画像を下部に配置し、右から左へ流れる寸法と速度を設定する", () => {
     const comment: CommentCandidate = {
       responseNumber: 1,

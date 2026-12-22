@@ -77,7 +77,8 @@ pnpm run test:e2e:tauri
 `tauri.restart()` は同じ保存先のまま、窓を閉じる操作でアプリを終了して起動し直します。
 
 現在は起動とE2E用の保存先、RustのHTTP経由の板・スレッドの取得と更新、再起動後のタブと
-閲覧履歴の復元、過去実況再生とコメントOverlayの窓の表示・非表示を検証します。
+閲覧履歴の復元、過去実況再生とコメントOverlayの窓の表示・非表示、CM候補の承認・再推定・書き出し・
+同期点を検証します。
 ビルド済みなら `pnpm exec offstage-windows node scripts/run-e2e.mjs --project=tauri` で実行でき、
 別の場所のexeは `CHLENS_E2E_TAURI_EXE` で指定できます。
 

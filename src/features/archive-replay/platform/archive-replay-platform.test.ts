@@ -31,6 +31,7 @@ import {
   ARCHIVE_REPLAY_SEEK_EVENT_NAME,
   ARCHIVE_REPLAY_WINDOW_LABEL,
   isArchiveReplayMainThreadRequest,
+  isArchiveReplayOverlayEvent,
   isArchiveReplayPrepareRequest,
   isArchiveReplaySeekRequest,
   openArchiveReplayWindow,
@@ -119,6 +120,18 @@ describe("過去実況操作窓のTauri platform", () => {
     expect(
       isArchiveReplaySeekRequest({ threadUrl: "https://example.com/thread", responseNumber: 1 }),
     ).toBe(true);
+  });
+
+  it("シーク通知には非負整数の世代を必須とし、旧形式の初期化は受け付ける", () => {
+    const base = { version: 1, sessionId: "test", type: "seek" };
+    expect(isArchiveReplayOverlayEvent({ ...base, generation: 1 })).toBe(true);
+    expect(isArchiveReplayOverlayEvent(base)).toBe(false);
+    expect(isArchiveReplayOverlayEvent({ ...base, generation: -1 })).toBe(false);
+    expect(isArchiveReplayOverlayEvent({ ...base, generation: 1.5 })).toBe(false);
+    expect(isArchiveReplayOverlayEvent({ ...base, type: "reset" })).toBe(true);
+    expect(isArchiveReplayOverlayEvent({ ...base, type: "reset", generation: Number.NaN })).toBe(
+      false,
+    );
   });
 
   it("Mainの現在スレ同期要求を専用eventへ送る", async () => {

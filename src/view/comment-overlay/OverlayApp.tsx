@@ -260,9 +260,11 @@ export function OverlayApp({
     let disposed = false;
     let unsubscribe: (() => void) | null = null;
     const archiveSeenRef = new Set<string>();
+    let archiveGeneration = 0;
 
     const handleArchiveReplayEvent = (event: ArchiveReplayOverlayEvent): void => {
       if (event.type === "reset") {
+        archiveGeneration = event.generation ?? 0;
         archiveReplaySessionRef.current = event.sessionId;
         setIsArchiveReplay(true);
         setArchiveReplayPlaying(false);
@@ -274,6 +276,14 @@ export function OverlayApp({
       }
 
       if (archiveReplaySessionRef.current !== event.sessionId) return;
+      if (event.type === "seek") {
+        if (event.generation < archiveGeneration) return;
+        archiveGeneration = event.generation;
+        archiveSeenRef.clear();
+        // 表示中のStageは作り直さず、移動前の入力と待機コメントだけを捨てる。
+        setComments([]);
+        return;
+      }
       if (event.type === "stop") {
         archiveReplaySessionRef.current = null;
         setIsArchiveReplay(false);
@@ -290,6 +300,7 @@ export function OverlayApp({
         return;
       }
 
+      if ((event.generation ?? 0) !== archiveGeneration) return;
       const identity = commentIdentity(event.comment);
       if (archiveSeenRef.has(identity)) return;
       archiveSeenRef.add(identity);

@@ -8,6 +8,16 @@ import {
   mapWithConcurrency,
   MAX_CONCURRENT_BATCH_REQUESTS,
 } from "src/core/util/map-with-concurrency";
+import { publishOverlaySeek } from "src/features/archive-replay/browser/seek-overlay";
+import { useCmDictionary } from "src/features/archive-replay/browser/use-cm-dictionary";
+import { useCmSegments } from "src/features/archive-replay/browser/use-cm-segments";
+import { useReplaySyncAnchors } from "src/features/archive-replay/browser/use-replay-sync-anchors";
+import { useSyncConstraints } from "src/features/archive-replay/browser/use-sync-constraints";
+import { DEFAULT_CM_ESTIMATION_PARAMS } from "src/features/archive-replay/domain/cm-estimation/types";
+import {
+  getCmAdjustedElapsed,
+  resolveCmPlayback,
+} from "src/features/archive-replay/domain/cm-proposal";
 import {
   detectThreadGaps,
   type ThreadTimeRange,
@@ -17,6 +27,7 @@ import {
   createReplaySessionId,
   formatReplayClock,
   formatReplayDuration,
+  type LoadedThreadData,
   projectThreadComments,
   resolveArchiveReplayThreadSelection,
 } from "src/features/archive-replay/ui/archive-replay-window-helpers";
@@ -29,7 +40,6 @@ import { useTheme } from "src/view/browser/hooks/use-theme";
 import { Button } from "src/view/browser/ui/Button";
 
 import {
-  type ArchiveReplaySource,
   type ArchiveReplayTimeline,
   createArchiveReplayTimeline,
   getArchiveReplaySeekPosition,
@@ -48,7 +58,9 @@ import {
   subscribeArchiveReplaySeekRequests,
   subscribeArchiveReplayWindowClose,
 } from "../platform";
+import { CmPlaybackControls } from "./CmPlaybackControls";
 import { formatCollectionInput, ReplayPreparationDialog } from "./ReplayPreparationDialog";
+import { ReplaySeekTrack } from "./ReplaySeekTrack";
 
 const logger = createLogger("archive-replay");
 
@@ -65,11 +77,6 @@ interface LoadedArchiveReplayData {
   titles: readonly string[];
   errors: readonly string[];
   gaps: readonly ThreadTimeRange[];
-}
-
-interface LoadedThreadData {
-  source: ArchiveReplaySource;
-  title: string;
 }
 
 const DEFAULT_DURATION_MINUTES = "30";
@@ -102,20 +109,42 @@ export function ArchiveReplayWindow({
   const [durationMinutes, setDurationMinutes] = useState(DEFAULT_DURATION_MINUTES);
   const [replayRateInput, setReplayRateInput] = useState(DEFAULT_REPLAY_RATE);
   const [loadedReplay, setLoadedReplay] = useState<LoadedArchiveReplayData | null>(null);
+  const [dismissedCm, setDismissedCm] = useState<ReadonlySet<string>>(new Set());
+  const [lastSkippedCm, setLastSkippedCm] = useState<string | null>(null);
   const [position, setPosition] = useState(0);
   const [seekStartPosition, setSeekStartPosition] = useState(0);
   const positionRef = useRef(0);
-  const [syncOffset, setSyncOffset] = useState(0);
+  const playedSecondsRef = useRef(0);
+  const playbackRunRef = useRef(0);
+  const { syncAnchors, setSyncRevision, recordSyncAnchor, resetSyncAnchors } = useReplaySyncAnchors(
+    loadedReplay !== null,
+    positionRef,
+    playedSecondsRef,
+    playbackRunRef,
+  );
+  const syncConstraints = useSyncConstraints(syncAnchors);
+  // 同期点から求めたCM合計は、改善版の推定で組み合わせを選ぶ制約にも使う。
+  const cmDictionary = useCmDictionary(
+    loadedReplay?.timeline,
+    loadedReplay?.titles,
+    preparationQuery,
+  );
+  const cm = useCmSegments(loadedReplay?.timeline, {
+    constraints: syncConstraints.constraints,
+    knowledge: cmDictionary.dictionary.knowledge,
+  });
+  const { segments: cmSegments, activityCounts } = cm;
   const [playing, setPlaying] = useState(false);
   const [followMode, setFollowMode] = useState<"off" | "live" | "position">("live");
   const playingRef = useRef(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [stageKey, setStageKey] = useState(0);
+  const [playbackRevision, setPlaybackRevision] = useState(0);
   const replaySessionIdRef = useRef(createReplaySessionId());
   const overlaySessionActiveRef = useRef(false);
   const overlaySessionReadyRef = useRef<Promise<void>>(Promise.resolve());
   const overlaySessionGenerationRef = useRef(0);
+  const seekGenerationRef = useRef(0);
   const emittedCommentKeysRef = useRef(new Set<string>());
   const pendingSeekRequestRef = useRef<ArchiveReplaySeekRequest | null>(null);
   const lastMainThreadUrlRef = useRef<string | null>(null);
@@ -128,6 +157,7 @@ export function ArchiveReplayWindow({
 
   useEffect(() => {
     playingRef.current = playing;
+    playbackRunRef.current += 1;
   }, [playing]);
 
   const replayRate = useMemo(() => {
@@ -161,14 +191,19 @@ export function ArchiveReplayWindow({
     pendingSeekRequestRef.current = null;
     setPlaying(false);
     setLoadedReplay(null);
+    setDismissedCm(new Set());
+    setLastSkippedCm(null);
     setPosition(0);
     setSeekStartPosition(0);
     positionRef.current = 0;
-    setSyncOffset(0);
+    seekGenerationRef.current = 0;
+    resetSyncAnchors();
+    playedSecondsRef.current = 0;
+    playbackRunRef.current += 1;
     lastMainThreadUrlRef.current = null;
     mainThreadSyncGenerationRef.current = 0;
-    setStageKey((current) => current + 1);
-  }, [overlayPlatform, stopOverlay]);
+    setPlaybackRevision((current) => current + 1);
+  }, [overlayPlatform, resetSyncAnchors, stopOverlay]);
 
   const resetOverlaySession = useCallback((): Promise<void> => {
     if (!loadedReplay) return Promise.resolve();
@@ -188,7 +223,12 @@ export function ArchiveReplayWindow({
       ) {
         return;
       }
-      await archiveReplayEventBus.publish({ version: 1, type: "reset", sessionId });
+      await archiveReplayEventBus.publish({
+        version: 1,
+        type: "reset",
+        sessionId,
+        generation: seekGenerationRef.current,
+      });
       if (sessionGeneration !== overlaySessionGenerationRef.current) return;
       await archiveReplayEventBus.publish({
         version: 1,
@@ -332,6 +372,7 @@ export function ArchiveReplayWindow({
         loadedReplay.timeline.durationSeconds,
         startedPosition + ((now - startedAt) / 1_000) * replayRate,
       );
+      playedSecondsRef.current += Math.max(0, nextPosition - positionRef.current);
       positionRef.current = nextPosition;
       setPosition(nextPosition);
       if (nextPosition >= loadedReplay.timeline.durationSeconds) {
@@ -342,21 +383,57 @@ export function ArchiveReplayWindow({
     };
     frameId = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frameId);
-  }, [loadedReplay, playing, replayRate, stageKey]);
+  }, [loadedReplay, playing, replayRate, playbackRevision]);
 
   const seek = useCallback(
     (nextPosition: number) => {
       if (!loadedReplay) return;
       const clamped = Math.min(Math.max(0, nextPosition), loadedReplay.timeline.durationSeconds);
+      if (clamped < positionRef.current) {
+        setDismissedCm(
+          (current) =>
+            new Set(
+              [...current].filter((id) => {
+                const segment = cmSegments.find((item) => item.id === id);
+                return segment && clamped >= segment.startSeconds;
+              }),
+            ),
+        );
+      }
       positionRef.current = clamped;
       setPosition(clamped);
-      // schedulerは時計の逆行を扱わないため、シークでは表示世代を作り直す。
-      // 移動先より前のレスを再投入しない境界も同時に更新し、短い往復で二重表示しない。
+      // 表示中の弾幕は保ち、シーク前の非同期通知と待機入力だけを無効にする。
+      emittedCommentKeysRef.current.clear();
+      const generation = ++seekGenerationRef.current;
+      const sessionId = replaySessionIdRef.current;
+      if (overlaySessionActiveRef.current) {
+        overlaySessionReadyRef.current = publishOverlaySeek(
+          overlaySessionReadyRef.current,
+          archiveReplayEventBus,
+          { version: 1, type: "seek", sessionId, generation },
+          () =>
+            sessionId === replaySessionIdRef.current && generation === seekGenerationRef.current,
+        );
+      }
       setSeekStartPosition(clamped);
-      setStageKey((current) => current + 1);
+      setPlaybackRevision((current) => current + 1);
     },
-    [loadedReplay],
+    [archiveReplayEventBus, cmSegments, loadedReplay],
   );
+
+  const cmPlayback = resolveCmPlayback(
+    position,
+    0,
+    cmSegments,
+    dismissedCm,
+    DEFAULT_CM_ESTIMATION_PARAMS.proposalMinConfidence,
+  );
+  const cmElapsed = getCmAdjustedElapsed(position, 0, cmSegments);
+  useEffect(() => {
+    if (!cmPlayback.skip) return;
+    setLastSkippedCm(cmPlayback.skip.id);
+    seek(cmPlayback.skip.endSeconds);
+  }, [cmPlayback.skip, seek]);
 
   const seekToRequest = useCallback(
     (request: ArchiveReplaySeekRequest) => {
@@ -364,11 +441,10 @@ export function ArchiveReplayWindow({
         pendingSeekRequestRef.current = request;
         return;
       }
-      const nextPosition = getArchiveReplaySeekPosition(
-        loadedReplay.timeline,
-        { threadUrl: request.threadUrl, responseNumber: request.responseNumber },
-        syncOffset,
-      );
+      const nextPosition = getArchiveReplaySeekPosition(loadedReplay.timeline, {
+        threadUrl: request.threadUrl,
+        responseNumber: request.responseNumber,
+      });
       if (nextPosition === null) {
         setError("このレスは読み込み済みの再生範囲にありません");
         return;
@@ -376,7 +452,7 @@ export function ArchiveReplayWindow({
       setError(null);
       seek(nextPosition);
     },
-    [loadedReplay, seek, syncOffset],
+    [loadedReplay, seek],
   );
 
   const currentReplayThread = useMemo(
@@ -385,18 +461,18 @@ export function ArchiveReplayWindow({
         ? resolveArchiveReplayThreadSelection(
             loadedReplay.timeline,
             position,
-            syncOffset,
+            0,
             loadedReplay.threadTitles,
           )
         : null,
-    [loadedReplay, position, syncOffset],
+    [loadedReplay, position],
   );
 
   const publishMainThreadSync = useCallback(
     (selection: ArchiveReplayThreadSelection | null, force = false, mode = followMode) => {
       if (!loadedReplay || !selection) return;
       // スレURLだけでは同一スレ内を追従できないため、レスとログ時刻も通知の識別子に含める。
-      const playbackAt = loadedReplay.timeline.startAt + (position - syncOffset) * 1_000;
+      const playbackAt = loadedReplay.timeline.startAt + position * 1_000;
       const positionKey = `${mode}:${selection.threadUrl}:${selection.responseNumber}:${Math.floor(playbackAt / 1_000)}`;
       if (!force && lastMainThreadUrlRef.current === positionKey) return;
 
@@ -418,7 +494,7 @@ export function ArchiveReplayWindow({
         logger.error("MainのThreadView同期に失敗しました", publishError);
       });
     },
-    [followMode, loadedReplay, mainThreadSyncPublisher, position, syncOffset],
+    [followMode, loadedReplay, mainThreadSyncPublisher, position],
   );
 
   useEffect(() => {
@@ -478,7 +554,7 @@ export function ArchiveReplayWindow({
     void resetOverlaySession().catch((publishError: unknown) => {
       logger.error("コメントOverlayの再接続に失敗しました", publishError);
     });
-  }, [loadedReplay, resetOverlaySession, stageKey]);
+  }, [loadedReplay, resetOverlaySession]);
 
   useEffect(() => {
     if (!loadedReplay) return;
@@ -505,10 +581,21 @@ export function ArchiveReplayWindow({
     if (!loadedReplay) return;
     const sessionId = replaySessionIdRef.current;
     const sessionGeneration = overlaySessionGenerationRef.current;
+    const seekGeneration = seekGenerationRef.current;
     const currentPosition = position;
     const lowerBound = seekStartPosition - 0.000_001;
     const commentsToPublish = loadedReplay.timeline.comments.filter((comment) => {
-      const effectiveOffset = comment.replayOffsetSeconds + syncOffset;
+      // 自動スキップの描画と通知は同じフレームで走るため、承認区間のレスを先に除く。
+      if (
+        cmSegments.some(
+          (segment) =>
+            segment.status === "approved" &&
+            comment.replayOffsetSeconds >= segment.startSeconds &&
+            comment.replayOffsetSeconds < segment.endSeconds,
+        )
+      )
+        return false;
+      const effectiveOffset = comment.replayOffsetSeconds;
       if (effectiveOffset < lowerBound || effectiveOffset > currentPosition + 0.000_001) {
         return false;
       }
@@ -521,7 +608,8 @@ export function ArchiveReplayWindow({
       .then(() => {
         if (
           sessionId !== replaySessionIdRef.current ||
-          sessionGeneration !== overlaySessionGenerationRef.current
+          sessionGeneration !== overlaySessionGenerationRef.current ||
+          seekGeneration !== seekGenerationRef.current
         ) {
           return;
         }
@@ -532,6 +620,7 @@ export function ArchiveReplayWindow({
               type: "comment",
               sessionId,
               comment,
+              generation: seekGeneration,
             }),
           ),
         );
@@ -539,7 +628,14 @@ export function ArchiveReplayWindow({
       .catch((publishError: unknown) => {
         logger.error("コメントOverlayへの投入に失敗しました", publishError);
       });
-  }, [archiveReplayEventBus, loadedReplay, position, seekStartPosition, stageKey, syncOffset]);
+  }, [
+    archiveReplayEventBus,
+    cmSegments,
+    loadedReplay,
+    position,
+    seekStartPosition,
+    playbackRevision,
+  ]);
 
   useEffect(() => {
     return () => {
@@ -842,39 +938,58 @@ export function ArchiveReplayWindow({
       </div>
 
       <div className="archive-replay-window__seek-row">
-        <input
-          aria-label="過去実況の再生位置"
-          type="range"
-          min={0}
-          max={loadedReplay?.timeline.durationSeconds ?? 1}
-          step={0.1}
-          value={position}
-          disabled={!loadedReplay}
-          onChange={(event) => seek(Number(event.currentTarget.value))}
+        <ReplaySeekTrack
+          durationSeconds={loadedReplay?.timeline.durationSeconds}
+          position={position}
+          activityCounts={activityCounts}
+          segments={cmSegments}
+          onSeek={seek}
         />
         <Button
           className="archive-replay-window__sync-button"
           variant="subtle"
+          title="1秒巻き戻す"
           onClick={() => {
-            setSyncOffset((current) => current - 1);
-            seek(position);
+            setSyncRevision((current) => current + 1);
+            seek(positionRef.current - 1);
           }}
           disabled={!loadedReplay}
         >
-          コメントを1秒早く
+          -1秒
         </Button>
         <Button
           className="archive-replay-window__sync-button"
           variant="subtle"
+          title="1秒早送り"
           onClick={() => {
-            setSyncOffset((current) => current + 1);
-            seek(position);
+            setSyncRevision((current) => current + 1);
+            seek(positionRef.current + 1);
           }}
           disabled={!loadedReplay}
         >
-          コメントを1秒遅く
+          +1秒
         </Button>
       </div>
+
+      {loadedReplay ? (
+        <CmPlaybackControls
+          timeline={loadedReplay.timeline}
+          cmElapsed={cmElapsed}
+          cmPlayback={cmPlayback}
+          lastSkippedCm={lastSkippedCm}
+          setLastSkippedCm={setLastSkippedCm}
+          setDismissedCm={setDismissedCm}
+          setSyncRevision={setSyncRevision}
+          syncAnchors={syncAnchors}
+          syncConstraints={syncConstraints}
+          position={position}
+          syncOffset={0}
+          seek={seek}
+          cm={cm}
+          dictionary={cmDictionary}
+          recordSyncAnchor={recordSyncAnchor}
+        />
+      ) : null}
 
       <p className="archive-replay-window__overlay-note" role="status">
         コメントはこの窓ではなく、コメントOverlayに表示されます。追従を有効にすると、

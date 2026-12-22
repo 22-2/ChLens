@@ -227,7 +227,7 @@ export function useWrite(threadUrl: string, options: UseWriteOptions = {}): UseW
   // 変更理由: 別窓で開いたまま同じスレへ返信引用を追加するとthreadUrlは変わらない。
   // URL切替用effectだけで下書きを同期すると、その引用がtextareaへ届かないため、
   // 外部セッションの本文変更を独立して反映する。
-  // 変更理由: useLayoutEffectで描画直後に同期する。Preact互換ではuseEffectが描画後に遅れて走り、
+  // 変更理由: useLayoutEffectで描画直後に同期する。useEffectは描画後に遅れて走ることがあり、
   // その間に打たれた文字を古い下書きで上書きして、文字が戻りキャレットが末尾へ飛ぶため。
   useLayoutEffect(() => {
     if (draft === undefined) {

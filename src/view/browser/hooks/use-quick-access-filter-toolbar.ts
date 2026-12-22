@@ -51,7 +51,7 @@ export function useQuickAccessFilterToolbar({
     }
   }, [isFilterOpen]);
 
-  // 画面切替時に旧ページの登録を先に解除し、Preactの遅延Effectで新ページが拒否されないようにする。
+  // 画面切替時に旧ページの登録を先に解除し、描画後に遅れて走るEffectで新ページが拒否されないようにする。
   useLayoutEffect(() => {
     if (!isActive) return;
     // 表示中の窓とタブだけを対象にし、別窓への移動や非表示時は解除する。

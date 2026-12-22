@@ -59,6 +59,6 @@
 ## 対応
 
 - `StatusBarItem`は表示内容（JSX）をProviderへ渡さず、StatusBarが描画した置き場のdivへ`createPortal`で描画する（`src/view/browser/components/StatusBar.tsx`）。
-- 単体テストは通常Reactで動くため、Preactへ差し替えて検査する`StatusBar.preact.test.tsx`を追加した。修正前は50回の更新で到達VNode数が394から3,364へ増えて失敗し、修正後は一定になる。
+- 単体テストは通常Reactで動くため、Preactへ差し替えて検査する`StatusBar.preact.test.tsx`を追加した。修正前は50回の更新で到達VNode数が394から3,364へ増えて失敗し、修正後は一定になる。このテストは、2026-12-22にPreactをやめてReactへ戻したときに削除した。
 - JSXをストアやモジュール定数に長く保持すると、Preactでは同じ種類の保持が起き得る。経路の入口にもモジュール定数のアイコン要素（`icon`）があった。こちらがどれだけ保持しているかは未確認。新しく作るときは表示内容をデータで持つかportalで描画する。
 

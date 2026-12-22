@@ -710,12 +710,6 @@ export default defineConfig(async ({ mode, command }) => {
     ]),
     resolve: {
       alias: {
-        // Preact互換の実行可否をまとめて検証するため、Reactの実行時 import を差し替える。
-        "react-dom/client": "preact/compat/client",
-        "react-dom": "preact/compat",
-        "react/jsx-runtime": "preact/jsx-runtime",
-        "react/jsx-dev-runtime": "preact/jsx-dev-runtime",
-        react: "preact/compat",
         // package exports で非公開のMonaco ESM内部モジュールを、Viteから選択 import する。
         "monaco-editor/esm/vs": path.resolve(__dirname, "node_modules/monaco-editor/esm/vs"),
         src: path.resolve(__dirname, "./src"),

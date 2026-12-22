@@ -9,10 +9,18 @@ import { ArchiveReplayWindow } from "./ArchiveReplayWindow";
 
 const getThreadMock = vi.hoisted(() => vi.fn());
 const mainThreadSyncPublisher = vi.hoisted(() => vi.fn<() => Promise<void>>());
+const loadCmEpisodesMock = vi.hoisted(() => vi.fn());
 
 vi.mock("src/features/archive-replay/browser/edge-archive-source", () => ({
   fetchEdgeArchive: vi.fn(),
   fetchEdgeCurrentThreads: vi.fn(),
+}));
+
+// jsdomにはIndexedDBがないため、確認済みの回の保存先だけを差し替える。
+vi.mock("src/features/archive-replay/browser/cm-episode-store", () => ({
+  loadCmEpisodes: loadCmEpisodesMock,
+  saveCmEpisode: vi.fn(),
+  deleteCmEpisode: vi.fn(),
 }));
 
 vi.mock("src/service-container", () => ({
@@ -44,6 +52,8 @@ describe("過去実況再生ウィンドウ", () => {
       value: {},
     });
     getThreadMock.mockReset();
+    loadCmEpisodesMock.mockReset();
+    loadCmEpisodesMock.mockResolvedValue([]);
     mainThreadSyncPublisher.mockReset();
     mainThreadSyncPublisher.mockResolvedValue(undefined);
     getThreadMock.mockResolvedValue({
@@ -105,6 +115,181 @@ describe("過去実況再生ウィンドウ", () => {
     expect(screen.getByLabelText("終了日時（日本時間）")).toHaveValue("2026-09-16T23:40");
   });
 
+  it("記録済みの回が2回ある作品のスレを読み込むと、改善版の推定に辞書を使う", async () => {
+    const recorded = (startAt: number) => ({
+      id: `架空の実況:${startAt}`,
+      seriesName: "架空の実況",
+      startAt,
+      durationSeconds: 1_800,
+      segments: [{ startSeconds: 695, endSeconds: 760 }],
+      bursts: [
+        {
+          phraseKey: "架空の広告",
+          startSeconds: 690,
+          firstSeconds: 700,
+          cues: [],
+          before60: 0,
+          after60: 3,
+        },
+      ],
+    });
+    loadCmEpisodesMock.mockResolvedValue([
+      recorded(Date.UTC(2026, 8, 2, 14, 30)),
+      recorded(Date.UTC(2026, 8, 9, 14, 30)),
+    ]);
+    const post = (num: number, date: string, message: string) => ({
+      num,
+      name: "名無し",
+      mail: "",
+      date,
+      message,
+    });
+    getThreadMock.mockResolvedValue({
+      title: "架空の実況 #3",
+      res: [
+        post(1, "2026/09/16(水) 23:30:00", "開始"),
+        post(2, "2026/09/16(水) 23:35:05", "架空の広告"),
+        post(3, "2026/09/16(水) 23:36:00", "CM明け"),
+      ],
+    });
+    render(
+      <ArchiveReplayWindow
+        archiveReplayEventBus={new MemoryArchiveReplayOverlayEventBus()}
+        mainThreadSyncPublisher={mainThreadSyncPublisher}
+        overlayPlatform={
+          {
+            show: vi.fn(async () => {}),
+            hide: vi.fn(async () => {}),
+          } as unknown as CommentOverlayWindowPlatform
+        }
+        seekRequestSubscriber={async () => () => {}}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText("実況スレッドURL"), {
+      target: { value: "https://example.com/thread-a/" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "スレ一覧を読み込む" }));
+    expect(await screen.findByLabelText("作品名")).toHaveValue("架空の実況");
+    expect(screen.getByText("作品の辞書（未使用）")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("推定方式"), { target: { value: "evidence" } });
+    expect(await screen.findByText("作品の辞書（確認済み2回を使用中）")).toBeInTheDocument();
+    expect(await screen.findByText("過去回で広告と確認した文")).toBeInTheDocument();
+
+    // 作品名を消すと、同じ回を辞書なしの推定と見比べられる。
+    fireEvent.change(screen.getByLabelText("作品名"), { target: { value: "" } });
+    expect(await screen.findByText("作品の辞書（未使用）")).toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.queryByText("過去回で広告と確認した文")).not.toBeInTheDocument(),
+    );
+  });
+
+  it("CM候補は操作するまで飛ばさず、承認後の再進入では自動で飛ばして戻せる", async () => {
+    getThreadMock.mockResolvedValue({
+      title: "架空の実況",
+      res: [
+        { num: 1, name: "名無し", mail: "", date: "2026/09/16(水) 23:30:00", message: "開始" },
+        { num: 2, name: "名無し", mail: "", date: "2026/09/16(水) 23:30:40", message: "CM" },
+        { num: 3, name: "名無し", mail: "", date: "2026/09/16(水) 23:31:30", message: "CM明け" },
+      ],
+    });
+    render(
+      <ArchiveReplayWindow
+        archiveReplayEventBus={new MemoryArchiveReplayOverlayEventBus()}
+        mainThreadSyncPublisher={mainThreadSyncPublisher}
+        overlayPlatform={
+          {
+            show: vi.fn(async () => {}),
+            hide: vi.fn(async () => {}),
+          } as unknown as CommentOverlayWindowPlatform
+        }
+        seekRequestSubscriber={async () => () => {}}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText("実況スレッドURL"), {
+      target: { value: "https://example.com/thread-a/" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "スレ一覧を読み込む" }));
+    await screen.findByText("スレ1: 架空の実況");
+    const slider = screen.getByRole("slider", { name: "過去実況の再生位置" });
+    fireEvent.change(slider, { target: { value: "30" } });
+    expect(await screen.findByRole("button", { name: "CMをスキップ" })).toBeInTheDocument();
+    expect(slider).toHaveValue("30");
+    fireEvent.click(screen.getByRole("button", { name: "CMをスキップ" }));
+    expect(slider).toHaveValue("85");
+    fireEvent.change(slider, { target: { value: "30" } });
+    await waitFor(() => expect(slider).toHaveValue("85"));
+    fireEvent.click(screen.getByRole("button", { name: "自動スキップを戻す" }));
+    expect(slider).toHaveValue("25");
+    expect(await screen.findByRole("button", { name: "CMをスキップ" })).toBeInTheDocument();
+  });
+
+  it("再生中の開始点と終了点を手動のCM区間として記録する", async () => {
+    render(
+      <ArchiveReplayWindow
+        archiveReplayEventBus={new MemoryArchiveReplayOverlayEventBus()}
+        mainThreadSyncPublisher={mainThreadSyncPublisher}
+        overlayPlatform={
+          {
+            show: vi.fn(async () => {}),
+            hide: vi.fn(async () => {}),
+          } as unknown as CommentOverlayWindowPlatform
+        }
+        seekRequestSubscriber={async () => () => {}}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText("実況スレッドURL"), {
+      target: { value: "https://example.com/thread-a/" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "スレ一覧を読み込む" }));
+    await screen.findByText("スレ1: 架空の実況");
+    fireEvent.click(screen.getByRole("button", { name: "ここからCMを記録" }));
+    expect(screen.getByRole("button", { name: "ここまでCMを記録" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "5秒進める" }));
+    fireEvent.click(screen.getByRole("button", { name: "ここまでCMを記録" }));
+    expect(screen.getByText(/CM候補（全1件：提案\d件・参考\d件）/)).toBeInTheDocument();
+  });
+
+  it("1秒操作は再生位置を移動し、シークバーを動かしてもOverlayをリセットしない", async () => {
+    const bus = new MemoryArchiveReplayOverlayEventBus();
+    render(
+      <ArchiveReplayWindow
+        archiveReplayEventBus={bus}
+        mainThreadSyncPublisher={mainThreadSyncPublisher}
+        overlayPlatform={
+          {
+            show: vi.fn(async () => {}),
+            hide: vi.fn(async () => {}),
+          } as unknown as CommentOverlayWindowPlatform
+        }
+        seekRequestSubscriber={async () => () => {}}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText("実況スレッドURL"), {
+      target: { value: "https://example.com/thread-a/" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "スレ一覧を読み込む" }));
+    await screen.findByText("スレ1: 架空の実況");
+    await waitFor(() => expect(bus.events.some((event) => event.type === "comment")).toBe(true));
+    const resets = bus.events.filter((event) => event.type === "reset").length;
+    const slider = screen.getByRole("slider", { name: "過去実況の再生位置" });
+    fireEvent.click(screen.getByRole("button", { name: "-1秒" }));
+    expect(slider).toHaveValue("0");
+    fireEvent.click(screen.getByRole("button", { name: "+1秒" }));
+    expect(slider).toHaveValue("1");
+    fireEvent.click(screen.getByRole("button", { name: "-1秒" }));
+    expect(slider).toHaveValue("0");
+    fireEvent.change(slider, { target: { value: "10" } });
+    await waitFor(() =>
+      expect(
+        bus.events.filter(
+          (event) => event.type === "comment" && event.comment.responseNumber === 2,
+        ),
+      ).toHaveLength(1),
+    );
+    expect(bus.events.filter((event) => event.type === "reset")).toHaveLength(resets);
+    expect(bus.events.some((event) => event.type === "seek")).toBe(true);
+  });
+
   it("開始日時を省略して読み込み、レスの時刻へシークできる", async () => {
     const archiveReplayEventBus = new MemoryArchiveReplayOverlayEventBus();
     const hide = vi.fn(async () => {});
@@ -132,6 +317,7 @@ describe("過去実況再生ウィンドウ", () => {
 
     expect(await screen.findByText("スレ1: 架空の実況")).toBeInTheDocument();
     expect(getThreadMock).toHaveBeenCalledWith("https://example.com/thread-a/");
+    fireEvent.click(screen.getByRole("button", { name: "ここで合っている" }));
     // 読み込み結果の描画後もOverlayへの配信は非同期で続くため、配信そのものの完了を待つ。
     await waitFor(() => {
       expect(
@@ -170,6 +356,8 @@ describe("過去実況再生ウィンドウ", () => {
     expect(screen.getByRole("slider", { name: "過去実況の再生位置" })).toHaveValue("5");
     fireEvent.click(screen.getByRole("button", { name: "5秒進める" }));
     expect(mainThreadSyncPublisher).toHaveBeenCalledTimes(2);
+    fireEvent.click(screen.getByRole("button", { name: "ここで合っている" }));
+    expect(screen.getByText(/同期点 2件 \/ 有効なCM合計 1件/)).toBeInTheDocument();
     expect(mainThreadSyncPublisher).toHaveBeenLastCalledWith(
       expect.objectContaining({
         responseNumber: 2,

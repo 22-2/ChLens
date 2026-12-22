@@ -147,7 +147,7 @@ export function useThreadTopBar({
     return () => viewWindow.removeEventListener(SEARCH_TOGGLE_EVENT, handleSearchToggle);
   }, [openFilterToolbarForSearch, viewWindow]);
 
-  // Preactの遅延Effectでは旧ページの解除より先に新ページの登録が走るため、同期して切り替える。
+  // 描画後に遅れて走るEffectでは、旧ページの解除より先に新ページの登録が走り得るため、同期して切り替える。
   useLayoutEffect(() => {
     // 非表示のタブは操作を受けず、画面終了時には古いハンドラーを解除する。
     if (!isActive) return;

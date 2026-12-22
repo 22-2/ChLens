@@ -71,12 +71,20 @@ export type ArchiveReplayOverlayEvent =
       version: 1;
       type: "reset";
       sessionId: string;
+      generation?: number;
+    }
+  | {
+      version: 1;
+      type: "seek";
+      sessionId: string;
+      generation: number;
     }
   | {
       version: 1;
       type: "comment";
       sessionId: string;
       comment: CommentCandidate;
+      generation?: number;
     }
   | {
       version: 1;
@@ -146,14 +154,22 @@ export function isArchiveReplayOverlayEvent(
 ): payload is ArchiveReplayOverlayEvent {
   if (!isRecord(payload)) return false;
   if (payload.version !== 1 || typeof payload.sessionId !== "string") return false;
+  const validGeneration =
+    payload.generation === undefined ||
+    (typeof payload.generation === "number" &&
+      Number.isInteger(payload.generation) &&
+      payload.generation >= 0);
   switch (payload.type) {
     case "reset":
+      return validGeneration;
+    case "seek":
+      return payload.generation !== undefined && validGeneration;
     case "stop":
       return true;
     case "playback":
       return typeof payload.playing === "boolean";
     case "comment":
-      return payload.comment != null;
+      return payload.comment != null && validGeneration;
     default:
       return false;
   }

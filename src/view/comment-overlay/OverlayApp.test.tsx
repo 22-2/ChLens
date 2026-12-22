@@ -243,6 +243,77 @@ describe("OverlayApp", () => {
     expect(notification).toHaveClass("comment-overlay-stage__comment--system");
   });
 
+  it("過去実況のシークでは表示を保ち、移動前から遅れて届いたコメントは捨てる", async () => {
+    const archiveReplayEventBus = new MemoryArchiveReplayOverlayEventBus();
+    render(
+      <OverlayApp
+        archiveReplayEventBus={archiveReplayEventBus}
+        eventBus={new MemoryCommentOverlayEventBus()}
+        platform={createBrowserCommentOverlayPlatform()}
+      />,
+    );
+    await act(async () => {
+      await Promise.resolve();
+    });
+    await act(async () => {
+      await archiveReplayEventBus.publish({ version: 1, type: "reset", sessionId: "seek-test" });
+      await archiveReplayEventBus.publish({
+        version: 1,
+        type: "playback",
+        sessionId: "seek-test",
+        playing: true,
+      });
+      await archiveReplayEventBus.publish({
+        version: 1,
+        type: "comment",
+        sessionId: "seek-test",
+        comment: targetComment,
+      });
+    });
+    act(() => scheduledFrame?.(0));
+    const flowing = screen.getByText(targetComment.text);
+    await act(async () => {
+      await archiveReplayEventBus.publish({
+        version: 1,
+        type: "seek",
+        sessionId: "seek-test",
+        generation: 2,
+      });
+      await archiveReplayEventBus.publish({
+        version: 1,
+        type: "seek",
+        sessionId: "seek-test",
+        generation: 1,
+      });
+      await archiveReplayEventBus.publish({
+        version: 1,
+        type: "comment",
+        sessionId: "seek-test",
+        generation: 1,
+        comment: { ...targetComment, responseNumber: 99, text: "古い位置のコメント" },
+      });
+      await archiveReplayEventBus.publish({
+        version: 1,
+        type: "comment",
+        sessionId: "seek-test",
+        generation: 2,
+        comment: targetComment,
+      });
+      await archiveReplayEventBus.publish({
+        version: 1,
+        type: "comment",
+        sessionId: "seek-test",
+        generation: 2,
+        comment: { ...targetComment, responseNumber: 100, text: "新しい位置のコメント" },
+      });
+    });
+    act(() => scheduledFrame?.(100));
+    expect(screen.getByText(targetComment.text)).toBe(flowing);
+    expect(screen.getAllByText(targetComment.text)).toHaveLength(1);
+    expect(screen.queryByText("古い位置のコメント")).not.toBeInTheDocument();
+    expect(screen.getByText("新しい位置のコメント")).toBeInTheDocument();
+  });
+
   it("過去実況eventはliveと分離し、再生停止時にOverlayの動きを止める", async () => {
     const eventBus = new MemoryCommentOverlayEventBus();
     const archiveReplayEventBus = new MemoryArchiveReplayOverlayEventBus();

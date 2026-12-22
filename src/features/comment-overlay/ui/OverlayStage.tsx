@@ -251,7 +251,7 @@ export function OverlayStage({
   const [snapshot, setSnapshot] = useState<CommentSchedulerSnapshot>(() => scheduler.advance(0));
   const snapshotRef = useRef(snapshot);
   const schedulerRef = useRef(scheduler);
-  const seenResponseNumbers = useRef(new Set<string>());
+  const seenResponseNumbers = useRef(new Map<string, string>());
   const logicalTime = useRef(0);
   const previousFrameTime = useRef<number | null>(null);
   const layoutRef = useRef<{
@@ -356,24 +356,30 @@ export function OverlayStage({
 
   useEffect(() => {
     // 変更理由: 親が直近の履歴だけを保持している間、入力から外れたレス番号も
-    // dedupe Setに残すと長時間実況でSetだけが無制限に増えるため、現在の入力範囲に揃える。
+    // 重複判定に残すと長時間実況で無制限に増えるため、現在の入力と表示中の範囲に揃える。
     const currentCommentIdentities = new Set(comments.map((comment) => commentIdentity(comment)));
+    // adaptiveでは描画フレームより前に投入されるため、古い描画結果ではなく
+    // scheduler本体から取得しないと、素早いシークで同じレスが重なる。
+    const activeIdentities = new Set(
+      scheduler.activeComments().map((entry) => commentIdentity(entry.comment)),
+    );
     // 本流確定で親の入力から除かれた候補がschedulerのpendingへ残ると、
     // queue整理後にも遅れて表示されるため、待機中だけを同じ境界で取り除く。
     scheduler.removePending(
       (input) => !currentCommentIdentities.has(commentIdentity(input.comment)),
     );
-    for (const identity of seenResponseNumbers.current) {
-      if (!currentCommentIdentities.has(identity)) {
+    for (const identity of seenResponseNumbers.current.keys()) {
+      // シーク後に同じレスが届いても、表示中のものを重ねて再投入しない。
+      if (!currentCommentIdentities.has(identity) && !activeIdentities.has(identity)) {
         seenResponseNumbers.current.delete(identity);
       }
     }
 
     for (const comment of comments) {
       const identity = commentIdentity(comment);
-      if (seenResponseNumbers.current.has(identity)) continue;
+      if (seenResponseNumbers.current.get(identity) === comment.text) continue;
       if (comment.isAA && comment.asciiArtImageUrl) {
-        seenResponseNumbers.current.add(identity);
+        seenResponseNumbers.current.set(identity, comment.text);
         continue;
       }
 
@@ -390,7 +396,7 @@ export function OverlayStage({
       } else if (!result.accepted) {
         onQueueOverflow?.(comment);
       }
-      seenResponseNumbers.current.add(identity);
+      seenResponseNumbers.current.set(identity, comment.text);
     }
 
     if (schedulerRef.current !== scheduler) {
