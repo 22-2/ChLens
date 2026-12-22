@@ -16,7 +16,7 @@
   padding: 0 var(--sys-space-3);
   /* 変更理由: タイトルバー・タブバー・フィルタバーの境界に細い線が重なって見えるため、
      区切りは背景色の差だけで示す。 */
-  background: var(--sys-color-surface-muted);
+  background: var(--sys-color-title-bar);
   color: var(--sys-color-text);
   user-select: none;
 }

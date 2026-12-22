@@ -2,6 +2,9 @@
 .browser-shell[data-android="true"] {
   --android-touch-target: var(--sys-space-15);
   --android-touch-icon: var(--sys-space-9);
+  /* 手に持って読む画面では、補足の文字をPCほど小さくしない。 */
+  --sys-font-size-res-meta: var(--sys-font-size-sm);
+  --sys-font-size-list-meta: var(--sys-font-size-md);
 }
 
 /* タイトルバーとナビゲーションのボタンを同じ大きさにする。 */

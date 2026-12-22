@@ -161,6 +161,7 @@ export function countSearchMatchedThreads(rows: readonly DisplayThread[]): numbe
  * 表示対象の行を、注目スレ → 通常 → 降格（NG）→ 検索に一致しないスレの順のセクションへ分ける。
  * 変更理由: 検索で一致しないスレを隠すと、絞り込み中に周りのスレが見えなくなるため、
  * 消さずに末尾のセクションへ降格して薄く表示する。
+ * 通常のスレだけのときは区切る相手がなく、件数は検索欄の横にも出るため、見出しを付けない。
  */
 export function buildThreadSections(
   rows: readonly DisplayThread[],
@@ -176,6 +177,9 @@ export function buildThreadSections(
     ? []
     : visibleRows.filter(({ thread }) => thread.demoted != null);
 
+  const hasOtherSections =
+    highlightGroups.size > 0 || demoted.length > 0 || searchMissRows.length > 0;
+
   return [
     ...Array.from(highlightGroups.entries())
       .sort(([, left], [, right]) => left.order - right.order)
@@ -186,7 +190,13 @@ export function buildThreadSections(
         ...(group.color ? { dividerStyle: createHighlightDividerStyle(group.color) } : {}),
       })),
     ...(normal.length > 0
-      ? [{ key: "normal", label: `スレ一覧（${normal.length}）`, rows: normal }]
+      ? [
+          {
+            key: "normal",
+            ...(hasOtherSections ? { label: `スレ一覧（${normal.length}）` } : {}),
+            rows: normal,
+          },
+        ]
       : []),
     ...buildDemotedThreadSections(demoted, (item) => item.thread.demoted),
     ...(searchMissRows.length > 0

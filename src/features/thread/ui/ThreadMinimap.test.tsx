@@ -609,6 +609,33 @@ describe("ThreadMinimap", () => {
     );
   });
 
+  it("テーマ・配色・アクセント色が変わったら新しい色で描き直す", async () => {
+    const { rootRef } = mountScrollPanel();
+    const { container } = render(
+      <ThreadMinimap
+        rootRef={rootRef}
+        layout={createResponseLayout([[10, 0, 1000]])}
+        repIndex={new Map()}
+        responseCount={1}
+        activeTopBar="none"
+        onResponseClick={() => {}}
+      />,
+    );
+    await findCanvas(container);
+
+    try {
+      for (const name of ["data-theme", "data-color-scheme", "data-accent"]) {
+        CANVAS_CONTEXT_STUB.fillRect.mockClear();
+        document.documentElement.setAttribute(name, "test-value");
+        await waitFor(() => expect(CANVAS_CONTEXT_STUB.fillRect).toHaveBeenCalled());
+      }
+    } finally {
+      for (const name of ["data-theme", "data-color-scheme", "data-accent"]) {
+        document.documentElement.removeAttribute(name);
+      }
+    }
+  });
+
   it("既読線を描き、近づけると吸着してクリックで既読線へ移動する", async () => {
     const { rootRef, scrollTo } = mountScrollPanel();
     const onResponseClick = vi.fn();

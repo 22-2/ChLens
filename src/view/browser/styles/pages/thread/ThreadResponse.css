@@ -59,8 +59,8 @@
 .res__header {
   display: flex;
   align-items: baseline;
-  gap: var(--sys-space-3);
-  font-size: var(--sys-font-size-sm);
+  gap: var(--sys-space-4);
+  font-size: var(--sys-font-size-res-meta);
   flex-wrap: wrap;
 }
 
@@ -83,8 +83,8 @@
 }
 
 .res__name {
-  font-weight: bold;
-  color: var(--sys-color-success);
+  font-weight: 600;
+  color: var(--sys-color-res-name);
 }
 
 .res__name--state-ng {
@@ -138,7 +138,7 @@
   margin-inline-start: auto;
   overflow-wrap: anywhere;
   color: var(--sys-color-res-id-muted);
-  font-size: var(--sys-font-size-sm);
+  font-size: var(--sys-font-size-res-meta);
 }
 
 .res__id-single {
@@ -154,14 +154,14 @@
 /* 年を省いた日付は一行に収め、全文はホバーのツールチップで見せる。 */
 .res__date {
   color: var(--sys-color-table-muted);
-  font-size: var(--sys-font-size-sm);
+  font-size: var(--sys-font-size-res-meta);
   white-space: nowrap;
 }
 
 .res__body {
   padding: var(--sys-space-1) 0 var(--sys-space-1) var(--sys-space-8);
   color: var(--sys-color-text);
-  font-size: var(--sys-font-size-body);
+  font-size: var(--sys-font-size-res-body);
   line-height: 1.6;
   word-break: break-all;
 }
@@ -205,9 +205,16 @@
   color: var(--sys-color-table-link);
 }
 
+/* 記号と色で参照だと分かるため、下線はホバー時だけ出す。欠損とNGの線は下で常に示すため、
+   ホバーの指定がそれらを上書きしないよう :where で詳細度を上げない。 */
 .res__body a.anchor,
 .res__body a.anchor_id {
   cursor: pointer;
+  text-decoration: none;
+}
+
+.res__body a.anchor:where(:hover),
+.res__body a.anchor_id:where(:hover) {
   text-decoration: underline;
 }
 
@@ -259,7 +266,7 @@
 }
 
 .res__rep {
-  font-size: var(--sys-font-size-sm);
+  font-size: var(--sys-font-size-res-meta);
   margin-left: var(--sys-space-4);
 }
 
@@ -277,8 +284,9 @@
   color: inherit;
 }
 
+/* 返信が少ないうちは色を付けず、段階が上がったものだけを目立たせる。 */
 .res__rep--link {
-  color: var(--sys-color-res-reply-link);
+  color: var(--sys-color-text-muted);
   cursor: pointer;
 }
 

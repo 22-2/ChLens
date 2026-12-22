@@ -3,7 +3,7 @@
 .thread-list {
   width: 100%;
   border-collapse: collapse;
-  font-size: 13px;
+  font-size: var(--sys-font-size-list-title);
   /* Keep the title column within the viewport while rows are virtualized. */
   table-layout: fixed;
 }
@@ -45,13 +45,15 @@
   padding: 6px 4px 6px 12px;
   text-align: right;
   color: var(--sys-color-table-muted);
+  font-size: var(--sys-font-size-list-meta);
   font-variant-numeric: tabular-nums;
 }
 
 .simple-data-table__title,
 .thread-list__title {
   padding: 6px 8px;
-  color: var(--sys-color-table-link);
+  /* 一覧の全行が開けるリンクなので、リンク色にはせず本文と同じ色で読ませる。 */
+  color: var(--sys-color-text);
   /* Keep row height stable for virtualized scrolling; full text is in a tooltip. */
   overflow: hidden;
   text-overflow: ellipsis;
@@ -84,28 +86,23 @@
   padding: 6px 12px 6px 4px;
   text-align: right;
   color: var(--sys-color-table-muted);
+  font-size: var(--sys-font-size-list-meta);
   white-space: nowrap;
 }
 
 .thread-list__unread-badge {
-  /* 変更理由: 未読数を一覧本文から独立させ、青地と白文字で見落としにくくする。 */
+  /* 変更理由: 未読数を一覧本文から独立させつつ、淡い面と強調色の文字でスレタイより控えめにする。 */
   display: inline-block;
   min-width: 1.6em;
   box-sizing: border-box;
   padding: 1px 5px;
   border-radius: var(--sys-radius-pill);
-  background: var(--sys-color-status-active-bg);
-  color: var(--sys-color-status-active-fg);
+  background: var(--sys-color-unread-badge-bg);
+  color: var(--sys-color-accent-text-on-tint);
   font-variant-numeric: tabular-nums;
+  font-weight: 600;
   line-height: 1.3;
   text-align: center;
-}
-
-.simple-data-table__th--heat,
-.thread-list__th--heat {
-  width: 80px;
-  padding-right: 12px;
-  text-align: right;
 }
 
 .simple-data-table__th--reorderable {
@@ -131,14 +128,9 @@
   padding: 6px 12px 6px 4px;
   text-align: right;
   color: var(--sys-color-table-muted);
+  font-size: var(--sys-font-size-list-meta);
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
-}
-
-.thread-list__th--created-at {
-  width: 112px;
-  padding-right: 12px;
-  text-align: right;
 }
 
 .thread-list__created-at {
@@ -146,6 +138,7 @@
   padding: 6px 12px 6px 4px;
   text-align: right;
   color: var(--sys-color-table-muted);
+  font-size: var(--sys-font-size-list-meta);
   white-space: nowrap;
 }
 
@@ -154,6 +147,7 @@
 .simple-data-table__writehistory-mail {
   padding: 6px 8px;
   color: var(--sys-color-text-muted);
+  font-size: var(--sys-font-size-list-meta);
   text-align: left;
   white-space: nowrap;
   overflow: hidden;
@@ -168,6 +162,7 @@
 .simple-data-table__writehistory-date,
 .simple-data-table__writehistory-res {
   color: var(--sys-color-text-muted);
+  font-size: var(--sys-font-size-list-meta);
   text-align: right;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
@@ -208,25 +203,27 @@
   position: sticky;
   top: 0;
   z-index: var(--sys-z-local);
-  background: var(--sys-color-table-heading-bg);
+  /* 行が下を通るため透過にはせず、本文と同じ面にして帯に見せない。 */
+  background: var(--sys-color-surface);
 }
 
 .simple-data-table__th,
 .thread-list__th {
   padding: 8px 4px;
-  border-bottom: 2px solid var(--sys-color-table-heading-border);
+  border-bottom: 1px solid var(--sys-color-border);
   color: var(--sys-color-text-muted);
-  text-align: center;
+  /* 見出しは列の内容と同じ側に揃える。数値の列は各列で右揃えにする。 */
+  text-align: left;
   cursor: pointer;
   user-select: none;
   white-space: nowrap;
-  font-size: 12px;
-  font-weight: 600;
+  font-size: var(--sys-font-size-list-meta);
+  font-weight: 500;
 }
 
 .simple-data-table__th:hover,
 .thread-list__th:hover {
-  background: var(--sys-color-table-heading-border);
+  background: var(--sys-color-list-hover-bg);
 }
 
 .simple-data-table__th--num,
@@ -245,6 +242,26 @@
 .simple-data-table__th--count,
 .thread-list__th--count {
   width: 60px;
+  padding-right: 12px;
+  text-align: right;
+}
+
+/* 共通の見出しと詳細度が同じなので、余白と揃えが負けないよう必ず共通の指定より後に置く。 */
+.simple-data-table__th--heat,
+.thread-list__th--heat {
+  width: 80px;
+  padding-right: 12px;
+  text-align: right;
+}
+
+.thread-list__th--created-at {
+  width: 112px;
+  padding-right: 12px;
+  text-align: right;
+}
+
+/* 幅は決めず、右揃えの値に見出しだけを揃える列に使う。 */
+.simple-data-table__th--end {
   padding-right: 12px;
   text-align: right;
 }
@@ -302,12 +319,12 @@
   box-sizing: border-box;
   padding: 7px 10px;
   border: 0;
-  border-left: 8px solid var(--data-table-divider-accent, transparent);
-  border-top: 1px solid var(--sys-color-border);
+  border-left: 4px solid var(--data-table-divider-accent, transparent);
   border-bottom: 1px solid var(--sys-color-border);
-  background: var(--sys-color-surface-muted);
-  color: var(--sys-color-text);
+  background: transparent;
+  color: var(--sys-color-text-muted);
   font: inherit;
+  font-size: var(--sys-font-size-sm);
   font-weight: 600;
   line-height: 18px;
   text-align: left;

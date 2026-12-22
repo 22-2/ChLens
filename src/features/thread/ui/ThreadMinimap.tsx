@@ -96,6 +96,8 @@ const MINIMAP_MIN_DRAWABLE_HEIGHT = 80;
 const MINIMAP_MARKER_SNAP_DISTANCE = 8;
 const MINIMAP_MARKER_WIDTH = 8;
 const MINIMAP_MARKER_HALF_HEIGHT = 5;
+/** 表示範囲の面の濃さ。枠線がなくても明暗どちらのテーマでも端が分かる値にする。 */
+const MINIMAP_VIEWPORT_OPACITY = 0.14;
 /** クリックとドラッグを分ける移動量（px）の2乗。 */
 const MINIMAP_CLICK_MOVE_DISTANCE_SQ = 144;
 const MINIMAP_TOOLTIP_EDGE_PADDING = 16;
@@ -432,22 +434,15 @@ export const ThreadMinimap: React.FC<ThreadMinimapProps> = ({
       readPositionY,
     };
 
-    // 変更理由: 表示範囲枠とホバー線は固定の青ではなく、選択中のアクセント色で描く。
+    // 変更理由: 表示範囲は常に見えている面なので、強調色で塗ると本文より目立つ。
+    // 文字色を薄く重ねた無彩色の面だけで示し、強調色は再生位置・既読位置・ホバー線に残す。
     // 不透明度は globalAlpha で掛けるため、色の値はトークンのまま使える。
-    const accentColor = markerStyles.getPropertyValue("--sys-color-accent").trim();
-    ctx.fillStyle = accentColor;
-    ctx.globalAlpha = 0.28;
+    ctx.fillStyle = markerStyles.getPropertyValue("--sys-color-text").trim();
+    ctx.globalAlpha = MINIMAP_VIEWPORT_OPACITY;
     ctx.fillRect(0, metrics.viewportTopPx, cssWidth, metrics.viewportHeightPx);
-
-    ctx.strokeStyle = accentColor;
-    ctx.globalAlpha = 0.82;
-    ctx.strokeRect(
-      0.5,
-      metrics.viewportTopPx + 0.5,
-      cssWidth - 1,
-      Math.max(metrics.viewportHeightPx - 1, 1),
-    );
     ctx.globalAlpha = 1;
+
+    const accentColor = markerStyles.getPropertyValue("--sys-color-accent").trim();
 
     if (replayBoundary !== undefined && responseTotal > 0) {
       // レス順位を基準にし、未実測の高さが変わっても本文の再生境界と対応させる。
@@ -839,6 +834,24 @@ export const ThreadMinimap: React.FC<ThreadMinimapProps> = ({
 
   // 実測でレスの位置が変わったら描き直す。描画は rAF でまとめるため、続けて変わっても1回で済む。
   useEffect(() => layout.subscribe(scheduleDraw), [layout, scheduleDraw]);
+
+  useEffect(() => {
+    // canvas に描いた色はCSSの変更に追従しない。表示範囲は文字色で塗るため、明暗を切り替えたまま
+    // 描き直さないと背景に溶けて見えなくなる。テーマ・配色・アクセント色の属性が変わったら描き直す。
+    // 別ウィンドウでは document ではなく画面のルート要素にテーマが付くため、両方を監視する。
+    const observer = new MutationObserver(scheduleDraw);
+    const themeRoots = [
+      viewWindow.document.documentElement,
+      rootRef.current?.closest("[data-theme]"),
+    ];
+    for (const themeRoot of themeRoots) {
+      if (!themeRoot) continue;
+      observer.observe(themeRoot, {
+        attributeFilter: ["data-theme", "data-color-scheme", "data-accent"],
+      });
+    }
+    return () => observer.disconnect();
+  }, [rootRef, scheduleDraw, viewWindow]);
 
   useEffect(() => {
     const scrollContainer = getScrollContainer();

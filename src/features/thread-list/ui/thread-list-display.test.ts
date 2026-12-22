@@ -146,6 +146,14 @@ describe("buildThreadSections", () => {
     ]);
   });
 
+  it("通常のスレだけのときは見出しを付けない", () => {
+    const normalOnly = rows.filter(({ thread }) => thread.highlight == null);
+    const sections = buildThreadSections(normalOnly, false);
+    expect(sections).toHaveLength(1);
+    expect(sections[0]?.label).toBeUndefined();
+    expect(sections[0]?.rows).toEqual(normalOnly);
+  });
+
   it("検索に一致しないスレは注目スレでも末尾のセクションへ降格する", () => {
     const searched = buildDisplayThreads({
       threads: [

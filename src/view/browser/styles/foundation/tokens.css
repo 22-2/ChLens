@@ -57,9 +57,6 @@
   --ref-color-blue-300: #8ab4f8;
   --ref-color-blue-600: #1a73e8;
   --ref-color-blue-700: #1765cc;
-  --ref-color-blue-800: #007acc;
-  --ref-color-blue-900: #0000cc;
-  --ref-color-blue-link: #1a0dab;
   --ref-color-purple-700: #681da8;
   /* 返信が多いレスの強調専用。暗い紫（purple-700）は小さな三角だと沈んで見えるため、彩度の高い赤紫にする。 */
   --ref-color-blaze: #c026d3;
@@ -274,12 +271,16 @@
     1px -1px 0 var(--ref-color-overlay-comment-shadow),
     -1px 1px 0 var(--ref-color-overlay-comment-shadow),
     1px 1px 0 var(--ref-color-overlay-comment-shadow);
-  --ref-font-family-sans: system-ui, -apple-system, "Segoe UI", sans-serif;
+  /* 日本語Windowsの system-ui は Yu Gothic UI になり、かなの幅が詰まって本文が潰れて見える。
+     全角の幅を保つ書体を先に並べ、system-ui はどれも無い環境だけで使う。 */
+  --ref-font-family-sans:
+    "Noto Sans JP", "Noto Sans CJK JP", "Hiragino Sans", Meiryo, system-ui, sans-serif;
   --ref-font-family-mono: SFMono-Regular, Consolas, "Liberation Mono", Menlo, monospace;
   --ref-font-size-xs: 11px;
   --ref-font-size-sm: 12px;
   --ref-font-size-md: 13px;
   --ref-font-size-body: 14px;
+  --ref-font-size-reading: 15px;
   --ref-font-size-lg: 16px;
   --ref-duration-instant: 0ms;
   --ref-duration-fast: 100ms;
@@ -372,6 +373,11 @@
   --sys-font-size-md: var(--ref-font-size-md);
   --sys-font-size-body: var(--ref-font-size-body);
   --sys-font-size-lg: var(--ref-font-size-lg);
+  /* 本文とスレタイを主役にし、番号・日時・件数などの補足は一段小さくして読む順序を示す。 */
+  --sys-font-size-res-body: var(--ref-font-size-reading);
+  --sys-font-size-res-meta: var(--ref-font-size-xs);
+  --sys-font-size-list-title: var(--ref-font-size-body);
+  --sys-font-size-list-meta: var(--ref-font-size-xs);
   --sys-duration-instant: var(--ref-duration-instant);
   --sys-duration-fast: var(--ref-duration-fast);
   --sys-duration-normal: var(--ref-duration-normal);
