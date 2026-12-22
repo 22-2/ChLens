@@ -7,20 +7,8 @@ import {
   evaluateCmWithinScope,
   intersectRanges,
 } from "./evaluation-scope";
-import {
-  type CmPostFeatures,
-  type CmSegment,
-  type CmTotalConstraint,
-  DEFAULT_CM_ESTIMATION_PARAMS,
-} from "./types";
-
-/** 「CM記録を書き出す」のファイルのうち、採点に使う部分。 */
-export interface CmExportedRecord {
-  version: number;
-  durationSeconds: number;
-  posts: readonly CmPostFeatures[];
-  constraints?: readonly CmTotalConstraint[];
-}
+import { type CmExportedRecord, toKnowledge } from "./exported-record";
+import { type CmSegment, DEFAULT_CM_ESTIMATION_PARAMS } from "./types";
 
 /**
  * 映像の確認結果。書き出した記録とは別に作る。
@@ -34,7 +22,14 @@ export interface CmReview {
 }
 
 export interface CmRecordScore {
-  method: "baseline" | "evidence" | "evidence-with-constraints";
+  method:
+    | "baseline"
+    | "evidence"
+    | "evidence-with-constraints"
+    /** 対象回より前の確認済みの回だけで作った辞書を使う。 */
+    | "evidence-with-previous"
+    /** 対象回を除く、確認済みの回すべてで作った辞書を使う。 */
+    | "evidence-with-others";
   /** 採用の判定は、利用者へ実際に提案する候補で行う。 */
   target: "proposals" | "all";
   evaluation: CmScopedEvaluation;
@@ -73,6 +68,15 @@ export function scoreCmRecord(record: CmExportedRecord, review: CmReview): CmRec
     estimates.push({
       method: "evidence-with-constraints",
       segments: estimateCmSegmentsWithEvidence(posts, durationSeconds, { constraints }),
+    });
+  }
+  // 辞書の効果だけを見られるよう、合計の制約とは組み合わせない。
+  for (const dictionary of record.dictionaries ?? []) {
+    estimates.push({
+      method: `evidence-with-${dictionary.scope}`,
+      segments: estimateCmSegmentsWithEvidence(posts, durationSeconds, {
+        knowledge: toKnowledge(dictionary),
+      }),
     });
   }
   const scope = intersectRanges(

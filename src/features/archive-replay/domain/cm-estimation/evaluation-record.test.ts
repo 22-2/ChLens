@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { type CmExportedRecord, scoreCmRecord } from "./evaluation-record";
+import { scoreCmRecord } from "./evaluation-record";
+import type { CmExportedRecord } from "./exported-record";
 import { anonymizeCmPostFeatures, extractCmPostFeatures } from "./post-features";
 import type { CmPostFeatures } from "./types";
 
@@ -70,6 +71,23 @@ describe("書き出した記録の採点", () => {
       ({ method }) => method,
     );
     expect(methods.filter((method) => method === "evidence-with-constraints")).toHaveLength(2);
+  });
+
+  it("辞書のある記録では、辞書を使った推定を範囲ごとに分けて採点する", () => {
+    const empty = { adPhrases: [], adOpenings: [], programPhrases: [] };
+    const scores = scoreCmRecord(
+      createRecord({
+        dictionaries: [
+          { scope: "previous", episodeCount: 1, ...empty },
+          { scope: "others", episodeCount: 3, ...empty },
+        ],
+      }),
+      review,
+    );
+    const proposalsOf = (method: string) =>
+      scores.find((score) => score.method === method && score.target === "proposals")?.evaluation;
+    expect(proposalsOf("evidence-with-previous")).toEqual(proposalsOf("evidence"));
+    expect(proposalsOf("evidence-with-others")).toEqual(proposalsOf("evidence"));
   });
 
   it("推定を再現できない版や、矛盾した確認範囲を採点しない", () => {

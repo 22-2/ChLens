@@ -3,9 +3,10 @@ import { Button } from "src/view/browser/ui/Button";
 
 import type { ArchiveReplayTimeline } from "../domain/archive-replay";
 import {
-  anonymizeCmPostFeatures,
-  extractCmPostFeatures,
-} from "../domain/cm-estimation/post-features";
+  type CmExportSource,
+  createCmExportedRecord,
+} from "../domain/cm-estimation/exported-record";
+import { extractTimelineCmFeatures } from "../domain/cm-estimation/timeline-features";
 import type { CmSegment, CmTotalConstraint } from "../domain/cm-estimation/types";
 
 interface Props {
@@ -13,10 +14,19 @@ interface Props {
   position: number;
   segments: readonly CmSegment[];
   constraints: readonly CmTotalConstraint[];
+  /** 書き出した記録で、辞書ありの推定も再現するために添える。 */
+  dictionaries: CmExportSource["dictionaries"];
   add: (start: number, end: number) => void;
 }
 
-export function CmRecordingControls({ timeline, position, segments, constraints, add }: Props) {
+export function CmRecordingControls({
+  timeline,
+  position,
+  segments,
+  constraints,
+  dictionaries,
+  add,
+}: Props) {
   const [start, setStart] = useState<number | null>(null);
   const basePosition = Math.max(0, Math.min(timeline.durationSeconds, position));
   return (
@@ -44,25 +54,13 @@ export function CmRecordingControls({ timeline, position, segments, constraints,
       <Button
         className="archive-replay-window__secondary-button"
         onClick={() => {
-          const data = {
-            // 版3: アイキャッチ・後半の開始・パートへの感想を分けて残す。
-            // 版2の part からは発言の種類を復元できないため、推定では弱い根拠として扱う。
-            version: 3,
+          const data = createCmExportedRecord({
             durationSeconds: timeline.durationSeconds,
-            posts: anonymizeCmPostFeatures(
-              timeline.comments.map((comment) =>
-                extractCmPostFeatures(comment.replayOffsetSeconds, comment.text, {
-                  authorId: comment.id,
-                  series: comment.sourceThreadUrl,
-                }),
-              ),
-            ),
-            segments: segments
-              .filter((segment) => segment.status === "approved")
-              .map(({ startSeconds, endSeconds }) => ({ startSeconds, endSeconds })),
+            posts: extractTimelineCmFeatures(timeline),
+            segments: segments.filter((segment) => segment.status === "approved"),
             constraints,
-          };
-          // 本文・実際のID・URL・スレ名を含めず、正解データを安全に評価へ渡せるようにする。
+            dictionaries,
+          });
           const url = URL.createObjectURL(
             new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }),
           );

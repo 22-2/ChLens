@@ -116,6 +116,10 @@ export function CmPlaybackControls({
         position={position - syncOffset}
         segments={cmSegments}
         constraints={cm.constraints}
+        dictionaries={[
+          { scope: "previous", ...dictionary.previousDictionary },
+          { scope: "others", ...dictionary.dictionary },
+        ]}
         add={addCmSegment}
       />
       {cmPlayback.proposal ? (

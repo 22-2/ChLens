@@ -17,10 +17,10 @@ import { basename, resolve } from "node:path";
 import { runnerImport } from "vite";
 
 import type {
-  CmExportedRecord,
   CmRecordScore,
   CmReview,
 } from "../src/features/archive-replay/domain/cm-estimation/evaluation-record";
+import type { CmExportedRecord } from "../src/features/archive-replay/domain/cm-estimation/exported-record";
 
 type EvaluationModule =
   typeof import("../src/features/archive-replay/domain/cm-estimation/evaluation-record");
@@ -29,6 +29,8 @@ const METHOD_LABELS: Record<CmRecordScore["method"], string> = {
   baseline: "基準版",
   evidence: "改善版",
   "evidence-with-constraints": "改善版（制約あり）",
+  "evidence-with-previous": "改善版（辞書：前の回だけ）",
+  "evidence-with-others": "改善版（辞書：この回以外すべて）",
 };
 
 const readJson = (path: string): unknown => JSON.parse(readFileSync(path, "utf-8"));
@@ -70,6 +72,10 @@ const { module } = await runnerImport<EvaluationModule>(
 const record = readJson(recordPath) as CmExportedRecord;
 const scores = module.scoreCmRecord(record, readJson(reviewPath) as CmReview);
 const name = label ?? basename(recordPath, ".json");
+
+for (const { scope, episodeCount } of record.dictionaries ?? []) {
+  console.log(`${METHOD_LABELS[`evidence-with-${scope}`]}に使った回: ${episodeCount}回`);
+}
 
 if (record.version < 3) {
   console.warn(
