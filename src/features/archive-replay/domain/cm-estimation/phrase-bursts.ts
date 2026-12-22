@@ -1,3 +1,4 @@
+import type { CmTimeRange } from "./coverage";
 import type { CmCue, CmPostFeatures } from "./types";
 
 export interface CmPhraseBurst {
@@ -58,6 +59,23 @@ export function detectPhraseBursts(
     bursts.push(...found.map((burst) => ({ ...burst, occurrences: found.length })));
   }
   return bursts.sort((a, b) => a.startSeconds - b.startSeconds);
+}
+
+/** OP・EDは約90秒。最初の反応は曲の始まりから遅れて届くため、その分を引いた長さを曲の間とみなす。 */
+const MUSIC_SECONDS = 80;
+
+/** 「OPすき」のような反応の集中から、OP・EDの曲が流れている範囲を推測する。 */
+export function findMusicRanges(bursts: readonly CmPhraseBurst[]): CmTimeRange[] {
+  return bursts
+    .filter((burst) => burst.cues.includes("music"))
+    .map((burst) => ({
+      startSeconds: burst.startSeconds,
+      endSeconds: burst.firstSeconds + MUSIC_SECONDS,
+    }));
+}
+
+export function isWithinRanges(ranges: readonly CmTimeRange[], seconds: number): boolean {
+  return ranges.some((range) => range.startSeconds <= seconds && seconds < range.endSeconds);
 }
 
 function findBurstsOfPhrase(

@@ -33,6 +33,7 @@ function evidenceOf(posts: CmPostFeatures[], duration: number) {
     binSeconds: 5,
     surges: detectCmSurges(posts, duration),
     bursts: detectPhraseBursts(posts),
+    posts,
   });
 }
 
@@ -171,12 +172,46 @@ describe("5秒ごとの根拠", () => {
       binSeconds: 5,
       surges: [],
       bursts: detectPhraseBursts(posts),
+      posts,
       knowledge: {
         adPhrases: new Set(["バンドスナッチすき"]),
+        adOpenings: new Map(),
         programPhrases: new Set(["edすき"]),
       },
     });
     expect(evidence[20].evidence.some((item) => item.kind === "known-ad-phrase")).toBe(true);
     expect(evidence[40].evidence.some((item) => item.kind === "known-program-phrase")).toBe(true);
+  });
+
+  it("CMの始まりで出ると確認した文は1人でも入りの根拠にし、遅れの分だけ手前へ置く", () => {
+    const posts = [
+      ...chatter(0, 600),
+      ...["a", "b", "c"].map((id, index) => say(60 + index, "OPすき", `${id}op000001`)),
+      // OPの曲の間の書き込みは、広告ではなく曲への反応なので使わない。
+      ...["a", "b", "c"].map((id, index) => say(90 + index, "広告の題名", `${id}ad000001`)),
+      say(412, "広告の題名", "aad000001"),
+      // 続けて書かれた分は同じCMへの反応なので、入りを増やさない。
+      say(430, "広告の題名", "bad000001"),
+      say(500, "途中の広告", "aad000001"),
+    ];
+    const coverage = detectCmCoverage(posts, 600);
+    const evidence = scoreCmEvidence({
+      bins: scoreCmBins(binCmPosts(posts, 600, 5, coverage), 120),
+      binSeconds: 5,
+      surges: [],
+      bursts: detectPhraseBursts(posts),
+      posts,
+      knowledge: {
+        adPhrases: new Set(["広告の題名", "途中の広告"]),
+        adOpenings: new Map([["広告の題名", 10]]),
+        programPhrases: new Set(),
+      },
+    });
+    const found = evidence.flatMap((bin) =>
+      bin.evidence
+        .filter((item) => item.kind === "known-ad-phrase")
+        .map((item) => ({ at: bin.startSeconds, scale: item.scale })),
+    );
+    expect(found).toEqual([{ at: 400, scale: "enter" }]);
   });
 });

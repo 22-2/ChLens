@@ -1,6 +1,11 @@
 import type { CmPhraseKnowledge } from "./bin-evidence";
 import type { CmTimeRange } from "./coverage";
-import { type CmPhraseBurst, detectPhraseBursts } from "./phrase-bursts";
+import {
+  type CmPhraseBurst,
+  detectPhraseBursts,
+  findMusicRanges,
+  isWithinRanges,
+} from "./phrase-bursts";
 import type { CmPostFeatures } from "./types";
 
 export interface CmEpisodeRecord {
@@ -31,6 +36,10 @@ export interface CmPhraseProfileEntry {
    * 1回の放送で何度集中しても1と数え、その回だけの偶然を繰り返しの根拠にしない。
    */
   contexts: Record<CmPhraseContext, number>;
+  /** 本編のうち、OP・EDの曲の間を除いた場面で集中した放送回の数。 */
+  programOutsideMusic: number;
+  /** CMの始まりから集中までの秒数。確認済みの区間で集中するたびに記録する。 */
+  commercialDelays: readonly number[];
   /** 同じ回で前後120秒以内に集中した別の文と、その平均の時間差（秒）。 */
   neighbors: readonly { phraseKey: string; meanDeltaSeconds: number; count: number }[];
   lastSeenAt: number;
@@ -50,6 +59,7 @@ export function buildPhraseProfile(
   const profile = new Map<string, CmPhraseProfileEntry & { totals: Totals }>();
   for (const episode of episodes) {
     const bursts = detectPhraseBursts(episode.posts);
+    const musicRanges = findMusicRanges(bursts);
     for (const burst of bursts) {
       const entry = profile.get(burst.phraseKey) ?? createEntry(burst.phraseKey);
       entry.totals.broadcasts.add(episode.broadcastAt);
@@ -64,7 +74,19 @@ export function buildPhraseProfile(
         burst.firstSeconds,
         burst.firstSeconds + 60,
       );
-      entry.totals.contexts[contextOf(burst, episode.confirmedSegments)].add(episode.broadcastAt);
+      const segment = commercialRangeOf(burst, episode.confirmedSegments);
+      const context = !episode.confirmedSegments
+        ? "unconfirmed"
+        : segment
+          ? "commercial"
+          : "program";
+      entry.totals.contexts[context].add(episode.broadcastAt);
+      if (segment) {
+        entry.totals.commercialDelays.push(burst.firstSeconds - segment.startSeconds);
+      }
+      if (context === "program" && !isWithinRanges(musicRanges, burst.firstSeconds)) {
+        entry.totals.programOutsideMusic.add(episode.broadcastAt);
+      }
       entry.lastSeenAt = Math.max(entry.lastSeenAt, episode.broadcastAt);
       for (const other of bursts) {
         const delta = other.firstSeconds - burst.firstSeconds;
@@ -89,6 +111,8 @@ export function buildPhraseProfile(
           program: totals.contexts.program.size,
           unconfirmed: totals.contexts.unconfirmed.size,
         },
+        programOutsideMusic: totals.programOutsideMusic.size,
+        commercialDelays: totals.commercialDelays,
         meanBefore60: totals.before / entry.bursts,
         meanAfter60: totals.after / entry.bursts,
         neighbors: [...totals.neighbors]
@@ -106,25 +130,42 @@ export function buildPhraseProfile(
 export interface CmPhraseKnowledgeParams {
   /** 同じ文脈を、別々の放送でこの回数以上確認できた文だけを手掛かりにする。 */
   minConfirmed: number;
+  /** CMの始まりから毎回この秒数以内に集中した文だけを、CM入りの手掛かりにする。 */
+  maxOpeningDelaySeconds: number;
 }
+
+export const DEFAULT_CM_PHRASE_KNOWLEDGE_PARAMS: CmPhraseKnowledgeParams = {
+  minConfirmed: 2,
+  // 広告1本は15秒が多い。最初の1本への反応が遅れて届く分だけ余裕を持たせる。
+  maxOpeningDelaySeconds: 20,
+};
 
 /**
  * 別々の放送の確認済みの区間で、一貫して同じ文脈に出た文だけを、推定の手掛かりとして渡す。
- * OPとCMの両方に出る文は文脈で意味が変わるため、どちらにも入れず単話の根拠に任せる。
+ * 曲の間を除く本編とCMの両方に出る文は、場面で意味が変わるため、どちらにも入れず単話の根拠に任せる。
+ * OPの歌手が出る広告のように、曲とCMの両方に出る文は、曲の間かどうかを時刻で見分けられるため残す。
  * 未確認の反復は弱い手掛かりに留め、ここでは使わない。
  */
 export function toPhraseKnowledge(
   profile: ReadonlyMap<string, CmPhraseProfileEntry>,
-  params: CmPhraseKnowledgeParams = { minConfirmed: 2 },
+  params: CmPhraseKnowledgeParams = DEFAULT_CM_PHRASE_KNOWLEDGE_PARAMS,
 ): CmPhraseKnowledge {
   const adPhrases = new Set<string>();
+  const adOpenings = new Map<string, number>();
   const programPhrases = new Set<string>();
   for (const entry of profile.values()) {
     const { commercial, program } = entry.contexts;
-    if (commercial >= params.minConfirmed && program === 0) adPhrases.add(entry.phraseKey);
+    if (commercial >= params.minConfirmed && entry.programOutsideMusic === 0) {
+      adPhrases.add(entry.phraseKey);
+      const delays = entry.commercialDelays;
+      if (delays.every((delay) => delay <= params.maxOpeningDelaySeconds)) {
+        const total = delays.reduce((sum, delay) => sum + delay, 0);
+        adOpenings.set(entry.phraseKey, total / delays.length);
+      }
+    }
     if (program >= params.minConfirmed && commercial === 0) programPhrases.add(entry.phraseKey);
   }
-  return { adPhrases, programPhrases };
+  return { adPhrases, adOpenings, programPhrases };
 }
 
 interface Totals {
@@ -132,6 +173,8 @@ interface Totals {
   broadcasts: Set<number>;
   /** 文脈ごとの、集中が出た放送の日時。 */
   contexts: Record<CmPhraseContext, Set<number>>;
+  programOutsideMusic: Set<number>;
+  commercialDelays: number[];
   before: number;
   after: number;
   neighbors: Map<string, { sum: number; count: number }>;
@@ -145,11 +188,15 @@ function createEntry(phraseKey: string): CmPhraseProfileEntry & { totals: Totals
     meanBefore60: 0,
     meanAfter60: 0,
     contexts: { commercial: 0, program: 0, unconfirmed: 0 },
+    programOutsideMusic: 0,
+    commercialDelays: [],
     neighbors: [],
     lastSeenAt: Number.NEGATIVE_INFINITY,
     totals: {
       broadcasts: new Set(),
       contexts: { commercial: new Set(), program: new Set(), unconfirmed: new Set() },
+      programOutsideMusic: new Set(),
+      commercialDelays: [],
       before: 0,
       after: 0,
       neighbors: new Map(),
@@ -157,17 +204,16 @@ function createEntry(phraseKey: string): CmPhraseProfileEntry & { totals: Totals
   };
 }
 
-function contextOf(
+/** 集中が出た確認済みのCM区間。本編での集中と、未確認の回では undefined。 */
+function commercialRangeOf(
   burst: CmPhraseBurst,
   confirmed: readonly CmTimeRange[] | undefined,
-): CmPhraseContext {
-  if (!confirmed) return "unconfirmed";
+): CmTimeRange | undefined {
   // 反応はCM枠の終わり際にも遅れて届くため、区間の終了から10秒後までをCM中とみなす。
-  const inside = confirmed.some(
+  return confirmed?.find(
     (range) =>
       range.startSeconds <= burst.firstSeconds && burst.firstSeconds < range.endSeconds + 10,
   );
-  return inside ? "commercial" : "program";
 }
 
 function countBetween(posts: readonly CmPostFeatures[], from: number, to: number): number {

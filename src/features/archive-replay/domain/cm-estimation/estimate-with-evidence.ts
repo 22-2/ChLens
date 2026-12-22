@@ -72,6 +72,7 @@ export function estimateCmSegmentsWithEvidence(
       binSeconds: params.binSeconds,
       surges,
       bursts: detectPhraseBursts(posts),
+      posts,
       ...(options.knowledge ? { knowledge: options.knowledge } : {}),
     },
     options.evidenceParams ?? DEFAULT_CM_EVIDENCE_PARAMS,

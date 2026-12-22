@@ -127,6 +127,37 @@ describe("過去回の定型文の集計", () => {
     ).toThrow(RangeError);
   });
 
+  it("CMの始まりで毎回出る広告の文だけに、始まりからの遅れを付ける", () => {
+    const knowledge = toPhraseKnowledge(
+      buildPhraseProfile([
+        episode(1, 700, [{ startSeconds: 692, endSeconds: 780 }]),
+        episode(2, 460, [{ startSeconds: 448, endSeconds: 540 }]),
+      ]),
+    );
+    // 「バンドスナッチすき」は始まりの21〜25秒後に出るため、CM中の文ではあっても入りの手掛かりにしない。
+    expect([...knowledge.adPhrases].sort()).toEqual(["バンドスナッチすき", "プリオケかえして"]);
+    expect([...knowledge.adOpenings]).toEqual([["プリオケかえして", 10]]);
+  });
+
+  it("OPの曲の間に出た広告の文は、本編にも出る文として除かない", () => {
+    const withOpening = (record: CmEpisodeRecord): CmEpisodeRecord => ({
+      ...record,
+      posts: [...record.posts, ...crowd(90, "プリオケかえして")],
+    });
+    const profile = buildPhraseProfile([
+      withOpening(episode(1, 700, [{ startSeconds: 690, endSeconds: 780 }])),
+      withOpening(episode(2, 460, [{ startSeconds: 450, endSeconds: 540 }])),
+    ]);
+    expect(profile.get("プリオケかえして")).toMatchObject({
+      contexts: { commercial: 2, program: 2, unconfirmed: 0 },
+      programOutsideMusic: 0,
+    });
+    const knowledge = toPhraseKnowledge(profile);
+    expect(knowledge.adPhrases.has("プリオケかえして")).toBe(true);
+    expect(knowledge.programPhrases.has("プリオケかえして")).toBe(false);
+    expect(knowledge.programPhrases.has("opすき")).toBe(true);
+  });
+
   it("過去回がなくても単話で推定でき、過去回ありなしを同じ回で比べられる", () => {
     const knowledge = toPhraseKnowledge(
       buildPhraseProfile([

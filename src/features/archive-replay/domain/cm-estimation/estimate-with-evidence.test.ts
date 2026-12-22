@@ -254,6 +254,51 @@ const complete = (candidates: readonly CmCandidate[]) =>
 const rangesOf = (candidates: readonly CmCandidate[]) =>
   candidates.map((item) => [item.startSeconds, item.endSeconds]);
 
+describe("確認済みの別の回の広告の文", () => {
+  const knowledge = {
+    adPhrases: new Set(["広告の題名"]),
+    adOpenings: new Map([["広告の題名", 0]]),
+    programPhrases: new Set<string>(),
+  };
+  const estimate = (posts: readonly CmPostFeatures[], withKnowledge: boolean) =>
+    proposals(estimateCmSegmentsWithEvidence(posts, 1500, withKnowledge ? { knowledge } : {}));
+
+  it("CMの前から投稿が少なく落ち込みが出なくても、1人の書き込みを入りとして提案する", () => {
+    const posts = [
+      // 本編のうちに少しずつ静かになり、CMの入りでは勢いが変わらない。
+      ...chatter(0, 600, 2),
+      ...chatter(600, 680, 1.3),
+      ...chatter(680, 760, 0.85),
+      ...chatter(760, 960, 0.55),
+      say(900, "広告の題名"),
+      ...Array.from({ length: 15 }, (_, index) => say(960 + index / 5, "おい見ろよ")),
+      ...chatter(963, 1500, 2),
+    ];
+    const near = (segments: readonly CmSegment[]) =>
+      segments.filter((segment) => Math.abs(segment.startSeconds - 900) <= 5);
+    expect(near(estimate(posts, false))).toEqual([]);
+    const found = near(estimate(posts, true));
+    expect(found).toHaveLength(1);
+    expect(found[0].reasons).toEqual(expect.arrayContaining(["start:known-ad-phrase"]));
+    expect(found[0].endSeconds).toBeGreaterThanOrEqual(950);
+    expect(found[0].endSeconds).toBeLessThanOrEqual(960);
+  });
+
+  it("OPの曲の間や、盛り上がっている本編で1人が書いただけでは提案しない", () => {
+    const surgeAt = (at: number) =>
+      Array.from({ length: 25 }, (_, index) => say(at + index / 5, "おい見ろよ"));
+    const posts = [
+      ...chatter(0, 1500, 2),
+      ...crowd(30, "OPすき"),
+      say(45, "広告の題名"),
+      ...surgeAt(130),
+      say(700, "広告の題名"),
+      ...surgeAt(770),
+    ];
+    expect(estimate(posts, true)).toEqual([]);
+  });
+});
+
 describe("明けからの逆探索", () => {
   it("補正後に上限を超える強い入りがあっても、弱い入りとの候補を残す", () => {
     // 60秒の誤った入りは45秒へ補正され、295秒の明けまで250秒になるため使えない。

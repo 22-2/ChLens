@@ -1,8 +1,9 @@
 import type { CmBin } from "./binning";
-import type { CmPhraseBurst } from "./phrase-bursts";
+import type { CmTimeRange } from "./coverage";
+import { type CmPhraseBurst, findMusicRanges, isWithinRanges } from "./phrase-bursts";
 import type { ScoredCmBin } from "./scoring";
 import type { CmSurge } from "./surge";
-import type { CmCue } from "./types";
+import type { CmCue, CmPostFeatures } from "./types";
 
 /** 根拠の種類。区間の根拠表示と、重みの調整に使う。 */
 export type CmEvidenceKind =
@@ -76,6 +77,8 @@ export interface CmEvidenceParams {
   replyChatter: number;
   adReaction: number;
   knownAdPhrase: number;
+  /** CMの始まりで出ると確認した文。毎回同じ場面で出るため、人数を問わず入りの発言1人分とみなす。 */
+  knownAdOpening: number;
   music: number;
   musicBurst: number;
   knownProgramPhrase: number;
@@ -112,6 +115,7 @@ export const DEFAULT_CM_EVIDENCE_PARAMS: CmEvidenceParams = {
   replyChatter: 0.2,
   adReaction: 0.4,
   knownAdPhrase: 1,
+  knownAdOpening: 1,
   music: 0.6,
   musicBurst: 1.5,
   knownProgramPhrase: 1.5,
@@ -126,6 +130,8 @@ export const DEFAULT_CM_EVIDENCE_PARAMS: CmEvidenceParams = {
 export interface CmPhraseKnowledge {
   /** 過去回で広告への反応と確認した文。 */
   adPhrases: ReadonlySet<string>;
+  /** adPhrases のうち、CMの始まりで毎回出た文と、始まりからの平均の遅れ（秒）。 */
+  adOpenings: ReadonlyMap<string, number>;
   /** 過去回でOP・EDや本編と確認した文。 */
   programPhrases: ReadonlySet<string>;
 }
@@ -135,10 +141,14 @@ export interface CmEvidenceInput {
   binSeconds: number;
   surges: readonly CmSurge[];
   bursts: readonly CmPhraseBurst[];
+  /** 人数がそろわない定型文も調べるための、元の投稿。 */
+  posts: readonly CmPostFeatures[];
   knowledge?: CmPhraseKnowledge;
 }
 
 const EDGE_BINS = 6;
+/** 同じ広告の文がこの秒数以上途切れたら、別のCMへの反応とみなす。 */
+const OPENING_GAP_SECONDS = 60;
 
 /**
  * 5秒ごとに、CM中・本編・入り・明けの根拠を別々に積む。
@@ -245,6 +255,15 @@ export function scoreCmEvidence(
     add(Math.floor(surge.onsetSeconds / binSeconds), "exit", "surge", params.surge);
   }
 
+  const musicRanges = findMusicRanges(input.bursts);
+  if (input.knowledge) {
+    const { adOpenings } = input.knowledge;
+    for (const startSeconds of findAdOpenings(input.posts, adOpenings, musicRanges)) {
+      const index = Math.floor(startSeconds / binSeconds);
+      add(index, "enter", "known-ad-phrase", params.knownAdOpening);
+    }
+  }
+
   for (const burst of input.bursts) {
     const first = Math.floor(burst.startSeconds / binSeconds);
     const last = Math.max(first, Math.ceil(burst.endSeconds / binSeconds) - 1);
@@ -255,7 +274,11 @@ export function scoreCmEvidence(
       }
       continue;
     }
-    if (input.knowledge?.adPhrases.has(burst.phraseKey)) {
+    // OPの歌手が出る広告の文は、曲の間にも集中する。その場面では広告への反応とみなさない。
+    if (
+      input.knowledge?.adPhrases.has(burst.phraseKey) &&
+      !isWithinRanges(musicRanges, burst.firstSeconds)
+    ) {
       add(onset, "commercial", "known-ad-phrase", params.knownAdPhrase);
       continue;
     }
@@ -276,6 +299,30 @@ export function scoreCmEvidence(
     }
   }
   return result;
+}
+
+/**
+ * CMの始まりで出ると確認した文から、CM入りの時刻を推測する。
+ * 毎回同じ場面で出る文は人数がそろわなくても手掛かりになるため、1人の書き込みでも使う。
+ */
+function findAdOpenings(
+  posts: readonly CmPostFeatures[],
+  adOpenings: ReadonlyMap<string, number>,
+  musicRanges: readonly CmTimeRange[],
+): number[] {
+  const starts: number[] = [];
+  const lastSeen = new Map<string, number>();
+  for (const post of [...posts].sort((a, b) => a.offsetSeconds - b.offsetSeconds)) {
+    const { phraseKey, offsetSeconds } = post;
+    if (!phraseKey || !Number.isFinite(offsetSeconds)) continue;
+    const delay = adOpenings.get(phraseKey);
+    if (delay === undefined || isWithinRanges(musicRanges, offsetSeconds)) continue;
+    const previous = lastSeen.get(phraseKey);
+    lastSeen.set(phraseKey, offsetSeconds);
+    if (previous !== undefined && offsetSeconds - previous < OPENING_GAP_SECONDS) continue;
+    starts.push(Math.max(0, offsetSeconds - delay));
+  }
+  return starts;
 }
 
 function createEvidence(bin: ScoredCmBin): CmBinEvidence {
