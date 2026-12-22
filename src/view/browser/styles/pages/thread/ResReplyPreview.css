@@ -22,13 +22,13 @@
   color: var(--sys-color-text);
 }
 
-/* 番号をアンカーと見分けられるバッジにし、省略せずに表示する。 */
+/* 番号は省略しないバッジで示す。押せることが伝わるよう、本文のアンカーと同じ系統の色にする。 */
 .res__reply-preview-number {
   flex: none;
   padding: 0 var(--sys-space-3);
   border-radius: var(--sys-radius-md);
-  background: var(--sys-color-border);
-  color: var(--sys-color-res-body);
+  background: var(--sys-color-reply-preview-badge-bg);
+  color: var(--sys-color-accent-text-on-tint);
   font-weight: bold;
 }
 

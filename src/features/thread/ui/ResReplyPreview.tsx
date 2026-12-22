@@ -32,7 +32,8 @@ export const ResReplyPreview: React.FC<ResReplyPreviewProps> = ({
       onContextMenu(event, preview.res);
     }}
   >
-    <span className="res__reply-preview-number">#{preview.num}</span>
+    {/* 本文のアンカーと同じ記号にし、同じレスを指していると分かるようにする。 */}
+    <span className="res__reply-preview-number">&gt;&gt;{preview.num}</span>
     <span className="res__reply-preview-text">{preview.text}</span>
     {preview.hasImage ? (
       <ImageIcon className="res__reply-preview-image" size={14} aria-label="画像あり" />

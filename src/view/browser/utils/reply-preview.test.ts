@@ -6,13 +6,20 @@ const makeRes = (num: number, message: string, extra: Partial<IRes> = {}): IRes 
   ({ num, name: "名無しさん", message, ...extra }) as IRes;
 
 describe("返信先プレビューの生成", () => {
-  it("最初のアンカーの返信先を本文で要約し、本文中のアンカーも残す", () => {
+  it("最初のアンカーの返信先を本文で要約する", () => {
     const resMap = new Map([[1, makeRes(1, "在庫確認しようと思って<br>カートに入れた")]]);
     const preview = buildReplyPreview(makeRes(2, "&gt;&gt;1 それな"), resMap);
     expect(preview).toMatchObject({ num: 1, hasImage: false });
     expect(preview?.text).toBe("在庫確認しようと思って カートに入れた");
-    const withAnchor = new Map([[2, makeRes(2, "&gt;&gt;1 それな")]]);
-    expect(buildReplyPreview(makeRes(3, "&gt;&gt;2"), withAnchor)?.text).toBe(">>1 それな");
+  });
+
+  it("要約の先頭にある返信先自身のアンカーだけを省く", () => {
+    const summarize = (message: string) =>
+      buildReplyPreview(makeRes(3, "&gt;&gt;2"), new Map([[2, makeRes(2, message)]]))?.text;
+    expect(summarize("&gt;&gt;1 それな")).toBe("それな");
+    expect(summarize("&gt;&gt;1<br>&gt;&gt;1-3,5<br>それな")).toBe("それな");
+    expect(summarize("それな &gt;&gt;1")).toBe("それな >>1");
+    expect(summarize("&gt;&gt;1")).toBe(">>1");
   });
 
   it("返信先に画像URLがあるとき画像ありとして扱う", () => {

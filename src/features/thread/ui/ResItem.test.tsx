@@ -666,12 +666,12 @@ describe("コンパクト表示", () => {
     const compact = renderNgRes(reply, { compact: true, resMap });
     expect(compact.container.querySelector(".res--compact")).not.toBeNull();
     expect(compact.container.querySelector(".res__reply-preview")).not.toBeNull();
-    expect(compact.container.querySelector(".res__reply-preview-number")?.textContent).toBe("#1");
+    expect(compact.container.querySelector(".res__reply-preview-number")?.textContent).toBe(">>1");
     compact.unmount();
 
     const normal = renderNgRes(reply, { resMap });
     expect(normal.container.querySelector(".res--compact")).toBeNull();
-    expect(normal.container.querySelector(".res__reply-preview-number")?.textContent).toBe("#1");
+    expect(normal.container.querySelector(".res__reply-preview-number")?.textContent).toBe(">>1");
   });
 
   it("バッジ・ID・返信数を左カラムに入れず、本文の右上にまとめる", () => {

@@ -8,10 +8,13 @@ export interface ReplyPreview {
   num: number;
   /** 右クリックメニューなど、返信先レスそのものを対象にする操作で使う。 */
   res: IRes;
-  /** 返信先の本文の要約。返信先自身のアンカーも含める。本文が画像だけなら空文字になる。 */
+  /** 返信先の本文の要約。先頭のアンカーは省く。本文が画像だけなら空文字になる。 */
   text: string;
   hasImage: boolean;
 }
+
+// 要約の先頭に並ぶ、返信先自身のアンカー（範囲指定や複数指定も含む）。
+const LEADING_PREVIEW_ANCHORS = /^(?:[>＞]{1,2}\s*\d+(?:\s*[-,]\s*\d+)*\s*)+/u;
 
 // 2行まで表示するため、1行分より長めに切り出す。表示側の行数制限で最終的に省略する。
 const PREVIEW_MAX_LENGTH = 200;
@@ -35,7 +38,13 @@ export function buildReplyPreview(
   const hasImage = extractUrlsFromMessage(target.message).some(
     (url) => toViewerImageUrl(url) != null,
   );
-  const text = stripHtml(target.message).replace(/\s+/g, " ").trim().slice(0, PREVIEW_MAX_LENGTH);
+  const plainText = stripHtml(target.message).replace(/\s+/g, " ").trim();
+  // 変更理由: 返信先の番号のすぐ後ろに返信先自身のアンカーが続くと、どちらへの返信か分からなくなる。
+  // アンカーだけのレスは要約が空になるため、そのまま残す。
+  const text = (plainText.replace(LEADING_PREVIEW_ANCHORS, "") || plainText).slice(
+    0,
+    PREVIEW_MAX_LENGTH,
+  );
   return { num: target.num, res: target, text, hasImage };
 }
 
