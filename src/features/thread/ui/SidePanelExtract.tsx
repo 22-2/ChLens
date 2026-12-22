@@ -126,7 +126,7 @@ function ExtractEntry({
           onUrlClick={urlHandlers.handleUrlClick}
           isBlurred={snapshot.blurredResNums.has(response.num)}
           imageBlurRadius={snapshot.imageBlurRadius}
-          blurReason={response.imageBlurReason}
+          imageBlurReasons={response.imageBlurReasons}
         />
       )}
     </div>

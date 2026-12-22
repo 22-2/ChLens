@@ -513,6 +513,27 @@ describe("ResMediaGallery", () => {
       expect(screen.queryByRole("menuitem", { name: /ぼかしを/ })).toBeNull();
     });
 
+    it("類似画像NGでは似ていた画像だけをぼかし、理由とまとめて解除の項目もその画像に限る", async () => {
+      render(
+        <ResMediaGallery
+          urls={[firstUrl, secondUrl]}
+          onUrlClick={() => {}}
+          imageBlurReasons={new Map([[firstUrl, "NGルール: 類似画像"]])}
+        />,
+      );
+
+      expect(getThumb(firstUrl)).toHaveClass("res__thumb--blurred");
+      expect(getThumb(firstUrl)).toHaveAttribute("title", `NGルール: 類似画像\n${firstUrl}`);
+      expect(getThumb(secondUrl)).not.toHaveClass("res__thumb--blurred");
+      expect(getThumb(secondUrl)).toHaveAttribute("title", secondUrl);
+
+      fireEvent.contextMenu(getThumb(firstUrl));
+      await screen.findByRole("menuitem", { name: "画像のぼかしを解除" });
+      expect(
+        screen.queryByRole("menuitem", { name: "このレスの画像のぼかしをすべて解除" }),
+      ).toBeNull();
+    });
+
     it("右クリックした画像だけぼかしを解除し、同じレスのほかの画像はぼかしたままにする", async () => {
       render(<ResMediaGallery urls={[firstUrl, secondUrl]} onUrlClick={() => {}} isBlurred />);
       fireEvent.contextMenu(getThumb(firstUrl));

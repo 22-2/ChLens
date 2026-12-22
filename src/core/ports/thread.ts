@@ -27,8 +27,8 @@ export interface IRes {
   message: string;
   isNew?: boolean;
   ng?: INGResult;
-  /** 類似画像NGでこのレスの画像をぼかすときの理由。表示用に、判定後のレスへ合わせて入れる。 */
-  imageBlurReason?: string;
+  /** 類似画像NGでぼかす画像のURLと、その理由。表示用に、判定後のレスへ合わせて入れる。 */
+  imageBlurReasons?: ReadonlyMap<string, string>;
   isAA?: boolean;
   class?: string[];
 }

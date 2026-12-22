@@ -3,7 +3,10 @@ import {
   type ImageHashEntry,
   useImageHashStore,
 } from "src/features/media/browser/use-image-hash-store";
-import { useSimilarImageNg } from "src/features/ng/browser/use-similar-image-ng";
+import {
+  type SimilarImageNgResult,
+  useSimilarImageNg,
+} from "src/features/ng/browser/use-similar-image-ng";
 import { container } from "src/service-container";
 import type { IMessage, INGService, IRes } from "src/service-container/interfaces";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
@@ -42,7 +45,11 @@ const READY_ENTRIES = new Map<string, ImageHashEntry>([
   [IMAGE_URL, { status: "ready", hash: "0123456789abcdef" }],
 ]);
 
-describe("類似画像NGでぼかすレス", () => {
+/** ぼかす画像のURLを、レス番号ごとに取り出す。 */
+const blurredUrls = (result: SimilarImageNgResult) =>
+  [...result.blurReasonsByNum].map(([num, reasons]) => [num, [...reasons.keys()]]);
+
+describe("類似画像NGでぼかす画像", () => {
   beforeEach(() => {
     ngStatus.temporarilyDisabled = false;
     ngConfig.excludeFirstResponse = false;
@@ -79,21 +86,21 @@ describe("類似画像NGでぼかすレス", () => {
     hasImageRules.mockReturnValue(false);
     const { result } = renderHook(() => useSimilarImageNg(options));
     expect(useImageHashStore.getState().hashingEnabled).toBe(false);
-    expect(result.current.blurredResNums.size).toBe(0);
+    expect(result.current.blurReasonsByNum.size).toBe(0);
     expect(result.current.responseNgByNum.size).toBe(0);
   });
 
   it("ルールがあればハッシュを計算させ、出たハッシュでレスを判定する", () => {
     const { result } = renderHook(() => useSimilarImageNg(options));
     expect(useImageHashStore.getState().hashingEnabled).toBe(true);
-    expect(result.current.blurredResNums.size).toBe(0);
+    expect(result.current.blurReasonsByNum.size).toBe(0);
     expect(isSimilarImageNG).not.toHaveBeenCalled();
 
     // ハッシュが出た描画で、そのままぼかす対象になる（effectで遅らせない）。
     act(() => {
       useImageHashStore.setState({ entries: READY_ENTRIES });
     });
-    expect(result.current.blurredResNums).toEqual(new Set([2]));
+    expect(blurredUrls(result.current)).toEqual([[2, [IMAGE_URL]]]);
     expect(isSimilarImageNG).toHaveBeenCalledWith(
       responses[1],
       options.threadTitle,
@@ -102,11 +109,42 @@ describe("類似画像NGでぼかすレス", () => {
     );
   });
 
+  it("複数の画像があるレスでは、似ている画像だけをぼかし、隠す判定には全部の画像を渡す", () => {
+    const otherUrl = "https://images.example.com/other.jpg";
+    const similarHash = "0123456789abcdef";
+    const otherHash = "fedcba9876543210";
+    isSimilarImageNG.mockImplementation((_res, _title, _url, hashes) =>
+      hashes.includes(similarHash) ? { type: "SimilarImage", action: "blur" } : null,
+    );
+    useImageHashStore.setState({
+      entries: new Map<string, ImageHashEntry>([
+        [IMAGE_URL, { status: "ready", hash: similarHash }],
+        [otherUrl, { status: "ready", hash: otherHash }],
+      ]),
+    });
+    const res: IRes = {
+      num: 3,
+      name: "",
+      mail: "",
+      date: "",
+      message: `${otherUrl}<br>${IMAGE_URL}`,
+    };
+    const { result } = renderHook(() => useSimilarImageNg({ ...options, responses: [res] }));
+
+    expect(blurredUrls(result.current)).toEqual([[3, [IMAGE_URL]]]);
+    expect(isSimilarImageResponseNG).toHaveBeenCalledWith(
+      res,
+      options.threadTitle,
+      options.threadUrl,
+      [otherHash, similarHash],
+    );
+  });
+
   it("似ていなければぼかさない", () => {
     isSimilarImageNG.mockReturnValue(null);
     useImageHashStore.setState({ entries: READY_ENTRIES });
     const { result } = renderHook(() => useSimilarImageNg(options));
-    expect(result.current.blurredResNums.size).toBe(0);
+    expect(result.current.blurReasonsByNum.size).toBe(0);
   });
 
   it("NGの一時解除中はハッシュを計算させず、ぼかさない", () => {
@@ -114,23 +152,23 @@ describe("類似画像NGでぼかすレス", () => {
     useImageHashStore.setState({ entries: READY_ENTRIES });
     const { result } = renderHook(() => useSimilarImageNg(options));
     expect(useImageHashStore.getState().hashingEnabled).toBe(false);
-    expect(result.current.blurredResNums.size).toBe(0);
+    expect(result.current.blurReasonsByNum.size).toBe(0);
   });
 
   it("NGの変更を受けて、ルールの有無と判定をやり直す", () => {
     useImageHashStore.setState({ entries: READY_ENTRIES });
     const { result } = renderHook(() => useSimilarImageNg(options));
-    expect(result.current.blurredResNums).toEqual(new Set([2]));
+    expect(blurredUrls(result.current)).toEqual([[2, [IMAGE_URL]]]);
 
     hasImageRules.mockReturnValue(false);
     act(() => ngChangedHandler?.());
     expect(useImageHashStore.getState().hashingEnabled).toBe(false);
-    expect(result.current.blurredResNums.size).toBe(0);
+    expect(result.current.blurReasonsByNum.size).toBe(0);
 
     hasImageRules.mockReturnValue(true);
     isSimilarImageNG.mockReturnValue(null);
     act(() => ngChangedHandler?.());
-    expect(result.current.blurredResNums.size).toBe(0);
+    expect(result.current.blurReasonsByNum.size).toBe(0);
   });
 
   it("画像で隠す・折りたたむレスは、その結果をレス番号ごとに返す", () => {
@@ -141,7 +179,7 @@ describe("類似画像NGでぼかすレス", () => {
 
     const { result } = renderHook(() => useSimilarImageNg(options));
 
-    expect(result.current.blurredResNums.size).toBe(0);
+    expect(result.current.blurReasonsByNum.size).toBe(0);
     expect(result.current.responseNgByNum).toEqual(new Map([[2, hideResult]]));
     expect(isSimilarImageResponseNG).toHaveBeenCalledWith(
       responses[1],
@@ -159,11 +197,11 @@ describe("類似画像NGでぼかすレス", () => {
     });
     useImageHashStore.setState({ entries: READY_ENTRIES });
     const { result } = renderHook(() => useSimilarImageNg(options));
-    expect(result.current.blurReasonByNum).toEqual(new Map([[2, "NGルール: 定期画像"]]));
+    expect(result.current.blurReasonsByNum.get(2)?.get(IMAGE_URL)).toBe("NGルール: 定期画像");
 
     isSimilarImageNG.mockReturnValue({ type: "SimilarImage", action: "blur" });
     act(() => ngChangedHandler?.());
-    expect(result.current.blurReasonByNum).toEqual(new Map([[2, "NGルール: 類似画像"]]));
+    expect(result.current.blurReasonsByNum.get(2)?.get(IMAGE_URL)).toBe("NGルール: 類似画像");
   });
 
   it("ハッシュが出ていないレスは、隠す・折りたたむ判定の対象にしない", () => {
@@ -189,8 +227,7 @@ describe("類似画像NGでぼかすレス", () => {
       ngConfig.excludeFirstResponse = true;
       const { result } = renderHook(() => useSimilarImageNg(firstImageOptions));
 
-      expect(result.current.blurredResNums).toEqual(new Set([2]));
-      expect(result.current.blurReasonByNum.has(1)).toBe(false);
+      expect(blurredUrls(result.current)).toEqual([[2, [IMAGE_URL]]]);
       expect(result.current.responseNgByNum).toEqual(new Map([[2, hideResult]]));
       expect(isSimilarImageNG).not.toHaveBeenCalledWith(
         firstImageResponses[0],
@@ -203,7 +240,10 @@ describe("類似画像NGでぼかすレス", () => {
     it("無効なら、>>1も他のレスと同じく判定する", () => {
       const { result } = renderHook(() => useSimilarImageNg(firstImageOptions));
 
-      expect(result.current.blurredResNums).toEqual(new Set([1, 2]));
+      expect(blurredUrls(result.current)).toEqual([
+        [1, [IMAGE_URL]],
+        [2, [IMAGE_URL]],
+      ]);
       expect(result.current.responseNgByNum).toEqual(
         new Map([
           [1, hideResult],

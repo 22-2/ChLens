@@ -178,17 +178,17 @@ export function applySimilarImageNg(
 }
 
 /**
- * 類似画像NG（blur）でぼかすレスに、ぼかしの理由を付ける。
- * 入力のレスは書き換えず、理由が変わるレスだけ新しいオブジェクトを返す。
+ * 類似画像NG（blur）でぼかす画像があるレスに、画像ごとのぼかしの理由を付ける。
+ * 入力のレスは書き換えず、理由が付くレスだけ新しいオブジェクトを返す。
  */
-export function attachSimilarImageBlurReason(
+export function attachSimilarImageBlurReasons(
   responses: IRes[],
-  blurReasonByNum: ReadonlyMap<number, string>,
+  blurReasonsByNum: ReadonlyMap<number, ReadonlyMap<string, string>>,
 ): IRes[] {
-  if (blurReasonByNum.size === 0) return responses;
+  if (blurReasonsByNum.size === 0) return responses;
   return responses.map((res) => {
-    const imageBlurReason = blurReasonByNum.get(res.num);
-    return imageBlurReason ? { ...res, imageBlurReason } : res;
+    const imageBlurReasons = blurReasonsByNum.get(res.num);
+    return imageBlurReasons ? { ...res, imageBlurReasons } : res;
   });
 }
 

@@ -12,7 +12,7 @@ import {
 import { createLogger } from "src/app/logger";
 import {
   applySimilarImageNg,
-  attachSimilarImageBlurReason,
+  attachSimilarImageBlurReasons,
   evaluateThreadNg,
 } from "src/core/ng/ThreadNgEvaluator";
 import {
@@ -68,8 +68,6 @@ interface FetchThreadOptions {
 interface ThreadData {
   /** 類似画像NG・文字列のNGを合わせた判定後のレス。 */
   responses: IRes[];
-  /** 類似画像NG（blur）でぼかすレスの番号。語句によるぼかしと合わせて使う。 */
-  similarImageBlurredResNums: ReadonlySet<number>;
   visibleResponses: IRes[];
   loading: boolean;
   isInitialLoading: boolean;
@@ -214,10 +212,10 @@ export function useThreadData(
     [rawResponses, similarImageNg.responseNgByNum],
   );
   const responses = useMemo(() => {
-    const all = attachSimilarImageBlurReason(ngAppliedResponses, similarImageNg.blurReasonByNum);
+    const all = attachSimilarImageBlurReasons(ngAppliedResponses, similarImageNg.blurReasonsByNum);
     // 再生時刻より後をインデックスや検索にも含めず、取得済み本文自体は保持する。
     return responseFilter ? all.filter(responseFilter) : all;
-  }, [ngAppliedResponses, responseFilter, similarImageNg.blurReasonByNum]);
+  }, [ngAppliedResponses, responseFilter, similarImageNg.blurReasonsByNum]);
   const manualRefreshScopeKey = getManualRefreshScopeKey(tabId, page);
   const isCacheResolved =
     cacheResolvedThreadUrl === page.threadUrl || isImportedThreadUrl(page.threadUrl);
@@ -496,7 +494,6 @@ export function useThreadData(
 
   return {
     responses,
-    similarImageBlurredResNums: similarImageNg.blurredResNums,
     visibleResponses,
     loading,
     isInitialLoading,

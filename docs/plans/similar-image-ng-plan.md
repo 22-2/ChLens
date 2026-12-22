@@ -40,7 +40,7 @@
 - `INGService` に `hasImageRules()` と `isSimilarImageNG(res, title, url, imageHashes)` を足した。レスから判定用の文脈を作る処理は `NG.ts` の `toResponseRuleContext` にまとめ、`isNGThread` と共有する。
 - `features/ng/browser/use-similar-image-ng` がルールの有無を `ng_changed` で読み直し、`hashingEnabled` を `useLayoutEffect` で切り替える（描画前に切り替え、キャッシュ済みの画像が判定待ちのぼかしなしで一瞬出ないようにする）。ぼかすレスはストアの `entries` から `useMemo` で同期的に求める。
 - レスの画像の鍵は、`media/domain/thread-images` に足した `collectResImageUrls` で求める（ギャラリーの `data-image-key` と同じ判定）。
-- `ThreadPage` で、語句によるぼかしと類似画像NGの結果を合わせて `blurredResNums` にする。ポップアップと画像一覧（スナップショット）も同じ集合を使う。類似画像NGは `image_blur` 設定に従わず、NGの一時解除に従う。
+- 類似画像NGのぼかしは画像ごとに持つ（下記「段階7の後で変えたこと」）。語句によるぼかしだけがレス単位の `blurredResNums` を使う。類似画像NGは `image_blur` 設定に従わず、NGの一時解除に従う。
 - 公開モジュールに `media/browser/use-image-hash-store` と `ng/browser/use-similar-image-ng` を足した。依存は `ng → media` の一方向。
 - 制限: Imgurアルバムの中の画像は、取得してから決まるため判定しない（判定待ちのぼかしは、ハッシュが出たら外れる）。返信数（`reply-count`）の条件は、レスに返信数が付いていないため成立しない。
 - 実際の画面での確認は、ハッシュを登録する手段ができる段階4で行う。
@@ -89,6 +89,12 @@
 - DSLの制約: `blur` は `when image similar` をちょうど1つ持つ。`hide`・`collapse` は画像の条件を任意で足せ、1つのルールに1つまで。`similarity` は画像の条件があるルールだけで書ける。`label` は `highlight`・`blur`・`collapse` で使える。`collapse` の `label` は、スレ一覧で折りたたんだスレをまとめるセクションの見出しになる（ルールごとに分け、`label` のないルールのスレは「折りたたんだスレ」にまとめる）。`hide` の `label` は従来どおり使えない。
 - 設定画面の記述例に「似た画像を非表示にする」「似た画像を折りたたむ」を、「似た画像をぼかす」の後ろに足した。既存のテストが番号で参照する例（`[1]`・`[3]`）より後ろなので、番号はずれない。記述例の件数を数えるE2E（`tests/ng-dsl.spec.mts`）は8件から10件に直した。
 - E2E: 右クリックで登録したぼかしのルールを `hide:`・`collapse:` に書き換えて読み直すシナリオを足した（`tests/similar-image-ng-response-action.spec.mts`）。隠したレスは描画されず、折りたたんだレスは `res--ng-placeholder` になってクリックで開く。Chrome の全体 E2E は91件が通った。Tauri 版では未確認。
+
+### 段階7の後で変えたこと
+
+- `blur` の判定をレス単位から画像ごとに変えた。レスの画像をまとめて判定していたため、1枚を登録すると、同じレスの無関係な画像まで全部ぼけていた。
+- `useSimilarImageNg` は画像のハッシュを1枚ずつ `isSimilarImageNG` に渡し、ぼかす画像のURLと理由を `IRes.imageBlurReasons` に付ける。サムネイル・ポップアップ・画像一覧・右クリックの解除は、すべてこれを見る。
+- `hide`・`collapse` はレスそのものに掛かるため、従来どおり、どれか1枚が似ていれば対象にする。
 
 ## 1. 目的と範囲
 

@@ -68,7 +68,7 @@ interface UseThreadResContextMenuParams {
   filteredResponses: IRes[];
   handleAnchorClick: (resNum: number) => void;
   hideAnchorPreviewImmediately: () => void;
-  /** 本文の画像をぼかしているレス番号。画像のぼかし解除を出すかの判定に使う。 */
+  /** 語句の判定で画像を全部ぼかしているレス番号。画像のぼかし解除を出すかの判定に使う。 */
   blurredResNums: ReadonlySet<number>;
   /** レス本文から画像のURLを取り出すときのプロトコル（スレッドURLのもの）。 */
   messageProtocol: string;
@@ -424,9 +424,10 @@ export function useThreadResContextMenu({
 
       // 画像の操作は、このレスに該当する画像があるときだけ出す。状態はメニューを開く時点で読む。
       const resImageUrls = collectResImageUrls(targetRes, messageProtocol);
-      const blurredImageUrls = blurredResNums.has(targetRes.num)
-        ? filterStillBlurredImageUrls(resImageUrls)
-        : [];
+      const blurredImageUrls = filterStillBlurredImageUrls(resImageUrls, {
+        isResBlurred: blurredResNums.has(targetRes.num),
+        imageBlurReasons: targetRes.imageBlurReasons,
+      });
       const loadedImageUrls = filterLoadedImageUrls(resImageUrls);
       const imageItems: ContextMenuItem[] = [
         ...(blurredImageUrls.length > 0

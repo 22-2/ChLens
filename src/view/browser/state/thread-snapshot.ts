@@ -11,7 +11,7 @@ export interface ThreadSnapshot {
   replyIndex: ReadonlyMap<number, ReadonlySet<number>>;
   /** 本文の HTML 化に使うプロトコル。本文と同じ URL を取り出すために共有する。 */
   messageProtocol: string;
-  /** 本文で画像をぼかすレス番号と、ぼかしの強さ。 */
+  /** 語句の判定で画像を全部ぼかすレス番号と、ぼかしの強さ。画像ごとのぼかしは各レスの imageBlurReasons が持つ。 */
   blurredResNums: ReadonlySet<number>;
   imageBlurRadius: number;
   /** 公開した時刻。経過時間や勢いの基準にし、描画のたびに値が変わらないようにする。 */

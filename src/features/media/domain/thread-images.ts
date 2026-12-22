@@ -11,6 +11,8 @@ export interface ThreadImageItem {
   /** サムネイルとして表示する URL。 */
   src: string;
   text: string;
+  /** 類似画像NGでぼかす画像か。語句によるぼかしはレス単位なので含めない。 */
+  isSimilarImageBlurred: boolean;
 }
 
 // 自動更新のたびに全レスの HTML を解析し直さないよう、レスごとに取り出した URL を覚える。
@@ -51,7 +53,13 @@ export function collectThreadImages(
       const src = toViewerImageUrl(rawUrl);
       if (!src) continue;
       seen.add(rawUrl);
-      items.push({ resNum: res.num, rawUrl, src, text: stripHtml(res.message) });
+      items.push({
+        resNum: res.num,
+        rawUrl,
+        src,
+        text: stripHtml(res.message),
+        isSimilarImageBlurred: res.imageBlurReasons?.has(rawUrl) ?? false,
+      });
     }
   }
   return items;

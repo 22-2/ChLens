@@ -308,6 +308,21 @@ describe("useThreadResContextMenu", () => {
       expect(menuIds()).not.toContain("unblur-res-images");
     });
 
+    it("類似画像NGでは、ぼかした画像だけを解除する", () => {
+      const otherUrl = "https://images.example.com/other-photo.jpg";
+      const res: IRes = {
+        ...TARGET_RES,
+        message: `${IMAGE_URL} ${otherUrl}`,
+        imageBlurReasons: new Map([[IMAGE_URL, "NGルール: 類似画像"]]),
+      };
+      render(<HookHarness />);
+      buildExtractResMenu("tab-1", THREAD_URL, res)!
+        .find((candidate) => candidate.id === "unblur-res-images")
+        ?.onSelect?.();
+
+      expect([...useImageUnblurStore.getState().unblurredKeys]).toEqual([IMAGE_URL]);
+    });
+
     it("取得済みの画像があるレスだけ、画像の破棄を出し、選ぶと破棄する", () => {
       render(<HookHarness />);
       expect(menuIds()).not.toContain("discard-res-images");

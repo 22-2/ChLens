@@ -187,7 +187,6 @@ export const ThreadPage: React.FC<ThreadPageProps> = ({
     idPositions,
     setResponses,
     messageProtocol,
-    similarImageBlurredResNums,
   } = useThreadData(
     tabId,
     page,
@@ -691,7 +690,6 @@ export const ThreadPage: React.FC<ThreadPageProps> = ({
     responses,
     indexes,
     imageBlurConfig,
-    similarImageBlurredResNums,
   });
   // 画像一覧も本文と同じぼかし判定にするため、判定結果を含めて公開する。
   useThreadSnapshotPublisher({

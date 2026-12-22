@@ -52,7 +52,7 @@ function ThreadImageGrid({
           const status = imageStates.get(item.rawUrl)?.status;
           // 取得前の画像は ExternalImage 自身が取得ボタンを出すため、ビューアーのボタンで包まない。
           const isLoadStarted = status === "requested" || status === "loaded";
-          const isBlurred = data.blurredResNums.has(item.resNum);
+          const isBlurred = data.blurredResNums.has(item.resNum) || item.isSimilarImageBlurred;
           const image = (
             <ExternalImage
               src={item.src}

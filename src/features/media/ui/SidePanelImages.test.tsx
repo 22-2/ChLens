@@ -38,11 +38,11 @@ const responses: IRes[] = [
   { num: 2, name: "", mail: "", date: "", message: `${imageUrl} 画像のレス` },
 ];
 
-function publish(blurredResNums = new Set<number>()) {
+function publish(blurredResNums = new Set<number>(), visibleResponses = responses) {
   publishThreadSnapshot("tab", Symbol(), {
     threadUrl: page.threadUrl,
-    responses,
-    visibleResponses: responses,
+    responses: visibleResponses,
+    visibleResponses,
     replyIndex: new Map(),
     updatedAt: 0,
     messageProtocol: "https:",
@@ -94,6 +94,22 @@ describe("画像一覧", () => {
     expect(useMediaViewerStore.getState().viewerScopeId).toBe(`tab\u0000${page.threadUrl}`);
     fireEvent.click(screen.getByText(/画像のレス/));
     expect(mocks.jump).not.toHaveBeenCalled();
+  });
+
+  it("類似画像NGでは、似ていた画像だけをぼかす", () => {
+    const otherUrl = "https://images.example.com/b.jpg";
+    publish(new Set(), [
+      {
+        ...responses[1],
+        message: `${imageUrl} ${otherUrl}`,
+        imageBlurReasons: new Map([[imageUrl, "NGルール: 類似画像"]]),
+      },
+    ]);
+    const { container } = render(<SidePanelImages tabId="tab" page={page} />);
+    const isBlurred = [...container.querySelectorAll(".side-panel__image")].map((item) =>
+      item.classList.contains("side-panel__image--blurred"),
+    );
+    expect(isBlurred).toEqual([true, false]);
   });
 
   it("画像がなければその旨を表示する", () => {

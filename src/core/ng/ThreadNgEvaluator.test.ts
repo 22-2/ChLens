@@ -1,7 +1,7 @@
 // @vitest-environment node
 import {
   applySimilarImageNg,
-  attachSimilarImageBlurReason,
+  attachSimilarImageBlurReasons,
   evaluateThreadNg,
 } from "src/core/ng/ThreadNgEvaluator";
 import type { INGResult } from "src/core/ports/ng";
@@ -174,19 +174,20 @@ describe("applySimilarImageNg", () => {
   });
 });
 
-describe("attachSimilarImageBlurReason", () => {
-  it("ぼかしの理由があるレスだけに理由を付ける", () => {
+describe("attachSimilarImageBlurReasons", () => {
+  it("ぼかす画像があるレスだけに、画像ごとの理由を付ける", () => {
     const responses = [res(1), res(2)];
-    const after = attachSimilarImageBlurReason(responses, new Map([[2, "NGルール: 類似画像"]]));
+    const reasons = new Map([["https://images.example.com/a.jpg", "NGルール: 類似画像"]]);
+    const after = attachSimilarImageBlurReasons(responses, new Map([[2, reasons]]));
 
     expect(after[0]).toBe(responses[0]);
-    expect(after[1]).toMatchObject({ num: 2, imageBlurReason: "NGルール: 類似画像" });
-    expect(responses[1].imageBlurReason).toBeUndefined();
+    expect(after[1]).toMatchObject({ num: 2, imageBlurReasons: reasons });
+    expect(responses[1].imageBlurReasons).toBeUndefined();
   });
 
   it("理由がなければ、レスをそのまま返す", () => {
     const responses = [res(1)];
 
-    expect(attachSimilarImageBlurReason(responses, new Map())).toBe(responses);
+    expect(attachSimilarImageBlurReasons(responses, new Map())).toBe(responses);
   });
 });

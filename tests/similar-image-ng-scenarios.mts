@@ -78,6 +78,7 @@ export async function verifySimilarImageNgRegistration(
       `名無し<>sage<>2026/10/02(金) 12:00:00 ID:local001<>元の画像 ${localBoard.origin}/img/1.png<>ローカルテストスレッド`,
       `名無し<>sage<>2026/10/02(金) 12:01:00 ID:local002<>再圧縮 ${localBoard.origin}/img/2.png<>`,
       `名無し<>sage<>2026/10/02(金) 12:02:00 ID:local003<>別の画像 ${localBoard.origin}/img/3.png<>`,
+      `名無し<>sage<>2026/10/02(金) 12:03:00 ID:local004<>2枚 ${localBoard.origin}/img/2.png ${localBoard.origin}/img/3.png<>`,
     ].join("\n"),
   );
 
@@ -107,6 +108,10 @@ export async function verifySimilarImageNgRegistration(
   await expect(thumb(1)).not.toHaveClass(/res__thumb--hash-pending/);
   await expect(thumb(2)).not.toHaveClass(/res__thumb--hash-pending/);
   await expect(thumb(3)).not.toHaveClass(/res__thumb--blurred/);
+  // 複数の画像を貼ったレスでも、似た画像だけをぼかし、ほかの画像は巻き込まない。
+  await expect(thumb(4)).toHaveCount(2);
+  await expect(thumb(4).nth(0)).toHaveClass(/res__thumb--blurred/);
+  await expect(thumb(4).nth(1)).not.toHaveClass(/res__thumb--blurred/);
 
   // 同じ画像をもう一度登録しようとしても、ルールは増えない。
   await thumb(1).click({ button: "right" });

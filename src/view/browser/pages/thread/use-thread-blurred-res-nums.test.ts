@@ -23,7 +23,6 @@ function renderBlurredResNums(overrides: Partial<Options> = {}) {
     responses: [createRes(3, "通常の本文"), createRes(5, "危険語を含む返信")],
     indexes: { repIndex: new Map([[3, new Set([5])]]) } as Options["indexes"],
     imageBlurConfig: { enabled: true, radius: 8, harmfulWordPattern: HARMFUL_PATTERN },
-    similarImageBlurredResNums: new Set<number>(),
     ...overrides,
   };
   return renderHook(() => useThreadBlurredResNums(options));
@@ -62,22 +61,5 @@ describe("useThreadBlurredResNums", () => {
     });
 
     expect(result.current.size).toBe(0);
-  });
-
-  it("類似画像NGでぼかすレスは、画像ぼかしの設定に関係なくぼかす", () => {
-    const { result } = renderBlurredResNums({
-      imageBlurConfig: { enabled: false, radius: 8, harmfulWordPattern: null },
-      similarImageBlurredResNums: new Set([8]),
-    });
-
-    expect([...result.current]).toEqual([8]);
-  });
-
-  it("語句によるぼかしと類似画像NGの結果を合わせて返す", () => {
-    const { result } = renderBlurredResNums({
-      similarImageBlurredResNums: new Set([8]),
-    });
-
-    expect([...result.current].sort((a, b) => a - b)).toEqual([3, 8]);
   });
 });

@@ -26,6 +26,7 @@ import {
   discardLoadedImages,
   filterLoadedImageUrls,
   filterStillBlurredImageUrls,
+  isImageBlurTarget,
   unblurImages,
 } from "../browser/res-image-actions";
 import { isImageHashPending, useImageHashStore } from "../browser/use-image-hash-store";
@@ -61,10 +62,11 @@ interface ResMediaGalleryProps {
   onUrlClick: MediaUrlClickHandler;
   onMiddleClickStart?: () => void;
   openOnMiddleMouseDown?: boolean;
+  /** 語句の判定で、このレスのサムネイルをすべてぼかすか。 */
   isBlurred?: boolean;
   imageBlurRadius?: number;
-  /** ぼかしの理由（NGルール名など）。ぼかしているときだけ、画像にかざしたときの表示に加える。 */
-  blurReason?: string;
+  /** 類似画像NGでぼかす画像のURLと、その理由。理由は、画像にかざしたときの表示に加える。 */
+  imageBlurReasons?: ReadonlyMap<string, string>;
   expandedImageUrls?: ReadonlySet<string>;
   inlineImageWidths?: ReadonlyMap<string, number>;
   onResizeImage?: (url: string, width: number) => void;
@@ -79,7 +81,7 @@ export function ResMediaGallery({
   openOnMiddleMouseDown = false,
   isBlurred = false,
   imageBlurRadius = 4,
-  blurReason,
+  imageBlurReasons,
   expandedImageUrls,
   inlineImageWidths,
   onResizeImage,
@@ -106,6 +108,7 @@ export function ResMediaGallery({
       { status: "loading" } | { status: "loaded"; post: TwitterPost } | { status: "error" }
     >
   >(new Map());
+  const imageBlur = { isResBlurred: isBlurred, imageBlurReasons };
   const openImageContextMenu = (url: string, event: React.MouseEvent<HTMLElement>) => {
     const imageIsLoaded = useMediaImageStore.getState().images.get(url)?.status === "loaded";
     const image = event.currentTarget.querySelector<HTMLImageElement>("img[data-image-key]");
@@ -161,7 +164,7 @@ export function ResMediaGallery({
         ? collectImageMenuItems({ imageKey: url, image, targetWindow })
         : [];
     // ぼかしは本文の画像（このレスのサムネイル）にだけ掛かる。投稿カード内の画像などは対象にしない。
-    const blurredImageUrls = isBlurred ? filterStillBlurredImageUrls(imageUrls) : [];
+    const blurredImageUrls = filterStillBlurredImageUrls(imageUrls, imageBlur);
     const otherBlurredImageUrls = blurredImageUrls.filter((imageUrl) => imageUrl !== url);
     const unblurItems: ContextMenuItem[] = [
       ...(blurredImageUrls.includes(url)
@@ -231,9 +234,12 @@ export function ResMediaGallery({
   const blurStyle: ThumbStyle = { "--res-thumb-blur-radius": `${imageBlurRadius}px` };
   const thumbStyle: ThumbStyle | undefined = isBlurred ? blurStyle : undefined;
   // ぼかしの理由は、ぼかしている画像にだけ出す。判定待ちの画像は理由がないので URL だけを出す。
-  const isUrlBlurred = (url: string): boolean => isBlurred && !unblurredKeys.has(url);
-  const thumbTitle = (url: string): string =>
-    isUrlBlurred(url) && blurReason ? `${blurReason}\n${url}` : url;
+  const isUrlBlurred = (url: string): boolean =>
+    isImageBlurTarget(url, imageBlur) && !unblurredKeys.has(url);
+  const thumbTitle = (url: string): string => {
+    const blurReason = isUrlBlurred(url) ? imageBlurReasons?.get(url) : undefined;
+    return blurReason ? `${blurReason}\n${url}` : url;
+  };
   const hashingEnabled = useImageHashStore((state) => state.hashingEnabled);
   const imageHashEntries = useImageHashStore((state) => state.entries);
   const thumbsRef = useRef<HTMLDivElement | null>(null);
@@ -426,7 +432,7 @@ export function ResMediaGallery({
               isImageHashPending(hashingEnabled, imageHashEntries.get(item.rawUrl));
             // 未取得の表示に「ぼかし中」を付けず、画像の取得開始後に伏せる。
             const isThumbBlurred =
-              (isImageLoadStarted(imageState?.status) && isBlurred && !isUnblurred) ||
+              (isImageLoadStarted(imageState?.status) && isUrlBlurred(item.rawUrl)) ||
               isHashPending;
             const requestImageHash = (event: React.SyntheticEvent<HTMLImageElement>) => {
               useImageHashStore.getState().requestHash(item.rawUrl, event.currentTarget);

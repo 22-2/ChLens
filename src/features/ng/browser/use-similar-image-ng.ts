@@ -19,16 +19,14 @@ interface UseSimilarImageNgOptions {
 }
 
 export interface SimilarImageNgResult {
-  /** 類似画像NG（blur）でぼかすレスの番号。 */
-  readonly blurredResNums: ReadonlySet<number>;
   /** 類似画像NG（hide・collapse）が一致したレスの結果。レス番号ごと。 */
   readonly responseNgByNum: ReadonlyMap<number, INGResult>;
-  /** ぼかしたレスの理由（画像にかざしたときに出す文言）。レス番号ごと。 */
-  readonly blurReasonByNum: ReadonlyMap<number, string>;
+  /** 類似画像NG（blur）でぼかす画像のURLと、その理由（画像にかざしたときに出す文言）。レス番号ごと。 */
+  readonly blurReasonsByNum: ReadonlyMap<number, ReadonlyMap<string, string>>;
 }
 
 /**
- * 類似画像NGの判定結果を返す。ぼかすレスの番号と、隠す・折りたたむレスの結果を含む。
+ * 類似画像NGの判定結果を返す。ぼかす画像と、隠す・折りたたむレスの結果を含む。
  *
  * ルールがあるときだけ、media のストアに画像のハッシュ計算を有効にさせる。
  * 判定はストアのハッシュから描画中に同期的に導く。ハッシュが出て「判定待ち」のぼかしが外れる描画と、
@@ -70,27 +68,32 @@ export function useSimilarImageNg({
   const { revision } = ruleState;
 
   return useMemo(() => {
-    const blurredResNums = new Set<number>();
     const responseNgByNum = new Map<number, INGResult>();
-    const blurReasonByNum = new Map<number, string>();
-    if (!hashingEnabled) return { blurredResNums, responseNgByNum, blurReasonByNum };
+    const blurReasonsByNum = new Map<number, ReadonlyMap<string, string>>();
+    if (!hashingEnabled) return { responseNgByNum, blurReasonsByNum };
     // ルールの更新をこの判定に結び付ける（ルール本体はcontainer.ngが持つ）。
     void revision;
     for (const res of responses) {
       // 変更理由: 類似画像NGは evaluateThreadNg を通らず描画中に別経路で判定するため、
       // 「>>1をNG対象から除外する」設定がここでは効かず、画像だけの>>1が隠れていた。
       if (excludeFirstResponse && res.num === 1) continue;
-      const hashes = readyImageHashes(res, messageProtocol, imageHashEntries);
-      if (hashes.length === 0) continue;
-      const blurResult = container.ng.isSimilarImageNG(res, threadTitle, threadUrl, hashes);
-      if (blurResult) {
-        blurredResNums.add(res.num);
-        blurReasonByNum.set(res.num, formatSimilarImageBlurReason(blurResult));
+      const hashByUrl = readyImageHashes(res, messageProtocol, imageHashEntries);
+      if (hashByUrl.size === 0) continue;
+      const blurReasons = new Map<string, string>();
+      // 変更理由: レスの画像をまとめて判定すると、どの画像が似ていたか分からず、
+      // 1枚の登録で同じレスの無関係な画像まで全部ぼけていた。ぼかしは1枚ずつ判定する。
+      for (const [url, hash] of hashByUrl) {
+        const blurResult = container.ng.isSimilarImageNG(res, threadTitle, threadUrl, [hash]);
+        if (blurResult) blurReasons.set(url, formatSimilarImageBlurReason(blurResult));
       }
-      const responseNg = container.ng.isSimilarImageResponseNG(res, threadTitle, threadUrl, hashes);
+      if (blurReasons.size > 0) blurReasonsByNum.set(res.num, blurReasons);
+      // 隠す・折りたたむのはレスそのものなので、どれか1枚が似ていれば対象にする。
+      const responseNg = container.ng.isSimilarImageResponseNG(res, threadTitle, threadUrl, [
+        ...hashByUrl.values(),
+      ]);
       if (responseNg) responseNgByNum.set(res.num, responseNg);
     }
-    return { blurredResNums, responseNgByNum, blurReasonByNum };
+    return { responseNgByNum, blurReasonsByNum };
   }, [
     excludeFirstResponse,
     hashingEnabled,
@@ -103,16 +106,16 @@ export function useSimilarImageNg({
   ]);
 }
 
-/** レスの画像のうち、ハッシュが出ているものだけを返す。判定待ちや失敗した画像は判定に含めない。 */
+/** レスの画像のうち、ハッシュが出ているものだけをURLごとに返す。判定待ちや失敗した画像は判定に含めない。 */
 function readyImageHashes(
   res: IRes,
   messageProtocol: string,
   entries: ReadonlyMap<string, ImageHashEntry>,
-): string[] {
-  const hashes: string[] = [];
+): Map<string, string> {
+  const hashByUrl = new Map<string, string>();
   for (const url of collectResImageUrls(res, messageProtocol)) {
     const entry = entries.get(url);
-    if (entry?.status === "ready") hashes.push(entry.hash);
+    if (entry?.status === "ready") hashByUrl.set(url, entry.hash);
   }
-  return hashes;
+  return hashByUrl;
 }
