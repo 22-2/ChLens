@@ -84,7 +84,7 @@
 
 .res__name {
   font-weight: 600;
-  color: var(--sys-color-res-name);
+  color: var(--sys-color-success);
 }
 
 .res__name--state-ng {
@@ -284,9 +284,8 @@
   color: inherit;
 }
 
-/* 返信が少ないうちは色を付けず、段階が上がったものだけを目立たせる。 */
 .res__rep--link {
-  color: var(--sys-color-text-muted);
+  color: var(--sys-color-res-reply-link);
   cursor: pointer;
 }
 

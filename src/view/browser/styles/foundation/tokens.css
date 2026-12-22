@@ -57,6 +57,8 @@
   --ref-color-blue-300: #8ab4f8;
   --ref-color-blue-600: #1a73e8;
   --ref-color-blue-700: #1765cc;
+  --ref-color-blue-900: #0000cc;
+  --ref-color-blue-link: #1a0dab;
   --ref-color-purple-700: #681da8;
   /* 返信が多いレスの強調専用。暗い紫（purple-700）は小さな三角だと沈んで見えるため、彩度の高い赤紫にする。 */
   --ref-color-blaze: #c026d3;

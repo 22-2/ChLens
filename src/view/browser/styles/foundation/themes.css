@@ -131,10 +131,7 @@
   /* ブックマークの印は警告色と区別し、テーマが変わっても黄色で認識できるようにする。 */
   --sys-color-bookmark-star: var(--ref-color-bookmark-yellow);
   --sys-shadow-media-embed: var(--ref-shadow-media-embed);
-  /* 番号と名前は全レスに付くため、色は付けずに控えめにする。色は返信の多さや連投など、
-     目を留めてほしいレスだけに使う。 */
-  --sys-color-res-num: var(--sys-color-text-muted);
-  --sys-color-res-name: var(--sys-color-text-muted);
+  --sys-color-res-num: var(--ref-color-blue-900);
   --sys-color-res-heat-warm: var(--ref-color-orange-700);
   --sys-color-res-heat-hot: var(--ref-color-red-600);
   /* 変更理由: 返信が10件以上集まったレスを本文とミニマップで同じ赤紫で示し、ひと目で見つけられるようにする。
@@ -167,7 +164,7 @@
   --sys-color-reply-tree-guide: var(--ref-color-alpha-gray-30);
   --sys-color-table-row-border: var(--ref-color-neutral-75);
   --sys-color-table-muted: var(--ref-color-neutral-550);
-  --sys-color-table-link: var(--ref-color-blue-700);
+  --sys-color-table-link: var(--ref-color-blue-link);
   --sys-color-table-highlight-bg: var(--ref-color-yellow-100);
   --sys-color-table-highlight-hover-bg: var(--ref-color-yellow-200);
   --sys-color-table-highlight-fg: var(--ref-color-neutral-950);
@@ -299,8 +296,7 @@
   --sys-color-media-badge-bg: var(--ref-color-alpha-ink-78);
   --sys-color-media-play-bg: var(--ref-color-alpha-ink-62);
   --sys-shadow-media-embed: var(--ref-shadow-dark-media-embed);
-  --sys-color-res-num: var(--sys-color-text-muted);
-  --sys-color-res-name: var(--sys-color-text-muted);
+  --sys-color-res-num: var(--ref-color-dark-blue-300);
   --sys-color-res-heat-warm: var(--ref-color-dark-orange-700);
   --sys-color-res-heat-hot: var(--ref-color-dark-red-600);
   --sys-color-res-heat-blaze: var(--ref-color-dark-blaze);
@@ -540,9 +536,9 @@
     var(--ref-accent-base) 54%,
     var(--ref-color-black)
   );
-  /* リンク・IDの色の起点は文字として使う強調色なので、アクセントの文字用の色に揃える。
-     アンカー（>>1）は table-link、連投バッヂの枠はIDの色を引き継ぐ。
-     レス番号と一覧のスレタイは全件に付くため、アクセント色では染めない。 */
+  /* レス番号・リンク・IDの色の起点は文字として使う強調色なので、アクセントの文字用の色に揃える。
+     アンカー（>>1）と一覧のスレタイは table-link、連投バッヂの枠はIDの色を引き継ぐ。 */
+  --sys-color-res-num: var(--sys-color-accent-text);
   --sys-color-res-reply-link: var(--sys-color-accent-text);
   --sys-color-table-link: var(--sys-color-accent-text);
   --sys-color-res-id-cool: var(--sys-color-accent-text);
@@ -566,7 +562,8 @@
   --sys-color-selection: color-mix(in srgb, var(--ref-accent-base) 40%, transparent);
   --sys-color-settings-active-bg: color-mix(in srgb, var(--ref-accent-base) 40%, transparent);
   --sys-color-accent-text-on-tint: var(--sys-color-accent-text);
-  /* リンク・IDの色の起点は文字として使う強調色なので、アクセントの文字用の色に揃える。 */
+  /* レス番号・リンク・IDの色の起点は文字として使う強調色なので、アクセントの文字用の色に揃える。 */
+  --sys-color-res-num: var(--sys-color-accent-text);
   --sys-color-res-reply-link: var(--sys-color-accent-text);
   --sys-color-table-link: var(--sys-color-accent-text);
   --sys-color-res-id-cool: var(--sys-color-accent-text);
