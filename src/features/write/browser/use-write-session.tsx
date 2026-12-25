@@ -23,6 +23,10 @@ import {
 } from "src/view/browser/state/tabs/use-tab-store";
 import type { Page, Tab } from "src/view/browser/types";
 import { getCurrentPage } from "src/view/browser/types";
+import {
+  subscribeThreadFollowed,
+  type ThreadFollow,
+} from "src/view/browser/utils/thread-follow-sync";
 
 const logger = createLogger("write");
 
@@ -42,6 +46,7 @@ interface SavedWriteSession {
 interface WriteSessionState {
   selectedThreadUrl: string | null;
   drafts: Record<string, string>;
+  lastFollow: ThreadFollow | null;
 }
 
 /** 別窓を除いた、メイン窓で書き込み欄を表示する場所。 */
@@ -49,6 +54,8 @@ export type WriteEditorPlace = "bottom" | "side";
 
 interface WriteSessionControlsContextValue {
   selectedThreadUrl: string | null;
+  /** 直近の次スレ・本流スレへの移動。書き込みの状態を移動先へ引き継ぐかの判断に使う。 */
+  lastFollow: ThreadFollow | null;
   editorPlace: WriteEditorPlace;
   /** 送信中・画像投稿中は表示場所を移すと送信状態を失うため、移動を受け付けない。 */
   isEditorBusy: boolean;
@@ -92,7 +99,7 @@ function loadSession(): WriteSessionState {
   try {
     const raw = getStore2String(STORAGE_KEY);
     if (!raw) {
-      return { selectedThreadUrl: null, drafts: {} };
+      return { selectedThreadUrl: null, drafts: {}, lastFollow: null };
     }
 
     const saved = JSON.parse(raw) as SavedWriteSession;
@@ -102,10 +109,11 @@ function loadSession(): WriteSessionState {
       // 変更理由: 保存済みの下書きを復元すると、別窓や別スレを開いた直後に
       // 意図しない本文を投稿する危険があるため、旧形式のdraftsも復元しない。
       drafts: {},
+      lastFollow: null,
     };
   } catch (error) {
     logger.error("書き込みセッションの復元に失敗しました", error);
-    return { selectedThreadUrl: null, drafts: {} };
+    return { selectedThreadUrl: null, drafts: {}, lastFollow: null };
   }
 }
 
@@ -148,6 +156,7 @@ function collectWriteTargets(
 
 const defaultControlsContextValue: WriteSessionControlsContextValue = {
   selectedThreadUrl: null,
+  lastFollow: null,
   editorPlace: "bottom",
   isEditorBusy: false,
   targets: [],
@@ -283,6 +292,34 @@ export const WriteSessionProvider: React.FC<{ children: ReactNode }> = ({ childr
     });
   }, []);
 
+  useEffect(
+    () =>
+      subscribeThreadFollowed((follow) => {
+        // 変更理由: 下書きはスレごとに分かれているため、実況中に次スレ・本流スレへ自動で移ると、
+        // 書きかけの本文や送れなかった本文が入力欄から消えていた。投稿先と本文を一度に移し、
+        // 入力中の変換やキャレットが途中の空欄で途切れないようにする。
+        setSession((previous) => {
+          const { fromThreadUrl, toThreadUrl } = follow;
+          const draft = previous.drafts[fromThreadUrl];
+          const drafts = { ...previous.drafts };
+          // 移動先に書きかけの本文があれば、混ざらないよう両方をそのまま残す。
+          if (draft && !drafts[toThreadUrl]) {
+            drafts[toThreadUrl] = draft;
+            delete drafts[fromThreadUrl];
+          }
+          return {
+            selectedThreadUrl:
+              previous.selectedThreadUrl === fromThreadUrl
+                ? toThreadUrl
+                : previous.selectedThreadUrl,
+            drafts,
+            lastFollow: follow,
+          };
+        });
+      }),
+    [],
+  );
+
   const appendDraft = useCallback((threadUrl: string, text: string) => {
     if (!threadUrl || !text) {
       return;
@@ -323,6 +360,7 @@ export const WriteSessionProvider: React.FC<{ children: ReactNode }> = ({ childr
   const controlsContextValue = useMemo<WriteSessionControlsContextValue>(
     () => ({
       selectedThreadUrl: session.selectedThreadUrl,
+      lastFollow: session.lastFollow,
       editorPlace,
       isEditorBusy,
       targets,
@@ -346,6 +384,7 @@ export const WriteSessionProvider: React.FC<{ children: ReactNode }> = ({ childr
       isEditorBusy,
       moveEditor,
       showSideEditor,
+      session.lastFollow,
       consumeEditorFocusRequest,
       writeWindow.open,
       selectThread,

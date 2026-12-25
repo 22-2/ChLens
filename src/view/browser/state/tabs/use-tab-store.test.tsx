@@ -315,6 +315,7 @@ describe("TabProvider auto refresh state", () => {
       await resetModulesWithPageTypes();
       const { TabProvider, useTabStore } =
         await import("src/view/browser/state/tabs/use-tab-store");
+      const { subscribeThreadFollowed } = await import("src/view/browser/utils/thread-follow-sync");
 
       function Harness() {
         const { viewTab, viewPage, dispatch } = useTabStore();
@@ -408,8 +409,16 @@ describe("TabProvider auto refresh state", () => {
       expect(screen.getByTestId("stopped-thread-url")).toHaveTextContent(
         "thread:https://example.com/test/read.cgi/foo/1/",
       );
+      const onFollowed = vi.fn();
+      const unsubscribe = subscribeThreadFollowed(onFollowed);
       fireEvent.click(screen.getByText("次スレへ追従"));
+      unsubscribe();
 
+      // 書き込みの下書きなどを移動先へ引き継げるよう、移動元と移動先を1回だけ知らせる。
+      expect(onFollowed).toHaveBeenCalledExactlyOnceWith({
+        fromThreadUrl: "https://example.com/test/read.cgi/foo/1/",
+        toThreadUrl: "https://example.com/test/read.cgi/foo/2/",
+      });
       expect(screen.getByTestId("stored-thread-url")).toHaveTextContent(
         "thread:https://example.com/test/read.cgi/foo/2/",
       );

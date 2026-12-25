@@ -25,6 +25,7 @@ import { useScopedConfigStringSetting } from "src/view/browser/hooks/use-scoped-
 import { useViewSurface } from "src/view/browser/hooks/use-view-surface";
 import { tabActions } from "src/view/browser/state/tabs/tab-store-actions";
 import { useTabStore } from "src/view/browser/state/tabs/use-tab-store";
+import type { ThreadFollow } from "src/view/browser/utils/thread-follow-sync";
 import {
   notifyThreadWriteCompleted,
   notifyThreadWriteStarted,
@@ -75,6 +76,11 @@ export interface UseWriteOptions {
   draft?: string;
   /** 下書きの変更を表示場所の外に保存するための通知。 */
   onDraftChange?: (message: string) => void;
+  /**
+   * 直近の次スレ・本流スレへの移動。
+   * 利用者が投稿先を切り替えた場合と区別し、移動のときだけエラーと送信中の状態を引き継ぐ。
+   */
+  lastFollow?: ThreadFollow | null;
   /** 共有書き込み窓から再取得する対象タブ。 */
   tabId?: string;
   /**
@@ -82,6 +88,12 @@ export interface UseWriteOptions {
    * 送信経路・確認ページ・認証の扱いはレス投稿と同じで、送る項目と成功後の処理だけが変わる。
    */
   threadCreate?: ThreadCreateRequest;
+}
+
+/** 送信した本文と、その本文を送ったスレの下書きを消す処理。 */
+interface WriteSubmission {
+  message: string;
+  clearDraft: () => void;
 }
 
 export interface ThreadCreateRequest {
@@ -121,7 +133,7 @@ async function setupHeaderModifier(formAction: string): Promise<void> {
 // フック本体
 // -----------------------------------------------------------------------
 export function useWrite(threadUrl: string, options: UseWriteOptions = {}): UseWriteResult {
-  const { draft, onDraftChange, tabId, threadCreate } = options;
+  const { draft, onDraftChange, lastFollow = null, tabId, threadCreate } = options;
   const subject = threadCreate?.subject;
   const onThreadCreatedRef = useRef(threadCreate?.onCreated);
   const { dispatch } = useTabStore();
@@ -150,14 +162,16 @@ export function useWrite(threadUrl: string, options: UseWriteOptions = {}): UseW
   const submitWatchdogTimerRef = useRef<number | null>(null);
   const statusRef = useRef<WriteStatus>("idle");
   const previousThreadUrlRef = useRef(threadUrl);
+  const handledFollowRef = useRef(lastFollow);
+  const submissionRef = useRef<WriteSubmission | null>(null);
+  const messageRef = useRef(message);
+  const onDraftChangeRef = useRef(onDraftChange);
 
-  const setMessage = useCallback(
-    (value: string) => {
-      setMessageState(value);
-      onDraftChange?.(value);
-    },
-    [onDraftChange],
-  );
+  // 送信結果は送信時より後の描画で届くため、その時点の本文と保存先を参照できるようにする。
+  useLayoutEffect(() => {
+    messageRef.current = message;
+    onDraftChangeRef.current = onDraftChange;
+  }, [message, onDraftChange]);
 
   useEffect(() => {
     statusRef.current = status;
@@ -199,30 +213,67 @@ export function useWrite(threadUrl: string, options: UseWriteOptions = {}): UseW
     setAuthCodeUrl(null);
   }, []);
 
-  useEffect(() => clearSubmitWatchdog, [clearSubmitWatchdog]);
-
-  useEffect(() => {
-    const previousThreadUrl = previousThreadUrlRef.current;
-    previousThreadUrlRef.current = threadUrl;
-    if (previousThreadUrl === threadUrl) {
-      return;
-    }
-
-    // 変更理由: 下部パネルは次スレへ移動しても同じコンポーネントを使い続けるため、
-    // 旧スレの確認・送信待ち状態を残すと新スレの投稿ボタンが無効になったり、
-    // 旧iframeの結果を新スレの結果として表示したりする。本文の下書きは残しつつ、
-    // スレッドに紐づく通信状態だけを新しい送信先へ切り替える。
+  const resetWriteAttempt = useCallback(() => {
     clearSubmitWatchdog();
     pendingSubmittedWriteRef.current = null;
     pendingThreadCreateRef.current = null;
     clearTauriWriteAttempt();
     setStatus("idle");
     setStatusText("");
+  }, [clearSubmitWatchdog, clearTauriWriteAttempt]);
+
+  const setMessage = useCallback(
+    (value: string) => {
+      setMessageState(value);
+      onDraftChange?.(value);
+      // 失敗の表示は、利用者が本文を書き直し始めた時点で役目を終える。
+      if (statusRef.current === "error") {
+        statusRef.current = "idle";
+        resetWriteAttempt();
+      }
+    },
+    [onDraftChange, resetWriteAttempt],
+  );
+
+  const clearSubmittedMessage = useCallback((submission: WriteSubmission | null) => {
+    submission?.clearDraft();
+    // 変更理由: 送信中に別のスレへ移り、その下書きを表示していることがある。
+    // 送った本文がそのまま残っているときだけ入力欄を空にし、書きかけの本文を消さない。
+    if (submission != null && messageRef.current !== submission.message) return;
+    setMessageState("");
+    onDraftChangeRef.current?.("");
+  }, []);
+
+  useEffect(() => clearSubmitWatchdog, [clearSubmitWatchdog]);
+
+  useEffect(() => {
+    const previousThreadUrl = previousThreadUrlRef.current;
+    previousThreadUrlRef.current = threadUrl;
+    // 同じ移動を二度使うと、後から同じスレへ手動で切り替えたときも移動と誤認する。
+    const follow = handledFollowRef.current === lastFollow ? null : lastFollow;
+    handledFollowRef.current = lastFollow;
+    if (previousThreadUrl === threadUrl) {
+      return;
+    }
+
+    // 変更理由: 実況中は次スレ・本流スレへ自動で移るため、ここで状態を消すと
+    // 書き込みの失敗に気づく前に表示がなくなる。送信中も結果が届くまで保ち、二重送信を防ぐ。
+    const isFollowed =
+      follow?.fromThreadUrl === previousThreadUrl && follow.toThreadUrl === threadUrl;
+    if (isFollowed && (statusRef.current === "error" || statusRef.current === "submitting")) {
+      return;
+    }
+
+    // 変更理由: 下部パネルは投稿先を切り替えても同じコンポーネントを使い続けるため、
+    // 旧スレの確認・送信待ち状態を残すと新スレの投稿ボタンが無効になったり、
+    // 旧iframeの結果を新スレの結果として表示したりする。本文の下書きは残しつつ、
+    // スレッドに紐づく通信状態だけを新しい送信先へ切り替える。
+    resetWriteAttempt();
 
     if (!isTauriRuntime() && iframeRef.current) {
       iframeRef.current.src = "about:blank";
     }
-  }, [clearSubmitWatchdog, clearTauriWriteAttempt, threadUrl]);
+  }, [lastFollow, resetWriteAttempt, threadUrl]);
 
   // 変更理由: 別窓で開いたまま同じスレへ返信引用を追加するとthreadUrlは変わらない。
   // URL切替用effectだけで下書きを同期すると、その引用がtextareaへ届かないため、
@@ -239,8 +290,9 @@ export function useWrite(threadUrl: string, options: UseWriteOptions = {}): UseW
   }, [draft]);
 
   // 成功表示を残す3秒間も新しい本文があれば送信できるようにする。
+  // 失敗したときも、間に別の操作を挟まずそのまま送り直せるようにする。
   const canSubmit =
-    (status === "idle" || status === "success") &&
+    (status === "idle" || status === "success" || status === "error") &&
     threadUrl !== "" &&
     message.trim() !== "" &&
     (subject === undefined || subject.trim() !== "");
@@ -256,14 +308,14 @@ export function useWrite(threadUrl: string, options: UseWriteOptions = {}): UseW
   }, [status, viewWindow]);
 
   const handleWriteResult = useCallback(
-    (data: WriteResultMessage) => {
+    (data: WriteResultMessage, submission: WriteSubmission | null = submissionRef.current) => {
       switch (data.type) {
         case "success":
           clearSubmitWatchdog();
           clearTauriWriteAttempt();
           setStatus("success");
           setStatusText("書き込みました");
-          setMessage("");
+          clearSubmittedMessage(submission);
 
           void (async () => {
             const delayMs = resolveWriteSuccessDelayMs(data.message);
@@ -344,7 +396,14 @@ export function useWrite(threadUrl: string, options: UseWriteOptions = {}): UseW
           break;
       }
     },
-    [clearSubmitWatchdog, clearTauriWriteAttempt, dispatch, setMessage, tabId, threadUrl],
+    [
+      clearSubmitWatchdog,
+      clearSubmittedMessage,
+      clearTauriWriteAttempt,
+      dispatch,
+      tabId,
+      threadUrl,
+    ],
   );
 
   // iframe からの postMessage を処理する (cs_write.js との通信)
@@ -371,6 +430,11 @@ export function useWrite(threadUrl: string, options: UseWriteOptions = {}): UseW
         return;
       }
 
+      const submission: WriteSubmission = {
+        message: messageToSubmit,
+        clearDraft: () => onDraftChange?.(""),
+      };
+      submissionRef.current = submission;
       const submittedAt = Date.now();
       if (subject !== undefined) {
         // スレ立てはまだスレッドがないため、自分レスの照合ではなく立てたスレの検索に使う。
@@ -390,6 +454,8 @@ export function useWrite(threadUrl: string, options: UseWriteOptions = {}): UseW
         notifyThreadWriteStarted({ threadUrl, submittedAt });
       }
 
+      // 前回の失敗で残った認証の案内を、新しい送信へ持ち越さない。
+      clearTauriWriteAttempt();
       setStatus("submitting");
       setStatusText("書き込み中...");
       const useTauriHttp = shouldUseTauriWrite(isTauriRuntime());
@@ -425,6 +491,7 @@ export function useWrite(threadUrl: string, options: UseWriteOptions = {}): UseW
               },
               formData.action,
             ),
+            submission,
           );
         } catch (error) {
           logger.error("Tauri版の書き込みに失敗しました:", error);
@@ -447,7 +514,18 @@ export function useWrite(threadUrl: string, options: UseWriteOptions = {}): UseW
         handleWriteResult({ type: "error", message: failureMessage }),
       );
     },
-    [armSubmitWatchdog, canSubmit, handleWriteResult, threadUrl, name, mail, message, subject],
+    [
+      armSubmitWatchdog,
+      canSubmit,
+      clearTauriWriteAttempt,
+      handleWriteResult,
+      threadUrl,
+      name,
+      mail,
+      message,
+      onDraftChange,
+      subject,
+    ],
   );
 
   const submitConfirmation = useCallback(
@@ -508,15 +586,6 @@ export function useWrite(threadUrl: string, options: UseWriteOptions = {}): UseW
     [submit],
   );
 
-  const handleRetry = useCallback(() => {
-    clearSubmitWatchdog();
-    pendingSubmittedWriteRef.current = null;
-    pendingThreadCreateRef.current = null;
-    clearTauriWriteAttempt();
-    setStatus("idle");
-    setStatusText("");
-  }, [clearSubmitWatchdog, clearTauriWriteAttempt]);
-
   return {
     name,
     mail,
@@ -534,6 +603,6 @@ export function useWrite(threadUrl: string, options: UseWriteOptions = {}): UseW
     submit,
     submitConfirmation,
     handleSubmit,
-    handleRetry,
+    handleRetry: resetWriteAttempt,
   };
 }

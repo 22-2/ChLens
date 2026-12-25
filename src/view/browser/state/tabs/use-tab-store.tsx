@@ -59,6 +59,7 @@ import { useOptionalWindowId, useWindowId } from "src/view/browser/state/tabs/us
 import { MAIN_WINDOW_ID, type PaneDirection } from "src/view/browser/state/tabs/window-model";
 import { getCurrentPage, type Page, type Pane, type TabViewState } from "src/view/browser/types";
 import { parseInternalBrowserPage } from "src/view/browser/utils/link-routing";
+import { notifyThreadFollowed } from "src/view/browser/utils/thread-follow-sync";
 import { requestThreadResJump } from "src/view/browser/utils/thread-read-state";
 import browser from "webextension-polyfill";
 
@@ -280,6 +281,18 @@ export const TabProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       // startTransitionで先に確定した古い描画がrefを巻き戻すため、ここだけで更新する。
       stateRef.current = nextState;
       setState(nextState);
+      if (action.type === TAB_ACTION_TYPES.FOLLOW_NEXT_THREAD && action.page.type === "thread") {
+        const sourceTab = action.tabId
+          ? findTabAcrossPanes(prevState, action.tabId)
+          : getPaneActiveTab(getPane(prevState, resolvePaneId(prevState, action.paneId)));
+        const sourcePage = sourceTab ? getCurrentPage(sourceTab) : null;
+        if (sourcePage?.type === "thread" && sourcePage.threadUrl !== action.page.threadUrl) {
+          notifyThreadFollowed({
+            fromThreadUrl: sourcePage.threadUrl,
+            toThreadUrl: action.page.threadUrl,
+          });
+        }
+      }
       // Reactの描画後のEffectまで保存を待つと、その前のF5・終了で直前の操作が失われるため、
       // 操作時点で保存する。reducerは1回しか評価しないので、保存内容と描画内容は一致する。
       saveTabStoreSession(nextState);

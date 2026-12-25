@@ -270,10 +270,6 @@
   color: var(--sys-color-text-disabled);
 }
 
-.write-panel__retry {
-  align-self: flex-end;
-}
-
 .write-panel__image-previews {
   /* 変更理由: 添付画像が増えても本文の高さを圧迫しないよう、一行で横にスクロールする。 */
   display: flex;

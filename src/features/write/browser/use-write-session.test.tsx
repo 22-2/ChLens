@@ -1,8 +1,9 @@
 import "@testing-library/jest-dom/vitest";
 
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import React from "react";
 import type { Page, Tab } from "src/view/browser/types";
+import { notifyThreadFollowed } from "src/view/browser/utils/thread-follow-sync";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 const storage = { value: null as string | null };
@@ -218,5 +219,52 @@ describe("WriteSessionProvider", () => {
     });
     expect(screen.getByTestId("draft")).toHaveTextContent("");
     expect(storage.value).not.toContain("古い下書き");
+  });
+
+  describe("次スレ・本流スレへの移動", () => {
+    const FROM = "https://example.com/test/read.cgi/software/1/";
+    const TO = "https://example.com/test/read.cgi/software/2/";
+
+    const FollowProbe: React.FC = () => {
+      const { selectedThreadUrl, getDraft, selectThread, setDraft } = useWriteSession();
+      return (
+        <>
+          <output data-testid="selected">{selectedThreadUrl}</output>
+          <output data-testid="from-draft">{getDraft(FROM)}</output>
+          <output data-testid="to-draft">{getDraft(TO)}</output>
+          <button onClick={() => selectThread(FROM)}>移動元を選ぶ</button>
+          <button onClick={() => setDraft(FROM, "送れなかった本文")}>移動元へ入力</button>
+          <button onClick={() => setDraft(TO, "移動先の下書き")}>移動先へ入力</button>
+        </>
+      );
+    };
+
+    function renderFollowProbe() {
+      render(
+        <WriteSessionProvider>
+          <FollowProbe />
+        </WriteSessionProvider>,
+      );
+      fireEvent.click(screen.getByRole("button", { name: "移動元を選ぶ" }));
+      fireEvent.click(screen.getByRole("button", { name: "移動元へ入力" }));
+    }
+
+    it("投稿先と書きかけの本文を移動先へ移す", () => {
+      renderFollowProbe();
+      act(() => notifyThreadFollowed({ fromThreadUrl: FROM, toThreadUrl: TO }));
+
+      expect(screen.getByTestId("selected")).toHaveTextContent(TO);
+      expect(screen.getByTestId("to-draft")).toHaveTextContent("送れなかった本文");
+      expect(screen.getByTestId("from-draft")).toBeEmptyDOMElement();
+    });
+
+    it("移動先に下書きがあれば、どちらの本文も失わない", () => {
+      renderFollowProbe();
+      fireEvent.click(screen.getByRole("button", { name: "移動先へ入力" }));
+      act(() => notifyThreadFollowed({ fromThreadUrl: FROM, toThreadUrl: TO }));
+
+      expect(screen.getByTestId("to-draft")).toHaveTextContent("移動先の下書き");
+      expect(screen.getByTestId("from-draft")).toHaveTextContent("送れなかった本文");
+    });
   });
 });

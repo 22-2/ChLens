@@ -103,6 +103,7 @@ const WritePanelEditor: React.FC<WritePanelContentProps & { surface: WriteSurfac
   const closePanel = isWindow ? (onClose ?? noop) : (bottomPanel?.closePanel ?? onClose ?? noop);
   const {
     selectedThreadUrl,
+    lastFollow,
     targets,
     selectThread,
     openWriteWindow,
@@ -168,6 +169,7 @@ const WritePanelEditor: React.FC<WritePanelContentProps & { surface: WriteSurfac
   } = useWrite(threadUrl, {
     draft,
     onDraftChange: handleDraftChange,
+    lastFollow,
     tabId: threadCreateBoard
       ? viewTab.id
       : targets.find((target) => target.threadUrl === threadUrl)?.tabId,
@@ -499,15 +501,6 @@ const WritePanelEditor: React.FC<WritePanelContentProps & { surface: WriteSurfac
               </div>
             </div>
             {isMobile && <WriteCounter threadUrl={threadUrl} message={message} />}
-            {status === "error" && (
-              <button
-                type="button"
-                className="write-panel__btn write-panel__btn--secondary write-panel__retry"
-                onClick={handleRetry}
-              >
-                再入力
-              </button>
-            )}
             <WriteImagePreviews message={message} mediaViewerScopeId={mediaViewerScopeId} />
           </>
         )}

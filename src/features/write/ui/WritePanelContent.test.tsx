@@ -528,7 +528,7 @@ describe("WritePanelContent", () => {
     expect(mocks.setMessage).toHaveBeenCalledTimes(1);
   });
 
-  it("書き込みエラーをステータスバーへ表示し、再入力できる", async () => {
+  it("書き込みエラーをステータスバーへ表示し、そのまま送り直せる", async () => {
     const errorMessage = "書き込み失敗: " + "サーバーから返された長いエラー内容。".repeat(12);
     mocks.status = "error";
     mocks.statusText = errorMessage;
@@ -538,10 +538,9 @@ describe("WritePanelContent", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(errorMessage);
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 
-    const retryButton = screen.getByRole("button", { name: "再入力" });
-    expect(retryButton).toBeInTheDocument();
-    fireEvent.click(retryButton);
-    expect(mocks.handleRetry).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("button", { name: "再入力" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "書き込む" }));
+    expect(mocks.submit).toHaveBeenCalledTimes(1);
   });
 
   it("エラー本文が空でもフォールバックをステータスバーへ表示する", async () => {

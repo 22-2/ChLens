@@ -334,7 +334,7 @@ describe("useWrite", () => {
     expect(result.current.statusText).toBe(`書き込み失敗: ${errorMessage}`);
   });
 
-  it("次スレへ移動したら旧スレの書き込み状態を引き継がない", () => {
+  it("投稿先を切り替えたら旧スレの書き込み状態を引き継がない", () => {
     let threadUrl = THREAD_URL;
     const { result, rerender } = renderHook(() => useWrite(threadUrl));
 
@@ -354,7 +354,127 @@ describe("useWrite", () => {
     expect(result.current.statusText).toBe("");
   });
 
-  it("次スレへ移動したら認証コードと認証URLを引き継がない", async () => {
+  describe("次スレ・本流スレへの移動", () => {
+    const FOLLOW = { fromThreadUrl: THREAD_URL, toThreadUrl: NEXT_THREAD_URL };
+    const RATE_LIMITED = { status: 429, headers: {}, url: "https://example.com/", body: "" };
+    const SUCCESS = {
+      status: 200,
+      headers: {},
+      url: "https://example.com/test/bbs.cgi",
+      body: "<html><head><title>書きこみました</title></head></html>",
+    };
+
+    interface Props {
+      threadUrl: string;
+      lastFollow: typeof FOLLOW | null;
+      draft?: string;
+      onDraftChange?: (message: string) => void;
+    }
+
+    function renderWrite() {
+      return renderHook(({ threadUrl, ...options }: Props) => useWrite(threadUrl, options), {
+        initialProps: { threadUrl: THREAD_URL, lastFollow: null } as Props,
+      });
+    }
+
+    it("失敗の表示と本文を残し、そのまま移動先へ送り直せる", async () => {
+      vi.useFakeTimers();
+      fetchTauriWriteMock.mockResolvedValueOnce(RATE_LIMITED).mockResolvedValueOnce(SUCCESS);
+      const { result, rerender } = renderWrite();
+      act(() => result.current.setMessage("投稿本文"));
+      await act(async () => result.current.submit());
+      expect(result.current.status).toBe("error");
+
+      rerender({ threadUrl: NEXT_THREAD_URL, lastFollow: FOLLOW, draft: "投稿本文" });
+      expect(result.current.status).toBe("error");
+      expect(result.current.statusText).toContain("アクセス制限中です");
+      expect(result.current.canSubmit).toBe(true);
+
+      await act(async () => result.current.submit());
+      expect(fetchTauriWriteMock).toHaveBeenCalledTimes(2);
+      const body = new TextDecoder().decode(fetchTauriWriteMock.mock.calls[1][0].body);
+      expect(new URLSearchParams(body).get("key")).toBe("2");
+      expect(result.current.status).toBe("success");
+      await act(async () => vi.runAllTimersAsync());
+    });
+
+    it("送信中に移動しても、成功したら移動先へ移した本文を消す", async () => {
+      vi.useFakeTimers();
+      let respond: (response: typeof SUCCESS) => void = () => {};
+      fetchTauriWriteMock.mockReturnValueOnce(new Promise((resolve) => (respond = resolve)));
+      const { result, rerender } = renderWrite();
+      act(() => result.current.setMessage("投稿本文"));
+      act(() => void result.current.submit());
+
+      const onDraftChange = vi.fn();
+      rerender({
+        threadUrl: NEXT_THREAD_URL,
+        lastFollow: FOLLOW,
+        draft: "投稿本文",
+        onDraftChange,
+      });
+      expect(result.current.status).toBe("submitting");
+      expect(result.current.canSubmit).toBe(false);
+
+      await act(async () => respond(SUCCESS));
+      expect(result.current.status).toBe("success");
+      expect(result.current.message).toBe("");
+      expect(onDraftChange).toHaveBeenCalledWith("");
+      expect(notifyThreadWriteCompleted).toHaveBeenCalledWith(
+        expect.objectContaining({ threadUrl: THREAD_URL }),
+      );
+      await act(async () => vi.runAllTimersAsync());
+    });
+
+    it("送信中に別のスレへ切り替えたら、そのスレの書きかけの本文を消さない", async () => {
+      vi.useFakeTimers();
+      let respond: (response: typeof SUCCESS) => void = () => {};
+      fetchTauriWriteMock.mockReturnValueOnce(new Promise((resolve) => (respond = resolve)));
+      const { result, rerender } = renderWrite();
+      act(() => result.current.setMessage("投稿本文"));
+      act(() => void result.current.submit());
+
+      const onDraftChange = vi.fn();
+      rerender({
+        threadUrl: NEXT_THREAD_URL,
+        lastFollow: null,
+        draft: "別スレの下書き",
+        onDraftChange,
+      });
+      await act(async () => respond(SUCCESS));
+      expect(result.current.message).toBe("別スレの下書き");
+      expect(onDraftChange).not.toHaveBeenCalled();
+      await act(async () => vi.runAllTimersAsync());
+    });
+
+    it("同じ移動の記録が残っていても、後の手動切り替えでは状態を引き継がない", async () => {
+      fetchTauriWriteMock.mockResolvedValue(RATE_LIMITED);
+      const { result, rerender } = renderWrite();
+      rerender({ threadUrl: NEXT_THREAD_URL, lastFollow: FOLLOW });
+      rerender({ threadUrl: THREAD_URL, lastFollow: FOLLOW });
+      act(() => result.current.setMessage("投稿本文"));
+      await act(async () => result.current.submit());
+      expect(result.current.status).toBe("error");
+
+      rerender({ threadUrl: NEXT_THREAD_URL, lastFollow: FOLLOW });
+      expect(result.current.status).toBe("idle");
+    });
+  });
+
+  it("失敗の表示は本文を書き直すと消える", async () => {
+    fetchTauriWriteMock.mockResolvedValue({ status: 429, headers: {}, url: "", body: "" });
+    const { result } = renderHook(() => useWrite(THREAD_URL));
+    act(() => result.current.setMessage("投稿本文"));
+    await act(async () => result.current.submit());
+    expect(result.current.status).toBe("error");
+
+    act(() => result.current.setMessage("書き直した本文"));
+    expect(result.current.status).toBe("idle");
+    expect(result.current.statusText).toBe("");
+    expect(result.current.message).toBe("書き直した本文");
+  });
+
+  it("投稿先を切り替えたら認証コードと認証URLを引き継がない", async () => {
     fetchTauriWriteMock.mockResolvedValueOnce({
       status: 200,
       headers: { "content-type": "text/html; charset=utf-8" },
