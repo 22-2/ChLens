@@ -6,6 +6,7 @@ import {
   CommentOverlayMultiThreadSession,
   type CommentOverlayMultiThreadSource,
   findCommentOverlayCandidateThreads,
+  selectCandidatesToFetch,
 } from "./multi-thread-session";
 
 const targetUrl = "https://example.com/test/read.cgi/live/1700000000/";
@@ -128,6 +129,51 @@ describe("コメントOverlayの候補スレセッション", () => {
     await vi.advanceTimersByTimeAsync(10_000);
 
     expect(mainstream).toHaveBeenCalledWith(expect.objectContaining({ url: candidateUrl }));
+    session.stop();
+  });
+
+  it("取得する候補は勢いのある3本までに絞る", () => {
+    const now = 1_700_000_100_000;
+    const candidates = [10, 50, 30, 40, 20].map((resCount, index) =>
+      thread(`https://example.com/test/read.cgi/live/170000000${index}/`, "番組実況 ★5", resCount),
+    );
+
+    expect(selectCandidatesToFetch(candidates, now).map(({ resCount }) => resCount)).toEqual([
+      50, 40, 30,
+    ]);
+  });
+
+  it("アクセス制限中は候補の取得を休み、制限が明けたら再開する", async () => {
+    vi.useFakeTimers();
+    let limited = false;
+    const getThreads = vi.fn(async () => ({
+      threads: [thread(targetUrl, "番組実況 ★5", 500), thread(candidateUrl, "番組実況 ★5", 5)],
+      message: null,
+    }));
+    const getThread = vi.fn(async () => detail("番組実況 ★5", 5));
+    const session = new CommentOverlayMultiThreadSession({
+      threadUrl: targetUrl,
+      threadTitle: "番組実況 ★5",
+      source: { getThreads, getThread, isRateLimited: () => limited },
+      onBatch: vi.fn(),
+      onMainstream: vi.fn(),
+      onFinished: vi.fn(),
+    });
+
+    session.start();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(getThreads).toHaveBeenCalledTimes(1);
+    expect(getThread).toHaveBeenCalledTimes(1);
+
+    limited = true;
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(getThreads).toHaveBeenCalledTimes(1);
+    expect(getThread).toHaveBeenCalledTimes(1);
+
+    limited = false;
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(getThreads).toHaveBeenCalledTimes(2);
+    expect(getThread).toHaveBeenCalledTimes(2);
     session.stop();
   });
 });

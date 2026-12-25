@@ -54,7 +54,10 @@ pub struct WriteResponse {
 // 次スレへ転送したときは X-PostFrom / X-PostPlace で投稿先も示す。本文照合だと実況中に
 // 同じ文を書いた他人のレスを自分のものと誤認するため、これらをフロントへ渡して番号で特定する。
 // Cookieなど他のヘッダーはフロントに不要なので渡さない。
-const RESULT_HEADER_NAMES: [&str; 3] = ["x-resnum", "x-postfrom", "x-postplace"];
+// Retry-After はアクセス制限の待ち時間を利用者へ示すために渡す。
+const RESULT_HEADER_NAMES: [&str; 4] = ["x-resnum", "x-postfrom", "x-postplace", "retry-after"];
+
+const LOGGED_BODY_CHARS: usize = 500;
 
 fn collect_result_headers(headers: &HeaderMap) -> HashMap<String, String> {
   RESULT_HEADER_NAMES
@@ -64,6 +67,24 @@ fn collect_result_headers(headers: &HeaderMap) -> HashMap<String, String> {
       Some(((*name).to_string(), value.trim().to_string()))
     })
     .collect()
+}
+
+/// 失敗した応答の要点を、ログ1行に収まる形へまとめる。
+fn describe_failed_response(status: u16, headers: &HeaderMap, body: &[u8]) -> String {
+  // CDNと掲示板本体のどちらが拒否したかを見分けられるよう、応答元を示すヘッダーも残す。
+  let headers = ["server", "cf-ray", "retry-after"]
+    .iter()
+    .filter_map(|name| Some(format!("{name}={}", headers.get(*name)?.to_str().ok()?)))
+    .collect::<Vec<_>>()
+    .join(", ");
+  let excerpt = String::from_utf8_lossy(body)
+    .split_whitespace()
+    .collect::<Vec<_>>()
+    .join(" ")
+    .chars()
+    .take(LOGGED_BODY_CHARS)
+    .collect::<String>();
+  format!("HTTP {status} [{headers}] {excerpt}")
 }
 
 fn parse_http_url(raw_url: &str, label: &str) -> Result<Url, String> {
@@ -305,7 +326,9 @@ async fn write_request_inner(
     .await
     .map_err(|error| format!("Tauri版の書き込み通信に失敗しました: {error}"))?;
 
+  let is_success = response.status().is_success();
   let status = response.status().as_u16();
+  let response_headers = response.headers().clone();
   let url = response.url().to_string();
   let content_type = response
     .headers()
@@ -318,6 +341,14 @@ async fn write_request_inner(
     .await
     .map_err(|error| format!("Tauri版の書き込み応答を読み込めませんでした: {error}"))?
     .to_vec();
+
+  if !is_success {
+    // 変更理由: 画面側のログはファイルに残らず、429などの原因を後から調べられなかった。
+    log::warn!(
+      "書き込みが失敗の応答を受け取りました: {}",
+      describe_failed_response(status, &response_headers, &body)
+    );
+  }
 
   Ok(WriteResponse {
     status,

@@ -357,3 +357,50 @@ fn 書き込み通信に失敗した場合は通信エラーを返す() {
   .unwrap_err();
   assert!(error.contains("書き込み通信に失敗しました"));
 }
+
+#[test]
+fn 制限の待ち時間を渡し失敗した応答の要点をログ用にまとめる() {
+  let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+  let address = listener.local_addr().unwrap();
+  let server = std::thread::spawn(move || {
+    let (mut stream, _) = listener.accept().unwrap();
+    receive_request(&mut stream);
+    stream
+      .write_all(
+        b"HTTP/1.1 429 Too Many Requests\r\nRetry-After: 12\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+      )
+      .unwrap();
+  });
+  let state = test_state();
+  let response = tauri::async_runtime::block_on(write_request_inner(
+    &state,
+    WriteRequest {
+      action: format!("http://{address}/post"),
+      bootstrap_url: None,
+      referer: String::new(),
+      user_agent: None,
+      excluded_cookies: Vec::new(),
+      body: Vec::new(),
+    },
+  ))
+  .unwrap();
+  server.join().unwrap();
+  assert_eq!(response.status, 429);
+  assert_eq!(
+    response
+      .result_headers
+      .get("retry-after")
+      .map(String::as_str),
+    Some("12")
+  );
+
+  let mut headers = HeaderMap::new();
+  headers.insert("server", HeaderValue::from_static("test-cdn"));
+  headers.insert("set-cookie", HeaderValue::from_static("secret=1"));
+  let body = format!("<p>rate\n  limited</p>{}", "あ".repeat(LOGGED_BODY_CHARS));
+  let description = describe_failed_response(429, &headers, body.as_bytes());
+  assert!(description.starts_with("HTTP 429 [server=test-cdn] <p>rate limited</p>あ"));
+  assert!(!description.contains("secret"));
+  assert!(!description.contains('\n'));
+  assert!(description.chars().count() < LOGGED_BODY_CHARS + 50);
+}

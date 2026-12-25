@@ -1,3 +1,4 @@
+import { readRetryAfterMs } from "src/app/platform/rate-limit";
 import type {
   BinaryHttpResponse,
   HttpClient,
@@ -10,7 +11,6 @@ export const MAX_QUEUED_HTTP_REQUESTS = 10;
 
 const FAILURE_BACKOFF_BASE_MS = 500;
 const FAILURE_BACKOFF_MAX_MS = 30_000;
-const MAX_RETRY_AFTER_MS = 2_147_000_000;
 
 interface QueuedRequest {
   run: () => Promise<unknown>;
@@ -148,7 +148,7 @@ export class QueuedHttpClient implements HttpClient {
 
     const response = value as { status: number; headers?: Record<string, string> };
     if (response.status === 429) {
-      const retryAfter = this.getRetryAfterMs(response.headers ?? {});
+      const retryAfter = readRetryAfterMs(response.headers ?? {});
       this.recordFailure(host, retryAfter ?? this.getNextFailureDelay(host));
       return;
     }
@@ -175,20 +175,5 @@ export class QueuedHttpClient implements HttpClient {
   private getNextFailureDelay(host: string): number {
     const failureCount = this.hostFailureCounts.get(host) ?? 0;
     return Math.min(FAILURE_BACKOFF_BASE_MS * 2 ** failureCount, FAILURE_BACKOFF_MAX_MS);
-  }
-
-  private getRetryAfterMs(headers: Record<string, string>): number | null {
-    const retryAfter = Object.entries(headers).find(
-      ([name]) => name.toLowerCase() === "retry-after",
-    )?.[1];
-    if (!retryAfter) return null;
-
-    if (/^\d+$/.test(retryAfter.trim())) {
-      return Math.min(Number(retryAfter.trim()) * 1_000, MAX_RETRY_AFTER_MS);
-    }
-    const retryAt = Date.parse(retryAfter);
-    return Number.isNaN(retryAt)
-      ? null
-      : Math.min(Math.max(0, retryAt - Date.now()), MAX_RETRY_AFTER_MS);
   }
 }

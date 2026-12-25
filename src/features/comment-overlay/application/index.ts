@@ -1,4 +1,5 @@
 import { registerDebugStateProvider } from "src/app/debug/debug-api";
+import { isRateLimited } from "src/app/platform/rate-limit";
 import { container } from "src/service-container/index";
 
 import { commentOverlayWindowPlatform, createCommentOverlayEventBus } from "../platform";
@@ -20,7 +21,11 @@ const commentOverlayMultiThreadSource: CommentOverlayMultiThreadSource = {
     container.thread.getThread(threadUrl, {
       // 候補はThreadPageの表示対象外なので、既存cacheの鮮度に任せず毎周期取得する。
       forceUpdate: true,
+      // 変更理由: 指定しないと手動更新と同じ扱いになり、候補1本ごとに毎周期subject.txtも取得していた。
+      // 板一覧はセッション側が周期ごとに1回取得しているため、自動更新と同じく間引く。
+      throttleSubjectCheck: true,
     }),
+  isRateLimited,
 };
 
 export const commentOverlayController = new CommentOverlayController({

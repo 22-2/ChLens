@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { createLogger } from "src/app/logger";
 import { decodeBase64, decodeBase64ArrayBuffer, encodeBase64 } from "src/app/platform/binary";
 import { getHttpsMode } from "src/app/platform/https-mode";
+import { recordRateLimit } from "src/app/platform/rate-limit";
 import type {
   BinaryHttpResponse,
   HttpClient,
@@ -33,7 +34,7 @@ function decodeText(bytes: Uint8Array, mimeType: string | undefined): string {
 }
 
 async function request(url: string, options: HttpRequestOptions = {}): Promise<SharedHttpResponse> {
-  return invoke<SharedHttpResponse>("shared_http_request", {
+  const response = await invoke<SharedHttpResponse>("shared_http_request", {
     request: {
       url,
       method: options.method,
@@ -49,6 +50,8 @@ async function request(url: string, options: HttpRequestOptions = {}): Promise<S
       httpsMode: options.httpsMode ?? getHttpsMode(),
     },
   });
+  recordRateLimit(url, response);
+  return response;
 }
 
 export async function fetchTauriBinary(

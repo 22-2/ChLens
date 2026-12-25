@@ -541,9 +541,9 @@ const ALL_SETTINGS_SECTIONS = [
       {
         kind: "boolean",
         key: "comment_overlay_fetch_all_threads",
-        title: "分裂スレを本流判定中はすべて取得する",
+        title: "本流判定中は分裂スレも取得する",
         description:
-          "コメントOverlay限定で同じ番組の候補スレを並行取得し、本流が決まった後に非本流の待機コメントを除外します。",
+          "コメントOverlay限定で同じ番組の候補スレを勢いのある順に3本まで並行取得し、本流が決まった後に非本流の待機コメントを除外します。",
       },
     ],
   ),

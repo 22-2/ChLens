@@ -1,5 +1,6 @@
 import { isWriteAuthToken, resolveWriteAuthCodeUrl } from "packages/chlib/src/index";
 import { createLogger } from "src/app/logger";
+import { readRetryAfterMs } from "src/app/platform/rate-limit";
 import type { HttpResponse, WriteFormData, WriteFormField } from "src/app/platform/types";
 import { createWriteConfirmationPage } from "src/view/browser/utils/write-confirmation";
 import {
@@ -71,6 +72,15 @@ export function parseTauriWriteResult(
   return result;
 }
 
+const LOGGED_BODY_LENGTH = 500;
+
+/** 掲示板やその手前のCDNが返すアクセス制限を、次にすべきことがわかる文言にする。 */
+function createRateLimitMessage(response: HttpResponse): string {
+  const retryAfterMs = readRetryAfterMs(response.headers);
+  const waitText = retryAfterMs ? `約${Math.ceil(retryAfterMs / 1000)}秒` : "少し";
+  return `アクセス制限中です。${waitText}待ってから送り直してください (HTTP 429)`;
+}
+
 export interface TauriWriteRequest {
   action: string;
   charset: string;
@@ -97,11 +107,25 @@ export async function submitTauriWrite(
     charset: request.charset,
   });
 
+  if (response.status === 429) {
+    // 制限の応答は投稿結果のページではないため、本文から結果を読み取らない。
+    logger.error(
+      "書き込みがアクセス制限で拒否されました:",
+      response.body.slice(0, LOGGED_BODY_LENGTH),
+    );
+    return { type: "error", message: createRateLimitMessage(response) };
+  }
+
   const result = parseTauriWriteResult(response, request.action, expectedAction, request.charset);
   if (result != null) {
     return result;
   }
 
+  // 何が返ったのかを後から調べられるよう、判定できなかった応答の中身を残す。
+  logger.error("書き込み結果を判定できませんでした:", {
+    status: response.status,
+    body: response.body.slice(0, LOGGED_BODY_LENGTH),
+  });
   return {
     type: "error",
     message: `書き込み結果を判定できませんでした (HTTP ${response.status})`,

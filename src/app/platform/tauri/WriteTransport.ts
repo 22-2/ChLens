@@ -1,4 +1,5 @@
 import { createLogger } from "src/app/logger";
+import { recordRateLimit } from "src/app/platform/rate-limit";
 import type { HttpResponse } from "src/app/platform/types";
 
 const logger = createLogger("platform");
@@ -16,7 +17,7 @@ interface TauriWriteTransportResponse {
   status: number;
   url: string;
   contentType: string | null;
-  /** 投稿結果を示す応答ヘッダー（X-Resnum など）。名前は小文字。 */
+  /** 投稿結果を示す応答ヘッダー（X-Resnum や Retry-After など）。名前は小文字。 */
   resultHeaders: Record<string, string>;
   body: number[];
 }
@@ -58,6 +59,7 @@ export async function fetchTauriWrite(request: TauriWriteTransportRequest): Prom
       body: Array.from(new Uint8Array(request.body)),
     },
   });
+  recordRateLimit(request.action, { status: response.status, headers: response.resultHeaders });
 
   return {
     status: response.status,

@@ -5,6 +5,7 @@ import {
 } from "src/core/util/map-with-concurrency";
 import { isThreadFull } from "src/features/next-thread/domain/auto-next-thread-trigger";
 import {
+  calculateThreadMomentum,
   calculateTitleSimilarity,
   extractThreadSequenceNumber,
   findMainstreamThreadMatch,
@@ -19,11 +20,16 @@ const CANDIDATE_POLL_INTERVAL_MS = 10_000;
 const MAINSTREAM_GRACE_PERIOD_MS = 15_000;
 const MAINSTREAM_WATCH_DURATION_MS = 60_000;
 const INITIAL_CANDIDATE_COMMENT_COUNT = 5;
+// 変更理由: 人気番組では同名スレが何本も立ち、全部を毎周期取得すると掲示板のアクセス制限に
+// かかって書き込みまで拒否される。本流になり得る勢いのあるスレだけに絞る。
+const MAX_FETCHED_CANDIDATES = 3;
 
 export interface CommentOverlayMultiThreadSource {
   getThreads(boardUrl: string): Promise<IBoardResult>;
   getThread(threadUrl: string): Promise<IThreadDetail>;
   getResponseLimit?(threadUrl: string): Promise<number | null>;
+  /** 掲示板からアクセスを制限されている間は true。補助の取得を休み、書き込みと本文の取得を優先する。 */
+  isRateLimited?(url: string): boolean;
 }
 
 export interface CommentOverlayMultiThreadSessionOptions {
@@ -118,6 +124,18 @@ export function findCommentOverlayCandidateThreads(
     });
 }
 
+/** 候補のうち、実際にdatを取得する勢いの上位だけを選ぶ。 */
+export function selectCandidatesToFetch(
+  candidates: readonly IThread[],
+  now: number = Date.now(),
+): readonly IThread[] {
+  return candidates
+    .map((thread) => ({ thread, momentum: calculateThreadMomentum(thread, now) }))
+    .sort((left, right) => right.momentum - left.momentum)
+    .slice(0, MAX_FETCHED_CANDIDATES)
+    .map(({ thread }) => thread);
+}
+
 function stripSequenceDecoration(title: string): string {
   return title
     .replace(/^\s*●\s*/, "")
@@ -140,6 +158,7 @@ export class CommentOverlayMultiThreadSession {
   private running = false;
   private finished = false;
   private promoted = false;
+  private resting = false;
 
   constructor(private readonly options: CommentOverlayMultiThreadSessionOptions) {
     this.boardUrl = getBoardUrlFromThreadUrl(options.threadUrl);
@@ -164,6 +183,7 @@ export class CommentOverlayMultiThreadSession {
     if (!this.running || this.finished) return;
 
     if (this.promoted) {
+      // 休んでいる間も次の周期は予約し、制限が明けたら再開する（取得側で判定する）。
       const promotedState = this.candidateStates.get(this.activeSourceThreadUrl);
       if (promotedState) await this.fetchCandidate(promotedState);
       this.scheduleNextTick();
@@ -173,6 +193,11 @@ export class CommentOverlayMultiThreadSession {
     const elapsed = Date.now() - this.startedAt;
     if (elapsed >= MAINSTREAM_GRACE_PERIOD_MS + MAINSTREAM_WATCH_DURATION_MS) {
       this.finish(this.activeSourceThreadUrl);
+      return;
+    }
+
+    if (this.isResting()) {
+      this.scheduleNextTick();
       return;
     }
 
@@ -191,27 +216,27 @@ export class CommentOverlayMultiThreadSession {
         title: this.targetTitle || currentThread?.title || "",
       };
       const candidates = this.targetTitle
-        ? findCommentOverlayCandidateThreads(result.threads, currentForCandidates, responseLimit)
+        ? selectCandidatesToFetch(
+            findCommentOverlayCandidateThreads(result.threads, currentForCandidates, responseLimit),
+          )
         : [];
 
-      for (const thread of candidates) {
-        if (!this.candidateStates.has(thread.url)) {
-          this.candidateStates.set(thread.url, {
-            thread,
-            initialized: false,
-            lastResponseNumber: 0,
-          });
-        } else {
-          this.candidateStates.get(thread.url)!.thread = thread;
-        }
-      }
+      // 上位から外れたスレの状態は残し、戻ってきたときに続きのレスから流す。
+      const states = candidates.map((thread) => {
+        const state = this.candidateStates.get(thread.url) ?? {
+          thread,
+          initialized: false,
+          lastResponseNumber: 0,
+        };
+        state.thread = thread;
+        this.candidateStates.set(thread.url, state);
+        return state;
+      });
 
       // 先に候補の新着を送ることで、同じtickで本流が決まっても、判定中に届いた
       // コメントはOverlayへ流れる。source-filterはその後のqueueだけを整理する。
-      await mapWithConcurrency(
-        [...this.candidateStates.values()],
-        MAX_CONCURRENT_BATCH_REQUESTS,
-        (state) => this.fetchCandidate(state),
+      await mapWithConcurrency(states, MAX_CONCURRENT_BATCH_REQUESTS, (state) =>
+        this.fetchCandidate(state),
       );
       if (!this.running) return;
 
@@ -257,7 +282,7 @@ export class CommentOverlayMultiThreadSession {
   }
 
   private async fetchCandidate(state: CandidateState): Promise<void> {
-    if (!this.running || this.finished) return;
+    if (!this.running || this.finished || this.isResting()) return;
 
     try {
       const result = await this.options.source.getThread(state.thread.url);
@@ -278,6 +303,15 @@ export class CommentOverlayMultiThreadSession {
     } catch (error: unknown) {
       logger.error(`コメントOverlayの候補スレ取得に失敗しました: ${state.thread.url}`, error);
     }
+  }
+
+  private isResting(): boolean {
+    const resting = this.options.source.isRateLimited?.(this.boardUrl) ?? false;
+    if (resting && !this.resting) {
+      logger.warn("アクセス制限中のため、候補スレの取得を休みます");
+    }
+    this.resting = resting;
+    return resting;
   }
 
   private promote(thread: IThread): void {

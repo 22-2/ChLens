@@ -5,6 +5,8 @@ import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 const invokeMock = vi.hoisted(() => vi.fn());
 vi.mock("@tauri-apps/api/core", () => ({ invoke: invokeMock }));
 
+import { isRateLimited, resetRateLimitsForTest } from "src/app/platform/rate-limit";
+
 import { fetchTauriBinary, TauriHttpClient } from "./HttpClient";
 
 describe("Tauri共有HTTPトランスポート", () => {
@@ -54,5 +56,19 @@ describe("Tauri共有HTTPトランスポート", () => {
 
     const response = await fetchTauriBinary("https://example.com/image");
     expect([...new Uint8Array(response.body)]).toEqual([0, 1, 255]);
+  });
+
+  it("429の応答を受けたホストを制限中として記録する", async () => {
+    resetRateLimitsForTest();
+    invokeMock.mockResolvedValue({
+      status: 429,
+      headers: {},
+      bodyBase64: "",
+      url: "https://example.com/subject.txt",
+    });
+
+    await TauriHttpClient.fetch("https://example.com/subject.txt");
+    expect(isRateLimited("https://example.com/test/bbs.cgi")).toBe(true);
+    resetRateLimitsForTest();
   });
 });
