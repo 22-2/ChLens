@@ -19,6 +19,7 @@ function createController(targetThreadUrl?: string) {
         : createIdleCommentOverlayState(),
       visible: targetThreadUrl != null,
       error: null,
+      isCheckingMainstream: false,
     })),
     stop: vi.fn<() => Promise<void>>().mockResolvedValue(undefined),
   };

@@ -1,6 +1,7 @@
 import { CirclePause, CirclePlay, Clock3, Hourglass, Pause, RefreshCw } from "lucide-react";
 import React, { useState } from "react";
 import { IDLE_STOP_TIMEOUT_OPTIONS } from "src/features/auto-refresh/browser/auto-refresh-config";
+import { useMainstreamCheckStore } from "src/features/auto-refresh/browser/mainstream-check-store";
 import {
   manualPauseKey,
   useManualPauseStore,
@@ -213,6 +214,7 @@ export const AutoRefreshStatusItem: React.FC = () => {
   const { viewTab, viewPage } = useTabStore();
   const pauseKey = viewPage.type === "thread" ? manualPauseKey(viewTab.id, viewPage.threadUrl) : "";
   const manuallyPaused = useManualPauseStore((state) => !!state.paused[pauseKey]);
+  const isMainstreamChecking = useMainstreamCheckStore((state) => !!state.checking[pauseKey]);
   const setManuallyPaused = useManualPauseStore((state) => state.setPaused);
   const { mode: displayMode, setMode: setDisplayMode } = useThreadDisplayModeSetting();
   const {
@@ -258,6 +260,8 @@ export const AutoRefreshStatusItem: React.FC = () => {
         : false;
   // 変更理由: 次スレ待機は自動更新のONではないため、ONの表示より優先して待機として見せる。
   const isStatusWaiting = panelKind === "thread" && isNextThreadWaiting;
+  const isCheckingMainstream =
+    panelKind === "thread" && isEnabled && !isPaused && isMainstreamChecking;
   const statusAppearance = isStatusWaiting ? "waiting" : isStatusActive ? "active" : null;
   const canPauseFromIcon =
     panelKind === "thread" && isEnabled && (manuallyPaused || (isStatusActive && !isPaused));
@@ -277,9 +281,11 @@ export const AutoRefreshStatusItem: React.FC = () => {
         ? "スレッド自動更新: OFF"
         : isPaused
           ? `スレッド自動更新: 一時停止中（${manuallyPaused ? "手動" : "ポップアップ表示中"}, ${intervalSec}秒間隔）`
-          : canAutoScroll || isAutoScrolling
-            ? `スレッド自動更新: 追従中（${intervalSec}秒間隔）`
-            : `スレッド自動更新: 待機中（末尾から離れています, ${intervalSec}秒間隔）`
+          : isCheckingMainstream
+            ? `スレッド自動更新: 本流を確認中（同じ番組で勢いのあるスレを探しています, ${intervalSec}秒間隔）`
+            : canAutoScroll || isAutoScrolling
+              ? `スレッド自動更新: 追従中（${intervalSec}秒間隔）`
+              : `スレッド自動更新: 待機中（末尾から離れています, ${intervalSec}秒間隔）`
       : !isEnabled
         ? "スレ一覧自動更新: OFF"
         : `スレ一覧自動更新: ON（${intervalSec}秒間隔）`;
@@ -314,9 +320,11 @@ export const AutoRefreshStatusItem: React.FC = () => {
     : panelKind === "thread" && isEnabled
       ? isPaused
         ? "一時停止中"
-        : canAutoScroll || isAutoScrolling
-          ? "追従中"
-          : "待機中"
+        : isCheckingMainstream
+          ? "本流を確認中"
+          : canAutoScroll || isAutoScrolling
+            ? "追従中"
+            : "待機中"
       : null;
 
   return (

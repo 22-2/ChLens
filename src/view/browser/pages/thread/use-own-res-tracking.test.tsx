@@ -142,6 +142,7 @@ describe("自動更新で届いた自分レスの実況Overlay判定", () => {
         state: createIdleCommentOverlayState(),
         visible: false,
         error: null,
+        isCheckingMainstream: false,
       })),
       stop: vi.fn<() => Promise<void>>().mockResolvedValue(undefined),
     };

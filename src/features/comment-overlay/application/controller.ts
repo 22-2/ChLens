@@ -37,6 +37,8 @@ export interface CommentOverlayControllerSnapshot {
   state: CommentOverlayState;
   visible: boolean;
   error: string | null;
+  /** 分裂スレを取得しながら、どれが本流かを確認しているか。 */
+  isCheckingMainstream: boolean;
 }
 
 export interface CommentOverlayControllerDependencies {
@@ -115,10 +117,13 @@ export class CommentOverlayController {
 
   private error: string | null = null;
 
+  private isCheckingMainstream = false;
+
   private snapshot: CommentOverlayControllerSnapshot = {
     state: this.state,
     visible: this.visible,
     error: this.error,
+    isCheckingMainstream: this.isCheckingMainstream,
   };
 
   private publishQueue: Promise<void> = Promise.resolve();
@@ -404,11 +409,18 @@ export class CommentOverlayController {
     }
   }
 
+  private setCheckingMainstream(isChecking: boolean): void {
+    if (this.isCheckingMainstream === isChecking) return;
+    this.isCheckingMainstream = isChecking;
+    this.notify();
+  }
+
   private notify(): void {
     this.snapshot = {
       state: this.state,
       visible: this.visible,
       error: this.error,
+      isCheckingMainstream: this.isCheckingMainstream,
     };
     for (const listener of this.listeners) listener();
   }
@@ -470,6 +482,7 @@ export class CommentOverlayController {
       onMainstream: (thread) => {
         if (this.multiThreadSession !== session) return;
         this.activeSourceThreadUrl = thread.url;
+        this.setCheckingMainstream(false);
         void this.publish({
           version: 1,
           type: "source-filter",
@@ -482,6 +495,7 @@ export class CommentOverlayController {
       onFinished: (keepSourceThreadUrl) => {
         if (this.multiThreadSession !== session) return;
         this.multiThreadSession = null;
+        this.setCheckingMainstream(false);
         if (this.state.status !== "running") return;
         void this.publish({
           version: 1,
@@ -494,6 +508,7 @@ export class CommentOverlayController {
       },
     });
     this.multiThreadSession = session;
+    this.setCheckingMainstream(true);
     session.start();
   }
 
@@ -540,6 +555,7 @@ export class CommentOverlayController {
     const session = this.multiThreadSession;
     this.multiThreadSession = null;
     session?.stop();
+    this.setCheckingMainstream(false);
 
     const targetThreadUrl = this.state.targetThreadUrl;
     if (

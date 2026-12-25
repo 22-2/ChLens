@@ -1,7 +1,14 @@
 import "@testing-library/jest-dom/vitest";
 
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { useManualPauseStore } from "src/features/auto-refresh/browser/manual-pause-store";
+import {
+  useMainstreamCheckStore,
+  usePublishMainstreamCheck,
+} from "src/features/auto-refresh/browser/mainstream-check-store";
+import {
+  manualPauseKey,
+  useManualPauseStore,
+} from "src/features/auto-refresh/browser/manual-pause-store";
 import { AutoRefreshStatusItem } from "src/features/auto-refresh/ui/AutoRefreshStatusItem";
 import { container } from "src/service-container/index";
 import { StatusBar, StatusBarProvider } from "src/view/browser/components/StatusBar";
@@ -101,6 +108,7 @@ function renderItem() {
 describe("AutoRefreshStatusItem", () => {
   beforeEach(() => {
     useManualPauseStore.setState({ paused: {} });
+    useMainstreamCheckStore.setState({ checking: {} });
     mocks.viewPage = {
       type: "thread",
       title: "スレッド",
@@ -327,6 +335,46 @@ describe("AutoRefreshStatusItem", () => {
     mocks.isPaused = paused;
     renderItem();
     expect(screen.getByText(label, { exact: true })).toBeVisible();
+  });
+
+  it("本流を確認している間だけ、追従中の代わりに本流を確認中と表示する", () => {
+    mocks.autoRefreshPanel.isEnabled = true;
+    mocks.canAutoScroll = true;
+    const Publisher = ({ isChecking }: { isChecking: boolean }) => {
+      usePublishMainstreamCheck(
+        "tab-a",
+        "https://example.com/test/read.cgi/software/1/",
+        isChecking,
+      );
+      return null;
+    };
+    renderItem();
+    const publisher = render(<Publisher isChecking />);
+    expect(screen.getByText("本流を確認中", { exact: true })).toBeVisible();
+    expect(screen.queryByText("追従中", { exact: true })).not.toBeInTheDocument();
+
+    publisher.rerender(<Publisher isChecking={false} />);
+    expect(screen.getByText("追従中", { exact: true })).toBeVisible();
+
+    // スレ画面が閉じたときも表示を残さない。
+    publisher.rerender(<Publisher isChecking />);
+    publisher.unmount();
+    expect(screen.getByText("追従中", { exact: true })).toBeVisible();
+  });
+
+  it.each([
+    { label: "一時停止中", isEnabled: true, isPaused: true },
+    { label: "自動更新OFF", isEnabled: false, isPaused: false },
+  ])("$labelなら本流を確認中と表示しない", ({ isEnabled, isPaused }) => {
+    mocks.autoRefreshPanel.isEnabled = isEnabled;
+    mocks.isPaused = isPaused;
+    useMainstreamCheckStore.setState({
+      checking: {
+        [manualPauseKey("tab-a", "https://example.com/test/read.cgi/software/1/")]: true,
+      },
+    });
+    renderItem();
+    expect(screen.queryByText("本流を確認中", { exact: true })).not.toBeInTheDocument();
   });
 
   it("次スレ待機中は自動更新のONとして示さず、待機の色と砂時計アイコンで表示する", () => {

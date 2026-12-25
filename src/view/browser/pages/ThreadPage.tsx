@@ -7,7 +7,6 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { recordDebugEvent } from "src/app/debug/debug-log";
 import {
   getArchiveReplayThreadCapabilities,
   useArchiveReplayPositionStore,
@@ -19,6 +18,7 @@ import {
 } from "src/features/archive-replay/ui/ArchiveReplayPositionLine";
 import { readThreadAutoRefreshIntervalSec } from "src/features/auto-refresh/browser/auto-refresh-config";
 import { shouldDeferExpiredAutoRefreshStop } from "src/features/auto-refresh/browser/auto-refresh-stop";
+import { usePublishMainstreamCheck } from "src/features/auto-refresh/browser/mainstream-check-store";
 import { useThreadAutoRefresh } from "src/features/auto-refresh/browser/use-thread-auto-refresh";
 import { useCommentOverlay } from "src/features/comment-overlay/application/use-comment-overlay";
 import { useLiveChatReplyIndex } from "src/features/live-chat/browser/use-live-chat-reply-index";
@@ -482,6 +482,7 @@ export const ThreadPage: React.FC<ThreadPageProps> = ({
     setLiveChatFollowing(canAutoScroll);
   }, [canAutoScroll]);
   const {
+    status: autoNextThreadStatus,
     pendingMove: pendingAutoNextThreadMove,
     cancelPendingMove,
     selectPendingCandidate,
@@ -508,15 +509,14 @@ export const ThreadPage: React.FC<ThreadPageProps> = ({
     watchOpenedThread: isAutoRefreshEnabled,
     onSearchExhausted: handleNextThreadSearchExhausted,
   });
-  // 再現時に対象を特定できるよう表示したURLを記録する。
-  useEffect(() => {
-    recordDebugEvent(
-      "thread",
-      "スレを表示しました",
-      { tabId, threadUrl: page.threadUrl },
-      { withStack: false },
-    );
-  }, [page.threadUrl, tabId]);
+  // スレ画面の監視と、コメント実況の分裂スレ取得のどちらが確認していても同じ表示にする。
+  const isWatchingMainstream =
+    autoNextThreadStatus === "watching" && (isCommentOverlayFlowing || canAutoScroll);
+  usePublishMainstreamCheck(
+    tabId,
+    page.threadUrl,
+    isWatchingMainstream || (isCommentOverlayTarget && commentOverlaySnapshot.isCheckingMainstream),
+  );
   // 外部CLIから停止判定の入力値をまとめて確認できるよう、描画ごとの最新値を公開する。
   useThreadDebugState(tabId, {
     tabId,
