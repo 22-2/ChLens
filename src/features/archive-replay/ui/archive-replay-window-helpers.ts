@@ -1,5 +1,6 @@
 import "./ArchiveReplayWindow.css";
 
+import type { ReplayThreadsLoadResult } from "src/features/archive-replay/browser/load-replay-threads";
 import type { CommentCandidate } from "src/features/comment-overlay/domain";
 import { projectCommentResponse } from "src/features/comment-overlay/domain";
 import type { IThreadDetail } from "src/service-container/interfaces";
@@ -87,9 +88,31 @@ export function resolveArchiveReplayThreadSelection(
     title: threadTitles[selected.sourceThreadUrl] ?? selected.sourceThreadUrl,
   };
 }
-import type { ArchiveReplaySource } from "../domain/archive-replay";
-
-export interface LoadedThreadData {
-  source: ArchiveReplaySource;
-  title: string;
+/** 読み込めなかったスレを、理由と次にできることが分かる文にする。 */
+export function describeLoadProblems({
+  threads,
+  failures,
+  rateLimited,
+  cancelled,
+}: ReplayThreadsLoadResult): readonly string[] {
+  const problems = [
+    ...failures.map(({ threadUrl, message }) => `取得失敗: ${threadUrl}: ${message}`),
+    ...threads.flatMap(({ threadUrl, staleReason }) =>
+      staleReason === undefined
+        ? []
+        : [`最新のログを取得できず、保存済みのログを使いました: ${threadUrl}`],
+    ),
+  ];
+  if (rateLimited.length > 0) {
+    problems.push(
+      `掲示板のアクセス制限のため、${rateLimited.length}件を読み込めませんでした。` +
+        `しばらく待ってから、もう一度読み込んでください: ${rateLimited.join("、")}`,
+    );
+  }
+  if (cancelled.length > 0) {
+    problems.push(
+      `読み込みを止めたため、${cancelled.length}件は未取得です: ${cancelled.join("、")}`,
+    );
+  }
+  return problems;
 }

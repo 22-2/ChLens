@@ -4,10 +4,8 @@ import { Pause, Play, RotateCcw, SkipBack, SkipForward, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createLogger } from "src/app/logger";
 import { isTauriRuntime } from "src/app/platform/runtime";
-import {
-  mapWithConcurrency,
-  MAX_CONCURRENT_BATCH_REQUESTS,
-} from "src/core/util/map-with-concurrency";
+import { loadReplayThreads } from "src/features/archive-replay/browser/load-replay-threads";
+import type { RequestPacer } from "src/features/archive-replay/browser/request-pacer";
 import { publishOverlaySeek } from "src/features/archive-replay/browser/seek-overlay";
 import { useCmDictionary } from "src/features/archive-replay/browser/use-cm-dictionary";
 import { useCmSegments } from "src/features/archive-replay/browser/use-cm-segments";
@@ -25,9 +23,9 @@ import {
 import {
   type ArchiveReplayThreadSelection,
   createReplaySessionId,
+  describeLoadProblems,
   formatReplayClock,
   formatReplayDuration,
-  type LoadedThreadData,
   projectThreadComments,
   resolveArchiveReplayThreadSelection,
 } from "src/features/archive-replay/ui/archive-replay-window-helpers";
@@ -35,7 +33,6 @@ import {
   type CommentOverlayWindowPlatform,
   commentOverlayWindowPlatform,
 } from "src/features/comment-overlay/platform";
-import { container } from "src/service-container";
 import { useTheme } from "src/view/browser/hooks/use-theme";
 import { Button } from "src/view/browser/ui/Button";
 
@@ -59,6 +56,7 @@ import {
   subscribeArchiveReplayWindowClose,
 } from "../platform";
 import { CmPlaybackControls } from "./CmPlaybackControls";
+import { ReplayLoadStatus, ReplayLoadSummary } from "./ReplayLoadSummary";
 import { formatCollectionInput, ReplayPreparationDialog } from "./ReplayPreparationDialog";
 import { ReplaySeekTrack } from "./ReplaySeekTrack";
 
@@ -69,18 +67,20 @@ interface ArchiveReplayWindowProps {
   mainThreadSyncPublisher?: (request: ArchiveReplayMainThreadRequest) => Promise<void>;
   overlayPlatform?: CommentOverlayWindowPlatform;
   seekRequestSubscriber?: typeof subscribeArchiveReplaySeekRequests;
+  /** スレ取得の間隔。省略すると窓全体で共有する既定の間隔を使う。 */
+  threadPacer?: RequestPacer;
 }
 
 interface LoadedArchiveReplayData {
   timeline: ArchiveReplayTimeline;
   threadTitles: Readonly<Record<string, string>>;
   titles: readonly string[];
-  errors: readonly string[];
   gaps: readonly ThreadTimeRange[];
 }
 
 const DEFAULT_DURATION_MINUTES = "30";
 const DEFAULT_REPLAY_RATE = "1";
+const WINDOW_CLOSED = "window-closed";
 
 /**
  * Tauriの過去実況操作窓。コメント本体は表示せず、既存のコメントOverlayへ時刻付きで通知する。
@@ -92,6 +92,7 @@ export function ArchiveReplayWindow({
   mainThreadSyncPublisher = requestArchiveReplayMainThread,
   overlayPlatform = commentOverlayWindowPlatform,
   seekRequestSubscriber = subscribeArchiveReplaySeekRequests,
+  threadPacer,
 }: ArchiveReplayWindowProps = {}) {
   const isTauri = isTauriRuntime();
   const theme = useTheme();
@@ -138,6 +139,11 @@ export function ArchiveReplayWindow({
   const [followMode, setFollowMode] = useState<"off" | "live" | "position">("live");
   const playingRef = useRef(false);
   const [loading, setLoading] = useState(false);
+  const [loadProgress, setLoadProgress] = useState({ processed: 0, total: 0 });
+  const [loadProblems, setLoadProblems] = useState<readonly string[]>([]);
+  const loadAbortRef = useRef<AbortController | null>(null);
+  // 索引または取得済みのログで分かった最終レス数。1本足して読み直すときの再取得を省く。
+  const expectedResCountsRef = useRef(new Map<string, number>());
   const [error, setError] = useState<string | null>(null);
   const [playbackRevision, setPlaybackRevision] = useState(0);
   const replaySessionIdRef = useRef(createReplaySessionId());
@@ -191,6 +197,7 @@ export function ArchiveReplayWindow({
     pendingSeekRequestRef.current = null;
     setPlaying(false);
     setLoadedReplay(null);
+    setLoadProblems([]);
     setDismissedCm(new Set());
     setLastSkippedCm(null);
     setPosition(0);
@@ -269,36 +276,29 @@ export function ArchiveReplayWindow({
     setLoading(true);
     setError(null);
     resetPlayback();
+    setLoadProgress({ processed: 0, total: inputUrls.length });
+    const abortController = new AbortController();
+    loadAbortRef.current = abortController;
 
     try {
-      const settled = await mapWithConcurrency(
-        inputUrls,
-        MAX_CONCURRENT_BATCH_REQUESTS,
-        async (threadUrl): Promise<LoadedThreadData | string> => {
-          try {
-            const thread = await container.thread.getThread(threadUrl);
-            return {
-              source: {
-                threadUrl,
-                comments: projectThreadComments(thread),
-              },
-              title: thread.title?.trim() || threadUrl,
-            };
-          } catch (loadError: unknown) {
-            // URL単位の失敗は他スレの取得を止めず、画面に残して利用者が確認できるようにする。
-            logger.error("スレッドの取得に失敗しました", {
-              threadUrl,
-              error: loadError,
-            });
-            return `${threadUrl}: ${
-              loadError instanceof Error ? loadError.message : "取得に失敗しました"
-            }`;
-          }
-        },
-      );
-      const loadedThreads = settled.filter(
-        (result): result is LoadedThreadData => typeof result !== "string",
-      );
+      const result = await loadReplayThreads(inputUrls, {
+        signal: abortController.signal,
+        expectedResCounts: expectedResCountsRef.current,
+        onProgress: (processed) => setLoadProgress({ processed, total: inputUrls.length }),
+        pacer: threadPacer,
+      });
+      // 窓を閉じた後に結果を反映すると、見えない窓からOverlayが再表示される。
+      if (abortController.signal.reason === WINDOW_CLOSED) return;
+      setLoadProblems(describeLoadProblems(result));
+      for (const { threadUrl, thread, staleReason } of result.threads) {
+        if (thread.expired && staleReason === undefined) {
+          expectedResCountsRef.current.set(threadUrl, thread.res.length);
+        }
+      }
+      const loadedThreads = result.threads.map(({ threadUrl, thread }) => ({
+        source: { threadUrl, comments: projectThreadComments(thread) },
+        title: thread.title?.trim() || threadUrl,
+      }));
       if (loadedThreads.length === 0) {
         throw new Error("取得できたスレッドがありません");
       }
@@ -350,15 +350,17 @@ export function ArchiveReplayWindow({
           loadedThreads.map(({ source, title }) => [source.threadUrl, title]),
         ),
         titles: loadedThreads.map(({ title }) => title),
-        errors: settled.filter((result): result is string => typeof result === "string"),
       });
     } catch (loadError: unknown) {
       logger.error("過去ログの読み込みに失敗しました", loadError);
       setError(loadError instanceof Error ? loadError.message : "スレッドの取得に失敗しました");
     } finally {
+      loadAbortRef.current = null;
       setLoading(false);
     }
-  }, [durationMinutes, resetPlayback, startInput, urls]);
+  }, [durationMinutes, resetPlayback, startInput, threadPacer, urls]);
+
+  useEffect(() => () => loadAbortRef.current?.abort(WINDOW_CLOSED), []);
 
   useEffect(() => {
     if (!playing || !loadedReplay) return;
@@ -647,6 +649,7 @@ export function ArchiveReplayWindow({
   }, [overlayPlatform, stopOverlay]);
 
   const closeWindow = useCallback(() => {
+    loadAbortRef.current?.abort(WINDOW_CLOSED);
     setPlaying(false);
     stopOverlay();
     void overlayPlatform.hide().catch((hideError: unknown) => {
@@ -777,6 +780,14 @@ export function ArchiveReplayWindow({
           <Button type="submit" loading={loading} disabled={!urls.trim()}>
             スレ一覧を読み込む
           </Button>
+          {loading ? (
+            <Button
+              className="archive-replay-window__secondary-button"
+              onClick={() => loadAbortRef.current?.abort()}
+            >
+              読み込みを止める
+            </Button>
+          ) : null}
         </div>
         <span className="archive-replay-window__note">
           開始日時を空欄にすると、取得したログの最初の投稿から開始します。ThreadViewのレスを右クリックして、この位置まで再生できます。
@@ -804,6 +815,15 @@ export function ArchiveReplayWindow({
           onClose={() => setPreparing(false)}
           onApply={(items, query) => {
             const selectedUrls = items.map((item) => item.listing.threadUrl);
+            for (const { listing } of items) {
+              // 実際に読めた件数の方が確かなので、記録済みの値は索引の件数で上書きしない。
+              if (
+                listing.responseCount !== undefined &&
+                !expectedResCountsRef.current.has(listing.threadUrl)
+              ) {
+                expectedResCountsRef.current.set(listing.threadUrl, listing.responseCount);
+              }
+            }
             setUrls(
               preparationRange
                 ? [...new Set([...urls.split(/\r?\n/).filter(Boolean), ...selectedUrls])].join("\n")
@@ -825,47 +845,18 @@ export function ArchiveReplayWindow({
           {error}
         </p>
       ) : null}
-      {loadedReplay?.errors.map((loadError) => (
-        <p
-          key={loadError}
-          className="archive-replay-window__message archive-replay-window__message--warning"
-          role="status"
-        >
-          一部取得失敗: {loadError}
-        </p>
-      ))}
+      <ReplayLoadStatus progress={loading ? loadProgress : null} problems={loadProblems} />
       {loadedReplay ? (
-        <div className="archive-replay-window__summary">
-          {loadedReplay.titles.map((title, index) => (
-            <span key={`${index}-${title}`}>
-              スレ{index + 1}: {title}
-            </span>
-          ))}
-          <span>
-            対象{loadedReplay.timeline.comments.length}件 / 除外
-            {loadedReplay.timeline.skipped.length}件
-          </span>
-          {loadedReplay.gaps.map((gap) => (
-            <div key={`${gap.startSeconds}-${gap.endSeconds}`}>
-              <span>
-                {formatCollectionInput(gap.startSeconds).replace("T", " ")}〜
-                {formatCollectionInput(gap.endSeconds).replace("T", " ")}{" "}
-                の投稿範囲が空いている可能性があります。
-              </span>{" "}
-              <Button
-                type="button"
-                variant="subtle"
-                onClick={() => {
-                  setPreparationRequest(null);
-                  setPreparationRange(gap);
-                  setPreparing(true);
-                }}
-              >
-                候補を探し直す
-              </Button>
-            </div>
-          ))}
-        </div>
+        <ReplayLoadSummary
+          timeline={loadedReplay.timeline}
+          titles={loadedReplay.titles}
+          gaps={loadedReplay.gaps}
+          onSearchGap={(gap) => {
+            setPreparationRequest(null);
+            setPreparationRange(gap);
+            setPreparing(true);
+          }}
+        />
       ) : null}
 
       <div className="archive-replay-window__main-thread-controls">

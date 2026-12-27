@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import type { CommentOverlayWindowPlatform } from "src/features/comment-overlay/platform";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
+import { createRequestPacer } from "../browser/request-pacer";
 import { MemoryArchiveReplayOverlayEventBus } from "../platform";
 import { ArchiveReplayWindow } from "./ArchiveReplayWindow";
 
@@ -96,6 +97,7 @@ describe("過去実況再生ウィンドウ", () => {
     }));
     render(
       <ArchiveReplayWindow
+        threadPacer={createRequestPacer(0)}
         archiveReplayEventBus={new MemoryArchiveReplayOverlayEventBus()}
         overlayPlatform={
           {
@@ -154,6 +156,7 @@ describe("過去実況再生ウィンドウ", () => {
     });
     render(
       <ArchiveReplayWindow
+        threadPacer={createRequestPacer(0)}
         archiveReplayEventBus={new MemoryArchiveReplayOverlayEventBus()}
         mainThreadSyncPublisher={mainThreadSyncPublisher}
         overlayPlatform={
@@ -194,6 +197,7 @@ describe("過去実況再生ウィンドウ", () => {
     });
     render(
       <ArchiveReplayWindow
+        threadPacer={createRequestPacer(0)}
         archiveReplayEventBus={new MemoryArchiveReplayOverlayEventBus()}
         mainThreadSyncPublisher={mainThreadSyncPublisher}
         overlayPlatform={
@@ -226,6 +230,7 @@ describe("過去実況再生ウィンドウ", () => {
   it("再生中の開始点と終了点を手動のCM区間として記録する", async () => {
     render(
       <ArchiveReplayWindow
+        threadPacer={createRequestPacer(0)}
         archiveReplayEventBus={new MemoryArchiveReplayOverlayEventBus()}
         mainThreadSyncPublisher={mainThreadSyncPublisher}
         overlayPlatform={
@@ -253,6 +258,7 @@ describe("過去実況再生ウィンドウ", () => {
     const bus = new MemoryArchiveReplayOverlayEventBus();
     render(
       <ArchiveReplayWindow
+        threadPacer={createRequestPacer(0)}
         archiveReplayEventBus={bus}
         mainThreadSyncPublisher={mainThreadSyncPublisher}
         overlayPlatform={
@@ -300,6 +306,7 @@ describe("過去実況再生ウィンドウ", () => {
     render(
       <div className="browser-shell">
         <ArchiveReplayWindow
+          threadPacer={createRequestPacer(0)}
           archiveReplayEventBus={archiveReplayEventBus}
           mainThreadSyncPublisher={mainThreadSyncPublisher}
           overlayPlatform={overlayPlatform}
@@ -316,7 +323,9 @@ describe("過去実況再生ウィンドウ", () => {
     fireEvent.click(screen.getByRole("button", { name: "スレ一覧を読み込む" }));
 
     expect(await screen.findByText("スレ1: 架空の実況")).toBeInTheDocument();
-    expect(getThreadMock).toHaveBeenCalledWith("https://example.com/thread-a/");
+    expect(getThreadMock).toHaveBeenCalledWith("https://example.com/thread-a/", {
+      expectedResCount: undefined,
+    });
     fireEvent.click(screen.getByRole("button", { name: "ここで合っている" }));
     // 読み込み結果の描画後もOverlayへの配信は非同期で続くため、配信そのものの完了を待つ。
     await waitFor(() => {
@@ -406,6 +415,7 @@ describe("過去実況再生ウィンドウ", () => {
     } as unknown as CommentOverlayWindowPlatform;
     render(
       <ArchiveReplayWindow
+        threadPacer={createRequestPacer(0)}
         archiveReplayEventBus={archiveReplayEventBus}
         mainThreadSyncPublisher={mainThreadSyncPublisher}
         overlayPlatform={overlayPlatform}
@@ -457,6 +467,7 @@ describe("過去実況再生ウィンドウ", () => {
 
     render(
       <ArchiveReplayWindow
+        threadPacer={createRequestPacer(0)}
         mainThreadSyncPublisher={mainThreadSyncPublisher}
         overlayPlatform={
           {
@@ -487,6 +498,77 @@ describe("過去実況再生ウィンドウ", () => {
         threadUrl: "https://example.com/thread-b/",
         responseNumber: 1,
         title: "架空の実況B",
+      }),
+    );
+  });
+
+  const renderWindow = () =>
+    render(
+      <ArchiveReplayWindow
+        threadPacer={createRequestPacer(0)}
+        archiveReplayEventBus={new MemoryArchiveReplayOverlayEventBus()}
+        mainThreadSyncPublisher={mainThreadSyncPublisher}
+        overlayPlatform={
+          {
+            show: vi.fn(async () => {}),
+            hide: vi.fn(async () => {}),
+          } as unknown as CommentOverlayWindowPlatform
+        }
+        seekRequestSubscriber={async () => () => {}}
+      />,
+    );
+  const loadUrls = (...threadUrls: string[]) => {
+    fireEvent.change(screen.getByLabelText("実況スレッドURL"), {
+      target: { value: threadUrls.join("\n") },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "スレ一覧を読み込む" }));
+  };
+
+  it("取得に失敗したスレを画面に示し、読めたスレだけで再生を準備する", async () => {
+    const loaded = await getThreadMock();
+    getThreadMock.mockImplementation(async (threadUrl: string) =>
+      threadUrl.includes("thread-b")
+        ? { url: threadUrl, title: null, res: [], message: "読み込めません" }
+        : loaded,
+    );
+    renderWindow();
+    loadUrls("https://example.com/thread-a/", "https://example.com/thread-b/");
+    expect(await screen.findByText("スレ1: 架空の実況")).toBeInTheDocument();
+    expect(
+      screen.getByText("取得失敗: https://example.com/thread-b/: 読み込めません"),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/^スレ2:/)).not.toBeInTheDocument();
+  });
+
+  it("読み込みを止めると、残りを取得せずに読めた分を表示する", async () => {
+    const loaded = await getThreadMock();
+    getThreadMock.mockClear();
+    getThreadMock.mockImplementation((threadUrl: string) =>
+      threadUrl.includes("thread-a") ? Promise.resolve(loaded) : new Promise(() => {}),
+    );
+    renderWindow();
+    loadUrls(
+      "https://example.com/thread-a/",
+      "https://example.com/thread-b/",
+      "https://example.com/thread-c/",
+    );
+    await screen.findByText(/1\/3件/);
+    fireEvent.click(screen.getByRole("button", { name: "読み込みを止める" }));
+    expect(await screen.findByText("スレ1: 架空の実況")).toBeInTheDocument();
+    expect(screen.getByText(/読み込みを止めたため、2件は未取得です/)).toBeInTheDocument();
+    expect(getThreadMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("dat落ちしたスレを読み直すときは、読めた件数を伝えて再取得を省けるようにする", async () => {
+    const loaded = await getThreadMock();
+    getThreadMock.mockResolvedValue({ ...loaded, expired: true });
+    renderWindow();
+    loadUrls("https://example.com/thread-a/");
+    await screen.findByText("スレ1: 架空の実況");
+    fireEvent.click(screen.getByRole("button", { name: "スレ一覧を読み込む" }));
+    await waitFor(() =>
+      expect(getThreadMock).toHaveBeenLastCalledWith("https://example.com/thread-a/", {
+        expectedResCount: 2,
       }),
     );
   });
