@@ -14,6 +14,7 @@ const logger = createLogger("core/thread");
 interface GetThreadOptions {
   forceUpdate?: boolean;
   throttleSubjectCheck?: boolean;
+  expectedResCount?: number;
   onCache?: (thread: IThreadDetail) => void;
 }
 
@@ -21,6 +22,7 @@ interface PendingRequest {
   started: boolean;
   forceUpdate: boolean;
   manualForceUpdate: boolean;
+  expectedResCount?: number;
   callbacks: Set<(thread: IThreadDetail) => void>;
   lastCacheResult?: IThreadDetail;
   promise: Promise<IThreadDetail>;
@@ -74,6 +76,7 @@ class ThreadServiceImpl implements IThreadService {
       started: false,
       forceUpdate: options.forceUpdate === true,
       manualForceUpdate: isManualForceUpdate(options),
+      expectedResCount: options.expectedResCount,
       callbacks: new Set(options.onCache ? [options.onCache] : []),
       // 同じReact effect処理内の要求をmicrotaskまで集め、後から来たforceUpdateも
       // 最初の通信へ反映して、呼び出し順により二重取得へ戻らないようにする。
@@ -113,6 +116,7 @@ class ThreadServiceImpl implements IThreadService {
     try {
       await thread.get(request.forceUpdate, progress, {
         throttleSubjectCheck: !request.manualForceUpdate,
+        expectedResCount: request.expectedResCount,
       });
       return this._formatResult(thread);
     } catch (error) {
@@ -153,6 +157,7 @@ class ThreadServiceImpl implements IThreadService {
       })),
       expired: !!thread.expired,
       missingFromSubject: !!thread.missingFromSubject,
+      fromCache: thread.fromCache,
     };
   }
 }

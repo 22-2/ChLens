@@ -46,6 +46,7 @@ interface ThreadInternals {
     format2chnet: string | null | undefined,
     forceUpdate: boolean | undefined,
     progress: () => void,
+    expectedResCount?: number,
   ) => Promise<{ hasCache: boolean; needFetch: boolean }>;
   _padAbobunIfNeeded: (
     thread: ParsedThread,
@@ -260,6 +261,65 @@ describe("Thread", () => {
 
     expect(result).toEqual({ hasCache: false, needFetch: true });
     expect(thread.expired).toBe(true);
+  });
+
+  it.each([
+    {
+      label: "件数がそろったdat落ちログ",
+      expired: true,
+      resLength: 1000,
+      expected: 1000,
+      fetch: false,
+    },
+    { label: "途中までのdat落ちログ", expired: true, resLength: 500, expected: 1000, fetch: true },
+    {
+      label: "件数が不明なdat落ちログ",
+      expired: true,
+      resLength: 1000,
+      expected: undefined,
+      fetch: true,
+    },
+    { label: "dat落ち未確認のログ", expired: false, resLength: 1000, expected: 1000, fetch: true },
+  ])("$labelは通信の要否が$fetchになる", async ({ expired, resLength, expected, fetch }) => {
+    const thread = new Thread("https://example.com/test/read.cgi/board/1000000000/", deps);
+    const cache = {
+      data: null,
+      parsed: { title: "架空のスレ", res: [] },
+      expired,
+      resLength,
+      lastUpdated: 0,
+      get: vi.fn().mockResolvedValue(undefined),
+    };
+
+    const result = await (thread as unknown as ThreadInternals)._prepareCache(
+      cache,
+      null,
+      false,
+      vi.fn(),
+      expected,
+    );
+
+    expect(result).toEqual({ hasCache: true, needFetch: fetch });
+  });
+
+  it("本文が429で拒否されたら、subjectの確認で追加の通信をしない", async () => {
+    mocks.getCache.mockReturnValue({ data: null, put: vi.fn() });
+    mocks.fetch.mockResolvedValue({ status: 429, body: "", headers: {}, url: "" });
+    const thread = new Thread("https://example.com/test/read.cgi/board/1000000000/", deps);
+    const testableThread = thread as unknown as ThreadInternals;
+    vi.spyOn(testableThread, "_prepareCache").mockResolvedValue({
+      hasCache: false,
+      needFetch: true,
+    });
+    const subjectLookup = vi
+      .spyOn(testableThread, "_fetchCachedResCount")
+      .mockResolvedValue({ status: "not_found" });
+
+    await expect(thread.get()).rejects.toBeUndefined();
+
+    expect(subjectLookup).not.toHaveBeenCalled();
+    expect(thread.expired).toBe(false);
+    expect(thread.fromCache).toBe(false);
   });
 
   it("subject不在を確認した後の本文200でもexpiredを保持してsubjectを再照会しない", async () => {

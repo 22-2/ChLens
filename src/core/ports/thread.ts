@@ -41,6 +41,8 @@ export interface IThreadDetail {
   message?: string;
   expired?: boolean;
   missingFromSubject?: boolean;
+  /** 掲示板へ本文を問い合わせず、保存済みのログだけで返したか。 */
+  fromCache?: boolean;
 }
 
 export interface IThreadService {
@@ -50,6 +52,11 @@ export interface IThreadService {
       forceUpdate?: boolean;
       /** 自動更新由来の取得では、dat落ち確認のsubject.txt取得を間引く */
       throttleSubjectCheck?: boolean;
+      /**
+       * dat落ちを確認済みのログがこの件数以上そろっていれば、通信せずに返す。
+       * 最終的なレス数を知っている呼び出し元だけが指定する。
+       */
+      expectedResCount?: number;
       onCache?: (thread: IThreadDetail) => void;
     },
   ): Promise<IThreadDetail>;

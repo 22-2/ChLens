@@ -115,6 +115,8 @@ export default class Thread {
   tsld: string;
   expired: boolean;
   missingFromSubject: boolean;
+  /** 本文を掲示板へ問い合わせず、保存済みのログだけで返したか。 */
+  fromCache: boolean;
 
   constructor(
     url: string | ChURL,
@@ -127,6 +129,7 @@ export default class Thread {
     this.tsld = this.url.getTsld();
     this.expired = false;
     this.missingFromSubject = false;
+    this.fromCache = false;
   }
 
   // -------------------------------------------------------------------------
@@ -136,7 +139,10 @@ export default class Thread {
   async get(
     forceUpdate?: boolean,
     progress: () => void = () => {},
-    { throttleSubjectCheck = false }: { throttleSubjectCheck?: boolean } = {},
+    {
+      throttleSubjectCheck = false,
+      expectedResCount,
+    }: { throttleSubjectCheck?: boolean; expectedResCount?: number } = {},
   ): Promise<void> {
     const format2chnet = this.deps.config.get("format_2chnet") as string | null | undefined;
     const xhrInfo = getThreadXhrInfo(this.url, format2chnet);
@@ -155,7 +161,9 @@ export default class Thread {
       format2chnet,
       forceUpdate,
       progress,
+      expectedResCount,
     );
+    this.fromCache = !needFetch;
 
     let response: ThreadResponse | undefined;
     let thread: ParsedThread | undefined;
@@ -279,7 +287,9 @@ export default class Thread {
       const hasExplicitExpiration =
         response?.status === 203 || thread?.expired === true || this.expired;
       // 変更理由: 明示的な失効応答を優先し、subject.txtは未確定時だけ追加確認する。
-      cachedInfoResult ??= hasExplicitExpiration
+      // 429は存在の有無を示さず、同じホストへの追加確認は制限を長引かせるだけなので行わない。
+      const skipsSubjectCheck = hasExplicitExpiration || response?.status === 429;
+      cachedInfoResult ??= skipsSubjectCheck
         ? { status: "none" }
         : await this._fetchCachedResCount(
             shouldForceSubjectCheck({
@@ -361,6 +371,7 @@ export default class Thread {
    * キャッシュを読み込み、必要に応じてプログレスコールバックで中間表示する。
    *
    * - キャッシュが存在し有効期限内 → needFetch = false（通信スキップ）
+   * - dat落ち確認済みで、期待する件数がそろっている → needFetch = false（以後増えないため）
    * - キャッシュが存在するが期限切れ → まず現キャッシュを表示してから needFetch = true
    * - キャッシュなし → hasCache = false, needFetch = true
    */
@@ -369,6 +380,7 @@ export default class Thread {
     format2chnet: string | null | undefined,
     forceUpdate: boolean | undefined,
     progress: () => void,
+    expectedResCount?: number,
   ): Promise<PrepareResult> {
     this.expired = this.deps.bookmark.get(this.url.url.href)?.expired === true;
     try {
@@ -383,7 +395,14 @@ export default class Thread {
         return { hasCache: false, needFetch: true };
       }
       const isFresh = !forceUpdate && Date.now() - (cache.lastUpdated ?? 0) <= 1000 * 3;
-      if (isFresh) {
+      // 変更理由: 本文の取得に失敗した回でもsubject不在ならexpiredが付くため、expiredだけでは
+      // 途中までのログを完全なものと誤認する。件数を知る呼び出し元が指定したときだけ通信を省く。
+      const isCompleteLog =
+        !forceUpdate &&
+        cache.expired === true &&
+        expectedResCount != null &&
+        (cache.resLength ?? 0) >= expectedResCount;
+      if (isFresh || isCompleteLog) {
         return { hasCache: true, needFetch: false };
       }
       // キャッシュはあるが期限切れ: 現在のキャッシュをまず表示する
