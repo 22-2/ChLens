@@ -1,6 +1,6 @@
 import "./ReplayPreparationDialog.css";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createLogger } from "src/app/logger";
 import {
   fetchEdgeArchive,
@@ -52,6 +52,11 @@ export function ReplayPreparationDialog({
   const [messages, setMessages] = useState<string[]>([]);
   const [searched, setSearched] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [readPages, setReadPages] = useState(0);
+  const searchAbortRef = useRef<AbortController | null>(null);
+
+  // 画面を閉じたら、残りのページを索引へ取りに行かない。
+  useEffect(() => () => searchAbortRef.current?.abort(), []);
 
   function clearResults() {
     // 検索条件を書き換えたあとに古い候補を確定しないよう、結果も破棄する。
@@ -70,12 +75,19 @@ export function ReplayPreparationDialog({
       return;
     }
     setLoading(true);
+    setReadPages(0);
     setMessages([]);
+    const abortController = new AbortController();
+    searchAbortRef.current = abortController;
     try {
       const [archive, current] = await Promise.allSettled([
-        fetchEdgeArchive(query, startAt / 1000, endAt / 1000),
+        fetchEdgeArchive(query, startAt / 1000, endAt / 1000, {
+          signal: abortController.signal,
+          onPage: () => setReadPages((current) => current + 1),
+        }),
         fetchEdgeCurrentThreads(),
       ]);
+      if (abortController.signal.aborted) return;
       const notices: string[] = [];
       if (archive.status === "rejected") {
         logger.error("過去ログ索引の取得に失敗しました", archive.reason);
@@ -185,6 +197,11 @@ export function ReplayPreparationDialog({
           <p className="archive-replay-window__note">
             検索対象はエッヂです。題名が似たスレも候補に含むため、内容を確認して選んでください。
           </p>
+          {loading ? (
+            <p role="status">
+              索引サイトに負荷をかけないよう、間隔を空けて読んでいます（{readPages}ページ）
+            </p>
+          ) : null}
           {messages.map((message) => (
             <p role="status" key={message}>
               {message}
