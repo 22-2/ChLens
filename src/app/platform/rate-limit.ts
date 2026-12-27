@@ -29,6 +29,15 @@ export function readRetryAfterMs(
 // 後回しにできる取得（実況の候補スレなど）が控えられるようにする。
 const limitedUntilByHost = new Map<string, number>();
 
+/** 窓の間で共有する制限の記録。 */
+export interface RateLimitRecord {
+  host: string;
+  /** 制限が明ける時刻（epochミリ秒）。 */
+  until: number;
+}
+
+const recordListeners = new Set<(record: RateLimitRecord) => void>();
+
 function getHost(url: string): string | null {
   try {
     return new URL(url).host.toLowerCase();
@@ -49,7 +58,21 @@ export function recordRateLimit(url: string, response: RateLimitResponse): void 
     readRetryAfterMs(response.headers, now) ?? DEFAULT_RATE_LIMIT_MS,
     MAX_RATE_LIMIT_MS,
   );
-  limitedUntilByHost.set(host, Math.max(limitedUntilByHost.get(host) ?? 0, now + delay));
+  const record = { host, until: now + delay };
+  applyRateLimit(record);
+  for (const listener of recordListeners) listener(record);
+}
+
+/** 制限の記録を取り込む。別の窓から届いた記録を送り返さないよう、購読者へは知らせない。 */
+export function applyRateLimit({ host, until }: RateLimitRecord): void {
+  const capped = Math.min(until, Date.now() + MAX_RATE_LIMIT_MS);
+  limitedUntilByHost.set(host, Math.max(limitedUntilByHost.get(host) ?? 0, capped));
+}
+
+/** この窓で429を記録したときの通知を受け取る。 */
+export function onRateLimitRecorded(listener: (record: RateLimitRecord) => void): () => void {
+  recordListeners.add(listener);
+  return () => recordListeners.delete(listener);
 }
 
 /** 直近の429による制限中か。 */
@@ -60,4 +83,5 @@ export function isRateLimited(url: string): boolean {
 
 export function resetRateLimitsForTest(): void {
   limitedUntilByHost.clear();
+  recordListeners.clear();
 }

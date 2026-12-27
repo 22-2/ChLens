@@ -9,11 +9,13 @@ const loggerMock = vi.hoisted(() => ({
 vi.mock("src/app/logger", () => ({ createLogger: () => loggerMock }));
 
 const mocks = vi.hoisted(() => ({
+  emit: vi.fn(),
   emitTo: vi.fn(),
   listen: vi.fn(),
 }));
 
 vi.mock("@tauri-apps/api/event", () => ({
+  emit: mocks.emit,
   emitTo: mocks.emitTo,
   listen: mocks.listen,
 }));
@@ -57,6 +59,19 @@ describe("defineTauriEventChannel", () => {
     expect(mocks.emitTo).toHaveBeenCalledExactlyOnceWith("target-window", "chlens://test-ping", {
       count: 1,
     });
+  });
+
+  it("送り先を省いたchannelは全ての窓へ送る", async () => {
+    const channel = defineTauriEventChannel({
+      name: "chlens://test-broadcast",
+      logLabel: "Test",
+      isPayload: isPing,
+    });
+
+    await channel.emit({ count: 1 });
+
+    expect(mocks.emit).toHaveBeenCalledExactlyOnceWith("chlens://test-broadcast", { count: 1 });
+    expect(mocks.emitTo).not.toHaveBeenCalled();
   });
 
   it("不正なpayloadは送らずにTypeErrorで知らせる", async () => {

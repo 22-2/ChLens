@@ -2,6 +2,7 @@ import "webextension-polyfill";
 
 import { createLogger } from "src/app/logger";
 import { getWebAssetPath, isWebRuntime } from "src/app/platform/runtime";
+import { startRateLimitSync } from "src/app/platform/tauri/rate-limit-sync";
 import { configInstance } from "src/service-container/config-instance";
 import { setupContainer } from "src/service-container/setup";
 
@@ -54,6 +55,8 @@ export async function bootView(path: string, onReady: () => void): Promise<void>
     location.reload();
     return;
   }
+
+  void startRateLimitSync();
 
   const onload = () => {
     configInstance.ready(() => {
