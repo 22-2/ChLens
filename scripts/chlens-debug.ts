@@ -39,8 +39,11 @@ const HELP = `ChLens Tauri デバッグCLI
 commands:
   targets                       接続できる画面の一覧
   state [--key <name>]          画面内の状態（タブ・スレッド・実況）。--key で1項目だけ
-  logs [--limit N] [--level L] [--category C] [--since 10m]
+  logs [--persisted] [--limit N] [--level L] [--category C]
+       [--since 10m] [--until 5m] [--grep <文字列>]
                                 直近のログ。level: error|warn|info|log|event
+                                --persisted で、再起動前や別窓も含む保存済みのログを読む
+                                --since / --until は「今から何分前」で範囲を指定する
   clear-logs                    ログのリングバッファを空にする
   eval <expression>             画面内でJavaScriptの式を評価する
   help                          この説明
@@ -54,6 +57,9 @@ options:
   インストール版では WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=${DEFAULT_PORT}
   を設定したシェルから起動する。`;
 
+/** 値を取らず、付けるだけで有効になるオプション。 */
+const BOOLEAN_FLAGS: ReadonlySet<string> = new Set(["persisted"]);
+
 function parseArgs(argv: string[]): CliOptions {
   const [command = "help", ...rest] = argv;
   const positionals: string[] = [];
@@ -65,6 +71,11 @@ function parseArgs(argv: string[]): CliOptions {
       continue;
     }
     const [name, inlineValue] = arg.slice(2).split("=", 2);
+    if (BOOLEAN_FLAGS.has(name)) {
+      if (inlineValue !== undefined) throw new Error(`--${name} に値は指定できません`);
+      flags.set(name, "true");
+      continue;
+    }
     if (inlineValue !== undefined) {
       flags.set(name, inlineValue);
       continue;
@@ -88,12 +99,18 @@ function parsePort(flags: Map<string, string>): number {
   return port;
 }
 
-/** "10m" "30s" "2h" を現在時刻からの epoch ms へ変換する。 */
-function parseSince(value: string, now = Date.now()): number {
-  const match = /^(\d+)(s|m|h)$/.exec(value);
-  if (!match) throw new Error(`--since は 30s / 10m / 2h の形式で指定してください: ${value}`);
-  const unitMs = { s: 1000, m: 60_000, h: 3_600_000 }[match[2] as "s" | "m" | "h"];
-  return now - Number(match[1]) * unitMs;
+/** "30s" "10m" "2h" "3d" を現在時刻からの epoch ms へ変換する。 */
+function parseTimeAgo(flags: Map<string, string>, name: string): number | undefined {
+  const value = flags.get(name);
+  if (value == null) return undefined;
+  const match = /^(\d+)(s|m|h|d)$/.exec(value);
+  if (!match) {
+    throw new Error(`--${name} は 30s / 10m / 2h / 3d の形式で指定してください: ${value}`);
+  }
+  const unitMs = { s: 1000, m: 60_000, h: 3_600_000, d: 86_400_000 }[
+    match[2] as "s" | "m" | "h" | "d"
+  ];
+  return Date.now() - Number(match[1]) * unitMs;
 }
 
 async function listTargets(port: number): Promise<CdpTarget[]> {
@@ -208,14 +225,16 @@ function buildExpression({ command, positionals, flags }: CliOptions): string {
     }
     case "logs": {
       const limit = flags.get("limit");
-      const since = flags.get("since");
       const query = {
         limit: limit == null ? undefined : Number(limit),
         level: flags.get("level"),
         category: flags.get("category"),
-        since: since == null ? undefined : parseSince(since),
+        since: parseTimeAgo(flags, "since"),
+        until: parseTimeAgo(flags, "until"),
+        text: flags.get("grep"),
       };
-      return callDebugApi(`logs(${JSON.stringify(query)})`);
+      const method = flags.has("persisted") ? "persistedLogs" : "logs";
+      return callDebugApi(`${method}(${JSON.stringify(query)})`);
     }
     case "clear-logs":
       return callDebugApi("clearLogs()");

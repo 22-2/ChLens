@@ -7,6 +7,7 @@ import {
 } from "src/app/debug/debug-log";
 import {
   clearPersistedLogs,
+  flushPersistedLogs,
   type PersistedLogEntry,
   readPersistedLogs,
 } from "src/app/debug/log-persistence";
@@ -68,7 +69,11 @@ export function installDebugApi(target: Window = window): void {
     state: collectDebugState,
     logs: queryDebugLogs,
     clearLogs: clearDebugLogs,
-    persistedLogs: readPersistedLogs,
+    persistedLogs: async (query) => {
+      // 直前の記録は保存待ちのことがあるため、書き出してから読む。
+      await flushPersistedLogs();
+      return readPersistedLogs(query);
+    },
     clearPersistedLogs,
   };
 }

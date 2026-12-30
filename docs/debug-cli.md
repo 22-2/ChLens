@@ -28,6 +28,7 @@ pnpm debug:tauri state --key tabs        # 1項目だけ
 pnpm debug:tauri logs --since 10m        # 直近10分のログ
 pnpm debug:tauri logs --category auto-refresh
 pnpm debug:tauri logs --level error --limit 50
+pnpm debug:tauri logs --persisted --since 2h --until 1h --grep 自動更新
 pnpm debug:tauri clear-logs
 pnpm debug:tauri eval "document.title"
 ```
@@ -42,7 +43,13 @@ pnpm debug:tauri eval "document.title"
 - `thread:<tabId>`: 表示中スレッドの停止判定の入力値（`expired`、`missingFromSubject`、レス数、停止記録、実況の対象かどうか、ライブチャット風表示の未表示件数など）
 - `commentOverlay`: コメント実況の対象スレッドと表示状態
 
-`logs` は直近1000件のリングバッファです。
+`logs` は直近1000件のリングバッファです。画面を読み込み直すと消えます。`--persisted` を付けると、IndexedDBに保存した直近約5000件を読みます。再起動前の記録と、同じ画面を使う別窓の記録も含みます。
+
+- どちらも新しいものから `--limit` 件（既定は200件）を返します
+- `--since` と `--until` は、今からどれだけ前かを `30s` / `10m` / `2h` / `3d` の形で指定します
+- `--grep` は本文と付随データから、大文字と小文字を区別せずに探します
+
+記録する内容は次のとおりです。
 
 - `console.error` / `warn` / `info` / `log` の出力（`category: "console"`）
 - `recordDebugEvent` で記録した出来事（`level: "event"`）。呼び出し元のスタックトレースが付きます

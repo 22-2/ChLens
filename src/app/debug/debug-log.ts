@@ -26,6 +26,10 @@ export interface DebugLogQuery {
   category?: string;
   /** この時刻（epoch ms）以降の記録だけを返す。 */
   since?: number;
+  /** この時刻（epoch ms）以前の記録だけを返す。 */
+  until?: number;
+  /** 本文か付随データにこの文字列を含む記録だけを返す。大文字と小文字は区別しない。 */
+  text?: string;
 }
 
 const MAX_ENTRIES = 1000;
@@ -149,15 +153,30 @@ export function recordDebugEvent(
   });
 }
 
+/** 条件に合う記録のうち、新しいものから limit 件を元の順で返す。保存済みのログでも同じ条件を使う。 */
+export function filterDebugLogs<T extends DebugLogEntry>(
+  source: readonly T[],
+  { limit = 200, level, category, since, until, text }: DebugLogQuery,
+): T[] {
+  const needle = text?.toLowerCase();
+  const includesText = (entry: T): boolean =>
+    needle == null ||
+    entry.message.toLowerCase().includes(needle) ||
+    (entry.data !== undefined && JSON.stringify(entry.data).toLowerCase().includes(needle));
+  return source
+    .filter(
+      (entry) =>
+        (level == null || entry.level === level) &&
+        (category == null || entry.category === category) &&
+        (since == null || entry.time >= since) &&
+        (until == null || entry.time <= until) &&
+        includesText(entry),
+    )
+    .slice(-Math.max(1, limit));
+}
+
 export function queryDebugLogs(query: DebugLogQuery = {}): DebugLogEntry[] {
-  const { limit = 200, level, category, since } = query;
-  const filtered = entries.filter(
-    (entry) =>
-      (level == null || entry.level === level) &&
-      (category == null || entry.category === category) &&
-      (since == null || entry.time >= since),
-  );
-  return filtered.slice(-Math.max(1, limit));
+  return filterDebugLogs(entries, query);
 }
 
 export function clearDebugLogs(): void {

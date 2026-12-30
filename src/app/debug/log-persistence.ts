@@ -7,7 +7,12 @@
  * どの窓のログかは page で見分ける。
  */
 import { type DBSchema, type IDBPDatabase, openDB } from "idb";
-import { type DebugLogEntry, type DebugLogQuery, subscribeDebugLog } from "src/app/debug/debug-log";
+import {
+  type DebugLogEntry,
+  type DebugLogQuery,
+  filterDebugLogs,
+  subscribeDebugLog,
+} from "src/app/debug/debug-log";
 
 const DB_NAME = "chlens-debug-log";
 const STORE_NAME = "entries";
@@ -71,16 +76,8 @@ export async function appendPersistedLogs(entries: readonly PersistedLogEntry[])
 }
 
 export async function readPersistedLogs(query: DebugLogQuery = {}): Promise<PersistedLogEntry[]> {
-  const { limit = 200, level, category, since } = query;
   const db = await openLogDb();
-  const all = await db.getAllFromIndex(STORE_NAME, "time");
-  const filtered = all.filter(
-    (entry) =>
-      (level == null || entry.level === level) &&
-      (category == null || entry.category === category) &&
-      (since == null || entry.time >= since),
-  );
-  return filtered.slice(-Math.max(1, limit));
+  return filterDebugLogs(await db.getAllFromIndex(STORE_NAME, "time"), query);
 }
 
 export async function clearPersistedLogs(): Promise<void> {

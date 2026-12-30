@@ -2,6 +2,9 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vite-plus/test";
 
 import { collectDebugState, registerDebugStateProvider } from "./debug-api";
 import {
+  type DebugLogEntry,
+  type DebugLogQuery,
+  filterDebugLogs,
   installConsoleCapture,
   installRuntimeErrorCapture,
   queryDebugLogs,
@@ -25,6 +28,28 @@ describe("デバッグログ", () => {
     expect(result.self).toBe("[Circular]");
     expect(result.error).toMatchObject({ name: "Error", message: "失敗" });
     expect(() => JSON.stringify(result)).not.toThrow();
+  });
+
+  it("期間と文字列で絞り込み、新しいものから件数分を元の順で返す", () => {
+    const entry = (seq: number, message: string, data?: unknown): DebugLogEntry => ({
+      seq,
+      time: seq * 1_000,
+      level: "event",
+      category: "auto-refresh",
+      message,
+      data,
+    });
+    const logs = [
+      entry(1, "停止 Timeout"),
+      entry(2, "変化", { reason: "TIMEOUT" }),
+      entry(3, "再開"),
+      entry(4, "停止 timeout"),
+    ];
+    const seqs = (query: DebugLogQuery) => filterDebugLogs(logs, query).map(({ seq }) => seq);
+
+    expect(seqs({ text: "timeout" })).toEqual([1, 2, 4]);
+    expect(seqs({ text: "timeout", limit: 2 })).toEqual([2, 4]);
+    expect(seqs({ since: 2_000, until: 3_000 })).toEqual([2, 3]);
   });
 
   it("Cookieやトークンのキーは値を伏せる", () => {

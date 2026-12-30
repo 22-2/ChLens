@@ -38,6 +38,7 @@ pnpm -s debug:tauri targets
 ```text
 pnpm -s debug:tauri logs --category auto-refresh   # 自動更新の状態変化・開始拒否・停止記録の根拠
 pnpm -s debug:tauri logs --level error --since 10m
+pnpm -s debug:tauri logs --persisted --since 3h --grep 停止   # 再起動前も含む保存済みのログ
 pnpm -s debug:tauri state                          # 現在の状態をまとめて
 pnpm -s debug:tauri state --key tabs
 ```
