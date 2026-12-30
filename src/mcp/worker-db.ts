@@ -1,4 +1,4 @@
-import { type IDBPDatabase, openDB } from "idb";
+import { type IDBPDatabase, openDB, unwrap } from "idb";
 
 /**
  * サービスワーカー用のIndexedDBアクセスの共通ヘルパー。
@@ -57,7 +57,7 @@ export function resolveDayRange(date: string | undefined): DayRange | null {
   return { start, end };
 }
 
-export type WorkerDatabaseUpgrade = (database: IDBPDatabase<unknown>) => void;
+export type WorkerDatabaseUpgrade = (database: IDBDatabase, transaction: IDBTransaction) => void;
 
 export async function openWorkerDatabase(
   databaseName: string,
@@ -67,7 +67,11 @@ export async function openWorkerDatabase(
   if (typeof indexedDB === "undefined") {
     throw new Error("サービスワーカーでIndexedDBを利用できません");
   }
-  return openDB(databaseName, version, upgrade == null ? undefined : { upgrade });
+  if (upgrade == null) return openDB(databaseName, version);
+  return openDB(databaseName, version, {
+    upgrade: (database, _oldVersion, _newVersion, transaction) =>
+      upgrade(unwrap(database), unwrap(transaction)),
+  });
 }
 
 /**
@@ -78,8 +82,9 @@ export async function listByDateDesc<T>(
   storeName: string,
   options: DateDescListOptions<T>,
   version = 2,
+  upgrade?: WorkerDatabaseUpgrade,
 ): Promise<T[]> {
-  const database = await openWorkerDatabase(databaseName, version);
+  const database = await openWorkerDatabase(databaseName, version, upgrade);
   try {
     if (!database.objectStoreNames.contains(storeName)) {
       // 変更理由: 履歴が一度も保存されていない新規プロファイルでは

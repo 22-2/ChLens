@@ -1,4 +1,5 @@
 import type { ParsedThread } from "@chlen/chlib";
+import { OBJECT_STORE_VERSION, upgradeObjectStore } from "src/app/platform/object-store-schema";
 
 import {
   listByDateDesc,
@@ -15,7 +16,6 @@ import {
  * ここではIndexedDBの読み書きだけを切り出して、既存ログをそのまま再利用する。
  */
 const DATABASE_NAME = "Cache";
-const DATABASE_VERSION = 2;
 const STORE_NAME = "Cache";
 
 export interface WorkerCacheRecord {
@@ -44,16 +44,13 @@ export interface WorkerLogRecord {
   lastUpdated: number;
 }
 
-const ensureCacheStore: WorkerDatabaseUpgrade = (database) => {
-  if (!database.objectStoreNames.contains(STORE_NAME)) {
-    const store = database.createObjectStore(STORE_NAME, { keyPath: "url" });
-    store.createIndex("last_updated", "last_updated", { unique: false });
-    store.createIndex("last_modified", "last_modified", { unique: false });
-  }
-};
+// 変更理由: 画面より先にMCPがDBを開くこともあるため、読み取りだけでも画面と同じ形に揃える。
+// 索引を作らずに版だけ上げると、画面側では版が同じと判断されて索引が作られない。
+const ensureCacheStore: WorkerDatabaseUpgrade = (database, transaction) =>
+  upgradeObjectStore(database, transaction, STORE_NAME);
 
 export async function getWorkerCache(key: string): Promise<WorkerCacheRecord | null> {
-  const database = await openWorkerDatabase(DATABASE_NAME, DATABASE_VERSION, ensureCacheStore);
+  const database = await openWorkerDatabase(DATABASE_NAME, OBJECT_STORE_VERSION, ensureCacheStore);
   try {
     const record = (await database.get(STORE_NAME, key)) as WorkerCacheRecord | undefined;
     return record ?? null;
@@ -63,7 +60,7 @@ export async function getWorkerCache(key: string): Promise<WorkerCacheRecord | n
 }
 
 export async function putWorkerCache(record: WorkerCacheRecord): Promise<void> {
-  const database = await openWorkerDatabase(DATABASE_NAME, DATABASE_VERSION, ensureCacheStore);
+  const database = await openWorkerDatabase(DATABASE_NAME, OBJECT_STORE_VERSION, ensureCacheStore);
   try {
     await database.put(STORE_NAME, {
       ...record,
@@ -108,7 +105,8 @@ export async function listWorkerLogs(query: string, limit: number): Promise<Work
         );
       },
     },
-    DATABASE_VERSION,
+    OBJECT_STORE_VERSION,
+    ensureCacheStore,
   );
 
   return records.map(toLogRecord);
