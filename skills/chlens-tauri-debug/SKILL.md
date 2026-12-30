@@ -9,6 +9,20 @@ description: "起動中のTauri版ChLensへCDPで接続し、`pnpm debug:tauri` 
 
 CLIの実体は `scripts/chlens-debug.ts`、画面側は `src/app/debug/`（`window.__chlensDebug`）。詳細な仕様は `docs/debug-cli.md` にある。コマンドはリポジトリのルートで実行する。
 
+## 0. 接続の前に、残っているログを読む
+
+デバッグ接続なしで起動していた間のことも、ログファイルに残っている。起動し直してもらう前に確認する。
+
+```powershell
+Get-Content "$env:LOCALAPPDATA\com.chlens.app\logs\debug-events.jsonl" -Tail 200 | jq -c '{at, level, category, message, data}'
+Get-Content "$env:LOCALAPPDATA\com.chlens.app\logs\chlens.log" -Tail 100
+```
+
+- `debug-events.jsonl`: 画面側の警告・エラーと、自動更新の状態変化・停止理由。古い分は `debug-events.old.jsonl`。URLはホスト名だけになっている
+- `chlens.log`: Rust側の警告・エラー。「アクセス制限（HTTP 429）を受けたため」があれば、その秒数だけ更新が待たされている
+
+ファイルが無ければ、この機能が入る前のビルドで動いている。
+
 ## 1. 接続を確認する
 
 ```text

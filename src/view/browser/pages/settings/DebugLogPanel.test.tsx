@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   readPersistedLogs: vi.fn(),
   clearPersistedLogs: vi.fn(),
   flushPersistedLogs: vi.fn(),
+  clearLogFile: vi.fn(),
   copyText: vi.fn(),
   toastSuccess: vi.fn(),
   toastError: vi.fn(),
@@ -19,6 +20,7 @@ vi.mock("src/app/debug/log-persistence", async (importOriginal) => ({
   clearPersistedLogs: mocks.clearPersistedLogs,
   flushPersistedLogs: mocks.flushPersistedLogs,
 }));
+vi.mock("src/app/debug/log-file", () => ({ clearLogFile: mocks.clearLogFile }));
 vi.mock("src/app/logger", () => ({
   createLogger: () => ({ error: mocks.loggerError, warn: vi.fn(), info: vi.fn(), debug: vi.fn() }),
 }));
@@ -120,10 +122,13 @@ describe("DebugLogPanel", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "ログを削除" }));
     expect(mocks.clearPersistedLogs).not.toHaveBeenCalled();
+    expect(mocks.clearLogFile).not.toHaveBeenCalled();
 
     confirm.mockReturnValueOnce(true);
     fireEvent.click(screen.getByRole("button", { name: "ログを削除" }));
     await waitFor(() => expect(mocks.clearPersistedLogs).toHaveBeenCalledOnce());
+    // アプリの外に書き出したファイルも、同じ操作で消す。
+    await waitFor(() => expect(mocks.clearLogFile).toHaveBeenCalledOnce());
     expect(mocks.toastSuccess).toHaveBeenCalledWith("デバッグログを削除しました");
   });
 

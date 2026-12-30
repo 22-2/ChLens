@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 import { boot } from "src/app";
 import { installDebugApi } from "src/app/debug/debug-api";
 import { installConsoleCapture, installRuntimeErrorCapture } from "src/app/debug/debug-log";
+import { installLogFile } from "src/app/debug/log-file";
 import { installLogPersistence } from "src/app/debug/log-persistence";
 import { isTauriAndroidBuild } from "src/app/platform/runtime";
 import { registerArchiveReplayCommands } from "src/features/archive-replay/browser/register-archive-replay-commands";
@@ -32,6 +33,8 @@ installConsoleCapture();
 installRuntimeErrorCapture();
 // 記録を再起動後も読めるよう、IndexedDB へ保存し始める。
 installLogPersistence();
+// アプリの外からも読めるよう、重要な記録はファイルにも残す（Tauri版だけ）。
+installLogFile();
 installDebugApi();
 
 // 設定の読み込みとサービスコンテナの準備を待ってから描画する。

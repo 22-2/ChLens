@@ -7,12 +7,8 @@
  * どの窓のログかは page で見分ける。
  */
 import { type DBSchema, type IDBPDatabase, openDB } from "idb";
-import {
-  type DebugLogEntry,
-  type DebugLogQuery,
-  filterDebugLogs,
-  subscribeDebugLog,
-} from "src/app/debug/debug-log";
+import { type DebugLogEntry, type DebugLogQuery, filterDebugLogs } from "src/app/debug/debug-log";
+import { startLogBatch } from "src/app/debug/log-batch";
 
 const DB_NAME = "chlens-debug-log";
 const STORE_NAME = "entries";
@@ -22,8 +18,6 @@ const DB_VERSION = 1;
 export const MAX_PERSISTED_ENTRIES = 5000;
 // 1件追加するたびに削除すると書き込みが増えるため、余裕を持たせてまとめて削除する。
 const TRIM_MARGIN = 500;
-const FLUSH_INTERVAL_MS = 2000;
-const FLUSH_BATCH_SIZE = 50;
 
 export interface PersistedLogEntry extends DebugLogEntry {
   /** 保存時の連番。窓ごとに採番する seq とは別に、保存先全体で一意にする。 */
@@ -122,10 +116,7 @@ export async function flushPersistedLogs(): Promise<void> {
   await flushPending?.();
 }
 
-/**
- * 記録を一定件数・一定時間ごとにまとめて保存し始める。解除関数は残りを保存してから購読を外す。
- * 保存の失敗は記録の経路（console）を巻き込まないよう、最初の1回だけ警告にして以後は捨てる。
- */
+/** 記録をまとめて保存し始める。解除関数は残りを保存してから購読を外す。 */
 export function installLogPersistence(
   options: { page?: string; target?: Window } = {},
 ): () => void {
@@ -134,50 +125,16 @@ export function installLogPersistence(
 
   const target = options.target ?? window;
   const page = options.page ?? target.location?.pathname ?? "unknown";
-  let buffer: PersistedLogEntry[] = [];
-  let timer: ReturnType<typeof setTimeout> | null = null;
-  let reportedFailure = false;
-
-  const flush = async (): Promise<void> => {
-    if (timer != null) {
-      clearTimeout(timer);
-      timer = null;
-    }
-    if (buffer.length === 0) return;
-    const batch = buffer;
-    buffer = [];
-    try {
-      await appendPersistedLogs(batch);
-    } catch (error: unknown) {
-      if (reportedFailure) return;
-      reportedFailure = true;
-      console.warn("[ChLens Debug] ログの保存に失敗しました。以後の失敗は報告しません:", error);
-    }
-  };
-
-  flushPending = flush;
-  const unsubscribe = subscribeDebugLog((entry) => {
-    buffer.push({ ...entry, page });
-    if (buffer.length >= FLUSH_BATCH_SIZE) {
-      void flush();
-    } else {
-      timer ??= setTimeout(() => void flush(), FLUSH_INTERVAL_MS);
-    }
+  const batch = startLogBatch({
+    target,
+    accepts: () => true,
+    write: (entries) => appendPersistedLogs(entries.map((entry) => ({ ...entry, page }))),
+    failureMessage: "ログの保存に失敗しました",
   });
-
-  // 画面を閉じる直前の分が失われないよう、非表示になった時点で保存する。
-  const onHidden = (): void => {
-    if (target.document?.visibilityState === "hidden") void flush();
-  };
-  const onPageHide = (): void => void flush();
-  target.addEventListener("pagehide", onPageHide);
-  target.document?.addEventListener("visibilitychange", onHidden);
+  flushPending = batch.flush;
 
   return () => {
-    unsubscribe();
-    target.removeEventListener("pagehide", onPageHide);
-    target.document?.removeEventListener("visibilitychange", onHidden);
-    void flush();
+    batch.stop();
     flushPending = null;
     installed = false;
   };

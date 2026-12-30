@@ -1,5 +1,6 @@
 mod cookie_cipher;
 mod data_dir;
+mod debug_log_file;
 mod download;
 mod download_path;
 #[cfg(feature = "e2e")]
@@ -170,6 +171,8 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     .plugin(tauri_plugin_clipboard_manager::init())
     .invoke_handler(tauri::generate_handler![
       data_dir::data_dir_override,
+      debug_log_file::append_debug_log_file,
+      debug_log_file::clear_debug_log_file,
       download::save_download_file,
       http_transport::http_rate_limit_remaining_ms,
       http_transport::shared_http_request,
@@ -241,6 +244,12 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
       if let Some(root) = &data_override {
         log::warn!("E2E用の保存先を使います: {}", root.display());
       }
+
+      let log_dir = match &data_override {
+        Some(root) => data_dir::log_dir(root),
+        None => app.path().app_log_dir()?,
+      };
+      app.manage(debug_log_file::DebugLogFile::new(log_dir));
 
       // 閲覧専用ビルドだけが同梱するログ入りDBを、初回起動で設定フォルダーへ写す。
       // 変更理由: フロントエンドがDBを開くより前に済ませる必要があるため、窓を作る前のここで行う。

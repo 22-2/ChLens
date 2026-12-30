@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { CHLENS_BUILD_INFO } from "src/app/build-info";
 import { collectEnvironmentInfo, formatEnvironmentInfo } from "src/app/debug/environment-info";
+import { clearLogFile } from "src/app/debug/log-file";
 import {
   clearPersistedLogs,
   flushPersistedLogs,
@@ -103,6 +104,8 @@ export function DebugLogPanel() {
     setBusy(true);
     try {
       await clearPersistedLogs();
+      // 利用者から見れば同じログなので、アプリの外に書き出した分も一緒に消す。
+      await clearLogFile();
       setEntries([]);
       container.toast.success("デバッグログを削除しました");
     } catch (error) {

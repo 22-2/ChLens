@@ -1,4 +1,5 @@
 import { cleanup, renderHook, waitFor } from "@testing-library/react";
+import { queryDebugLogs, resetDebugLogForTest } from "src/app/debug/debug-log";
 import { setupTestPageTypes } from "src/test-support/page-types-test-setup";
 import { useThreadAutoRefreshActions } from "src/view/browser/pages/thread/use-thread-auto-refresh-actions";
 import { getAutoRefreshPageKey } from "src/view/browser/state/tabs/auto-refresh-pages";
@@ -59,6 +60,7 @@ describe("useThreadAutoRefreshActions", () => {
 
   afterEach(() => {
     cleanup();
+    resetDebugLogForTest();
   });
 
   it("自動更新を停止すると、ページの自動更新をOFFにして停止理由を通知する", () => {
@@ -70,6 +72,11 @@ describe("useThreadAutoRefreshActions", () => {
 
     expect(options.dispatch).toHaveBeenCalledWith(tabActions.setAutoRefreshEnabled(false, pageKey));
     expect(toastInfo).toHaveBeenCalledWith("接続が切れたため自動更新を停止しました");
+    // 後からログだけで停止理由を追えるよう、通知と同じ文言を記録する。
+    expect(queryDebugLogs({ category: "auto-refresh" }).at(-1)).toMatchObject({
+      message: "自動更新を停止します",
+      data: { pageKey, reason: "接続が切れたため自動更新を停止しました" },
+    });
   });
 
   it("自動更新を開始できる状態なら、ページの自動更新をONにする", () => {

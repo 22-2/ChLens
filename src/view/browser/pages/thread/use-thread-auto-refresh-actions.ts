@@ -1,4 +1,5 @@
 import { useCallback } from "react";
+import { recordDebugEvent } from "src/app/debug/debug-log";
 import { createLogger } from "src/app/logger";
 import type { useCommentOverlay } from "src/features/comment-overlay/application/use-comment-overlay";
 import type { useTabViewRuntime } from "src/features/tabs/browser/use-tab-view-runtime";
@@ -39,6 +40,13 @@ export function useThreadAutoRefreshActions({
       if (pageKey == null) {
         return;
       }
+      // 状態の変化だけでは、利用者に示した停止理由が後から分からないため、理由も記録する。
+      recordDebugEvent(
+        "auto-refresh",
+        "自動更新を停止します",
+        { pageKey, reason: message },
+        { withStack: false },
+      );
       dispatch(tabActions.setAutoRefreshEnabled(false, pageKey));
       toast.info(message);
     },
@@ -60,9 +68,16 @@ export function useThreadAutoRefreshActions({
     if (autoRefreshPageKey == null) {
       return;
     }
+    const reason = "次スレが見つからなかったため自動更新を停止しました";
+    recordDebugEvent(
+      "auto-refresh",
+      "自動更新を停止します",
+      { pageKey: autoRefreshPageKey, reason },
+      { withStack: false },
+    );
     // 実況中も期限で終了し、開始連打や別窓への移動で同じ満了スレの探索を再開させない。
     dispatch(tabActions.setAutoRefreshStoppedPageKey(autoRefreshPageKey));
-    toast.info("次スレが見つからなかったため自動更新を停止しました");
+    toast.info(reason);
   }, [autoRefreshPageKey, dispatch, toast]);
 
   const handleFollowNextThread = useCallback(

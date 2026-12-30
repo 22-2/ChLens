@@ -53,10 +53,23 @@ pnpm debug:tauri eval "document.title"
 
 - `console.error` / `warn` / `info` / `log` の出力（`category: "console"`）
 - `recordDebugEvent` で記録した出来事（`level: "event"`）。呼び出し元のスタックトレースが付きます
-  - `auto-refresh`: タブの自動更新状態の変化と原因のaction、停止記録による開始拒否、停止記録を付けた根拠
+  - `auto-refresh`: タブの自動更新状態の変化と原因のaction、画面に示した停止理由、停止記録による開始拒否、停止記録を付けた根拠
   - `list-loading`: 閲覧履歴・書き込み履歴・ログの一覧の読み込みにかかった時間（`durationMs`）と読んだ行数
 
 Cookie・トークン・パスワードなどのキー名を持つ値は `[redacted]` に置き換えます。
+
+## 接続せずに読めるログファイル
+
+デバッグ接続を有効にせずに起動していても、次のファイルは後から読めます。場所はWindowsでは `%LOCALAPPDATA%\com.chlens.app\logs` です。
+
+- `debug-events.jsonl`: 画面側の警告・エラーと、`auto-refresh` の出来事。1行1件のJSONです。2MBを超えると `debug-events.old.jsonl` へ移し、1世代だけ残します
+- `chlens.log`: Rust側の警告・エラー。429を受けたホストと待ち時間もここに残ります
+
+```powershell
+Get-Content "$env:LOCALAPPDATA\com.chlens.app\logs\debug-events.jsonl" -Tail 200 | jq -c 'select(.category == "auto-refresh") | {at, message, data}'
+```
+
+閲覧先が分からないよう、`debug-events.jsonl` のURLはホスト名だけを残します。ただし、エラーの文言などにURL以外の閲覧内容が含まれることはあります。設定画面の「ログを削除」では、この2つの `debug-events` ファイルも消えます。
 
 ## 調べたい状態を追加する
 
