@@ -267,6 +267,19 @@ fn retry_afterがない429は段階的待機を使う() {
 }
 
 #[test]
+fn 制限のログにはホストと待ち時間と応答元だけを書く() {
+  let headers = HashMap::from([
+    ("Retry-After".to_string(), "45".to_string()),
+    ("Server".to_string(), "test-cdn".to_string()),
+    ("Set-Cookie".to_string(), "session=secret".to_string()),
+  ]);
+  assert_eq!(
+    describe_rate_limit("example.com", Duration::from_secs(45), &headers),
+    "アクセス制限（HTTP 429）を受けたため、example.com への要求を45.0秒待ちます [server=test-cdn, retry-after=45]"
+  );
+}
+
+#[test]
 fn 成功後は期限切れの待機状態を消す() {
   let state = HttpTransportState::new().unwrap();
   {

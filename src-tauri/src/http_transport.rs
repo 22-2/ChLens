@@ -227,6 +227,8 @@ impl HttpTransportState {
         .and_then(|(_, value)| parse_retry_after(value));
       let delay = retry_after.unwrap_or_else(|| self.next_failure_delay(host));
       self.record_failure(host, delay);
+      // 変更理由: 429のあとの要求は黙って待つため、更新が止まった原因を後から調べられなかった。
+      log::warn!("{}", describe_rate_limit(host, delay, &response.headers));
       return;
     }
     if response.status == 408 || response.status >= 500 {
@@ -270,6 +272,25 @@ impl HttpTransportState {
         .or_insert(until);
     }
   }
+}
+
+/// 429の応答を、ログ1行に収まる形へまとめる。閲覧先を残さないよう、URLではなくホストだけを書く。
+fn describe_rate_limit(host: &str, delay: Duration, headers: &HashMap<String, String>) -> String {
+  // CDNと掲示板本体のどちらが拒否したかを見分けられるよう、応答元を示すヘッダーも残す。
+  let headers = ["server", "cf-ray", "retry-after"]
+    .iter()
+    .filter_map(|name| {
+      let (_, value) = headers
+        .iter()
+        .find(|(key, _)| key.eq_ignore_ascii_case(name))?;
+      Some(format!("{name}={value}"))
+    })
+    .collect::<Vec<_>>()
+    .join(", ");
+  format!(
+    "アクセス制限（HTTP 429）を受けたため、{host} への要求を{:.1}秒待ちます [{headers}]",
+    delay.as_secs_f64()
+  )
 }
 
 struct PendingRequest<'a>(&'a AtomicUsize);
