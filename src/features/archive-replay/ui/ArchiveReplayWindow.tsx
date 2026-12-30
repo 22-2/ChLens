@@ -1,6 +1,6 @@
 import "./ArchiveReplayWindow.css";
 
-import { Pause, Play, RotateCcw, SkipBack, SkipForward, X } from "lucide-react";
+import { X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createLogger } from "src/app/logger";
 import { isTauriRuntime } from "src/app/platform/runtime";
@@ -9,6 +9,7 @@ import type { RequestPacer } from "src/features/archive-replay/browser/request-p
 import { publishOverlaySeek } from "src/features/archive-replay/browser/seek-overlay";
 import { useCmDictionary } from "src/features/archive-replay/browser/use-cm-dictionary";
 import { useCmSegments } from "src/features/archive-replay/browser/use-cm-segments";
+import { useReplayMoveHistory } from "src/features/archive-replay/browser/use-replay-move-history";
 import { useReplaySyncAnchors } from "src/features/archive-replay/browser/use-replay-sync-anchors";
 import { useSyncConstraints } from "src/features/archive-replay/browser/use-sync-constraints";
 import { DEFAULT_CM_ESTIMATION_PARAMS } from "src/features/archive-replay/domain/cm-estimation/types";
@@ -25,7 +26,6 @@ import {
   createReplaySessionId,
   describeLoadProblems,
   formatReplayClock,
-  formatReplayDuration,
   projectThreadComments,
   resolveArchiveReplayThreadSelection,
 } from "src/features/archive-replay/ui/archive-replay-window-helpers";
@@ -58,7 +58,7 @@ import {
 import { CmPlaybackControls } from "./CmPlaybackControls";
 import { ReplayLoadStatus, ReplayLoadSummary } from "./ReplayLoadSummary";
 import { formatCollectionInput, ReplayPreparationDialog } from "./ReplayPreparationDialog";
-import { ReplaySeekTrack } from "./ReplaySeekTrack";
+import { ReplayTransportControls } from "./ReplayTransportControls";
 
 const logger = createLogger("archive-replay");
 
@@ -81,6 +81,10 @@ interface LoadedArchiveReplayData {
 const DEFAULT_DURATION_MINUTES = "30";
 const DEFAULT_REPLAY_RATE = "1";
 const WINDOW_CLOSED = "window-closed";
+
+function clampReplayPosition(position: number, durationSeconds: number): number {
+  return Math.min(Math.max(0, position), durationSeconds);
+}
 
 /**
  * Tauriの過去実況操作窓。コメント本体は表示せず、既存のコメントOverlayへ時刻付きで通知する。
@@ -124,6 +128,10 @@ export function ArchiveReplayWindow({
     recordSyncAnchor,
     resetSyncAnchors,
   } = useReplaySyncAnchors(loadedReplay !== null, positionRef, playedSecondsRef, playbackRunRef);
+  const { canUndoMove, rememberMove, takeReturnPosition, resetMoveHistory } = useReplayMoveHistory(
+    positionRef,
+    playedSecondsRef,
+  );
   const syncConstraints = useSyncConstraints(syncAnchors);
   // 同期点から求めたCM合計は、改善版の推定で組み合わせを選ぶ制約にも使う。
   const cmDictionary = useCmDictionary(
@@ -206,12 +214,13 @@ export function ArchiveReplayWindow({
     positionRef.current = 0;
     seekGenerationRef.current = 0;
     resetSyncAnchors();
+    resetMoveHistory();
     playedSecondsRef.current = 0;
     playbackRunRef.current += 1;
     lastMainThreadUrlRef.current = null;
     mainThreadSyncGenerationRef.current = 0;
     setPlaybackRevision((current) => current + 1);
-  }, [overlayPlatform, resetSyncAnchors, stopOverlay]);
+  }, [overlayPlatform, resetMoveHistory, resetSyncAnchors, stopOverlay]);
 
   const resetOverlaySession = useCallback((): Promise<void> => {
     if (!loadedReplay) return Promise.resolve();
@@ -393,7 +402,7 @@ export function ArchiveReplayWindow({
       if (!loadedReplay) return;
       // 同期点は微調整の結果だけを残す。どの移動でも一度取り消し、±1秒だけが改めて予約する。
       cancelPendingSyncAnchor();
-      const clamped = Math.min(Math.max(0, nextPosition), loadedReplay.timeline.durationSeconds);
+      const clamped = clampReplayPosition(nextPosition, loadedReplay.timeline.durationSeconds);
       if (clamped < positionRef.current) {
         setDismissedCm(
           (current) =>
@@ -425,6 +434,26 @@ export function ArchiveReplayWindow({
     },
     [archiveReplayEventBus, cancelPendingSyncAnchor, cmSegments, loadedReplay],
   );
+
+  /**
+   * 利用者が選んだ場所へ移動し、「移動前に戻る」で戻せるようにする。
+   * 自動スキップには専用の取り消しがあるため、ここを通さず控えも作らない。
+   */
+  const move = useCallback(
+    (nextPosition: number, continued = false) => {
+      if (!loadedReplay) return;
+      const target = clampReplayPosition(nextPosition, loadedReplay.timeline.durationSeconds);
+      // 先頭での「5秒戻す」のように動かない操作は、押しても変わらない「戻る」を増やすため控えない。
+      if (!continued && target !== positionRef.current) rememberMove();
+      seek(target);
+    },
+    [loadedReplay, rememberMove, seek],
+  );
+
+  const undoMove = useCallback(() => {
+    const returnPosition = takeReturnPosition();
+    if (returnPosition !== null) seek(returnPosition);
+  }, [seek, takeReturnPosition]);
 
   /** 動画とのずれを1秒単位で直す。落ち着いた位置は、動画と合った同期点として記録する。 */
   const nudge = useCallback(
@@ -464,9 +493,9 @@ export function ArchiveReplayWindow({
         return;
       }
       setError(null);
-      seek(nextPosition);
+      move(nextPosition);
     },
-    [loadedReplay, seek],
+    [loadedReplay, move],
   );
 
   const currentReplayThread = useMemo(
@@ -905,68 +934,19 @@ export function ArchiveReplayWindow({
         </label>
       </div>
 
-      <div className="archive-replay-window__controls">
-        <Button onClick={() => setPlaying((current) => !current)} disabled={!loadedReplay}>
-          {playing ? <Pause size={15} /> : <Play size={15} />}
-          {playing ? "停止" : "再生"}
-        </Button>
-        <Button
-          className="archive-replay-window__secondary-button"
-          onClick={() => seek(0)}
-          disabled={!loadedReplay}
-        >
-          <RotateCcw size={15} />
-          最初から
-        </Button>
-        <Button
-          className="archive-replay-window__secondary-button"
-          onClick={() => seek(position - 5)}
-          disabled={!loadedReplay}
-        >
-          <SkipBack size={15} />
-          5秒戻す
-        </Button>
-        <Button
-          className="archive-replay-window__secondary-button"
-          onClick={() => seek(position + 5)}
-          disabled={!loadedReplay}
-        >
-          <SkipForward size={15} />
-          5秒進める
-        </Button>
-        <span className="archive-replay-window__position">
-          {loadedReplay ? `${formatReplayDuration(position)} / ` : ""}
-          実況時刻 {replayTime}
-        </span>
-      </div>
-
-      <div className="archive-replay-window__seek-row">
-        <ReplaySeekTrack
-          durationSeconds={loadedReplay?.timeline.durationSeconds}
-          position={position}
-          activityCounts={activityCounts}
-          segments={cmSegments}
-          onSeek={seek}
-        />
-        <Button
-          className="archive-replay-window__sync-button"
-          variant="subtle"
-          title="1秒巻き戻す"
-          onClick={() => nudge(-1)}
-          disabled={!loadedReplay}
-        >
-          -1秒
-        </Button>
-        <Button
-          className="archive-replay-window__sync-button"
-          variant="subtle"
-          title="1秒早送り"
-          onClick={() => nudge(1)}
-          disabled={!loadedReplay}
-        >
-          +1秒
-        </Button>
-      </div>
+      <ReplayTransportControls
+        durationSeconds={loadedReplay?.timeline.durationSeconds}
+        position={position}
+        replayTime={replayTime}
+        playing={playing}
+        onTogglePlaying={() => setPlaying((current) => !current)}
+        activityCounts={activityCounts}
+        segments={cmSegments}
+        onMove={move}
+        onNudge={nudge}
+        canUndoMove={canUndoMove}
+        onUndoMove={undoMove}
+      />
 
       {loadedReplay ? (
         <CmPlaybackControls

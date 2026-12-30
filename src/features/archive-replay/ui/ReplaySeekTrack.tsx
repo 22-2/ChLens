@@ -1,3 +1,5 @@
+import { useRef } from "react";
+
 import { type CmSegment, DEFAULT_CM_ESTIMATION_PARAMS } from "../domain/cm-estimation/types";
 
 interface ReplayActivityTrackProps {
@@ -63,7 +65,8 @@ interface ReplaySeekTrackProps {
   position: number;
   activityCounts: readonly number[];
   segments: readonly CmSegment[];
-  onSeek: (seconds: number) => void;
+  /** continued は、直前の変更と同じ1回のドラッグ（またはキーの長押し）の続きかどうか。 */
+  onSeek: (seconds: number, continued: boolean) => void;
 }
 
 /** 再生位置のシークバーと、その時間軸にそろえた勢いとCM区間の帯。 */
@@ -74,6 +77,12 @@ export function ReplaySeekTrack({
   segments,
   onSeek,
 }: ReplaySeekTrackProps) {
+  // 変更理由: ドラッグ中は通過した位置ごとに変更が届く。1回の操作を1回の移動として扱えないと、
+  // 「移動前に戻る」が通過点を1つずつ戻ることになる。
+  const adjustingRef = useRef(false);
+  const finishAdjusting = () => {
+    adjustingRef.current = false;
+  };
   return (
     <div className="archive-replay-window__seek-track">
       <input
@@ -84,7 +93,15 @@ export function ReplaySeekTrack({
         step={0.1}
         value={position}
         disabled={durationSeconds === undefined}
-        onChange={(event) => onSeek(Number(event.currentTarget.value))}
+        onChange={(event) => {
+          onSeek(Number(event.currentTarget.value), adjustingRef.current);
+          adjustingRef.current = true;
+        }}
+        onPointerDown={finishAdjusting}
+        onPointerUp={finishAdjusting}
+        onPointerCancel={finishAdjusting}
+        onKeyUp={finishAdjusting}
+        onBlur={finishAdjusting}
       />
       {durationSeconds === undefined ? null : (
         <ReplayActivityTrack

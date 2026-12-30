@@ -565,6 +565,57 @@ describe("過去実況再生ウィンドウ", () => {
     }
   });
 
+  it("移動した後に再生で進んだ分を保って、移動前の動画とのずれへ戻す", async () => {
+    renderWindow();
+    loadUrls("https://example.com/thread-a/");
+    await screen.findByText("スレ1: 架空の実況");
+    const undo = screen.getByRole("button", { name: "移動前に戻る" });
+    const slider = screen.getByRole<HTMLInputElement>("slider", { name: "過去実況の再生位置" });
+    expect(undo).toBeDisabled();
+    // 動かない操作は控えを作らない。
+    fireEvent.click(screen.getByRole("button", { name: "5秒戻す" }));
+    expect(undo).toBeDisabled();
+
+    vi.useFakeTimers();
+    try {
+      // 1回のドラッグは、通過した位置の数によらず1回の移動として扱う。
+      fireEvent.pointerDown(slider);
+      for (const value of ["200", "400", "600"]) fireEvent.change(slider, { target: { value } });
+      fireEvent.pointerUp(slider);
+      fireEvent.pointerDown(slider);
+      fireEvent.change(slider, { target: { value: "670" } });
+      fireEvent.pointerUp(slider);
+      fireEvent.click(screen.getByRole("button", { name: "再生" }));
+      act(() => {
+        vi.advanceTimersByTime(8_000);
+      });
+      fireEvent.click(screen.getByRole("button", { name: "停止" }));
+      const played = Number(slider.value) - 670;
+      expect(played).toBeGreaterThan(7);
+      // 移動後の微調整も、移動ごと取り消す。
+      fireEvent.click(screen.getByRole("button", { name: "+1秒" }));
+      fireEvent.click(undo);
+      expect(Number(slider.value)).toBeCloseTo(600 + played, 1);
+      expect(screen.getByRole("button", { name: "再生" })).toBeInTheDocument();
+      // 待っていた同期点の記録も取り消すため、戻しただけでは同期点が増えない。
+      act(() => {
+        vi.advanceTimersByTime(6_000);
+      });
+      expect(screen.getByText(/同期点 0件/)).toBeInTheDocument();
+      fireEvent.click(undo);
+      expect(Number(slider.value)).toBeCloseTo(played, 1);
+      expect(undo).toBeDisabled();
+    } finally {
+      vi.useRealTimers();
+    }
+
+    fireEvent.click(screen.getByRole("button", { name: "5秒進める" }));
+    expect(undo).toBeEnabled();
+    fireEvent.click(screen.getByRole("button", { name: "スレ一覧を読み込む" }));
+    await screen.findByText("スレ1: 架空の実況");
+    expect(undo).toBeDisabled();
+  });
+
   it("取得に失敗したスレを画面に示し、読めたスレだけで再生を準備する", async () => {
     const loaded = await getThreadMock();
     getThreadMock.mockImplementation(async (threadUrl: string) =>
