@@ -19,6 +19,7 @@ import {
 import { readThreadAutoRefreshIntervalSec } from "src/features/auto-refresh/browser/auto-refresh-config";
 import { shouldDeferExpiredAutoRefreshStop } from "src/features/auto-refresh/browser/auto-refresh-stop";
 import { usePublishMainstreamCheck } from "src/features/auto-refresh/browser/mainstream-check-store";
+import { usePublishThreadFetch } from "src/features/auto-refresh/browser/thread-fetch-store";
 import { useThreadAutoRefresh } from "src/features/auto-refresh/browser/use-thread-auto-refresh";
 import { useCommentOverlay } from "src/features/comment-overlay/application/use-comment-overlay";
 import { useLiveChatReplyIndex } from "src/features/live-chat/browser/use-live-chat-reply-index";
@@ -517,6 +518,7 @@ export const ThreadPage: React.FC<ThreadPageProps> = ({
     page.threadUrl,
     isWatchingMainstream || (isCommentOverlayTarget && commentOverlaySnapshot.isCheckingMainstream),
   );
+  usePublishThreadFetch(tabId, page.threadUrl, loading);
   // 外部CLIから停止判定の入力値をまとめて確認できるよう、描画ごとの最新値を公開する。
   useThreadDebugState(tabId, {
     tabId,

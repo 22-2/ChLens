@@ -65,6 +65,8 @@ pub struct HttpResponse {
 struct HostState {
   failures: HashMap<String, u32>,
   cooldown_until: HashMap<String, Instant>,
+  /// 429で待っている期限。通信エラー後の待機と区別し、画面で「制限中」と示すために使う。
+  rate_limited_until: HashMap<String, Instant>,
 }
 
 pub struct HttpTransportState {
@@ -149,6 +151,18 @@ impl HttpTransportState {
       .filter(|remaining| !remaining.is_zero())
   }
 
+  /// 429による待機の残り時間。通信エラーや5xxによる待機は含めない。
+  fn rate_limit_remaining(&self, host: &str) -> Option<Duration> {
+    self
+      .hosts
+      .lock()
+      .ok()?
+      .rate_limited_until
+      .get(host)
+      .map(|until| until.saturating_duration_since(Instant::now()))
+      .filter(|remaining| !remaining.is_zero())
+  }
+
   async fn send_request(&self, url: &Url, request: &HttpRequest) -> Result<HttpResponse, String> {
     let method = request
       .method
@@ -227,6 +241,7 @@ impl HttpTransportState {
         .and_then(|(_, value)| parse_retry_after(value));
       let delay = retry_after.unwrap_or_else(|| self.next_failure_delay(host));
       self.record_failure(host, delay);
+      self.record_rate_limit(host, delay);
       // 変更理由: 429のあとの要求は黙って待つため、更新が止まった原因を後から調べられなかった。
       log::warn!("{}", describe_rate_limit(host, delay, &response.headers));
       return;
@@ -245,6 +260,13 @@ impl HttpTransportState {
       {
         hosts.cooldown_until.remove(host);
       }
+      if hosts
+        .rate_limited_until
+        .get(host)
+        .is_some_and(|until| *until <= Instant::now())
+      {
+        hosts.rate_limited_until.remove(host);
+      }
     }
   }
 
@@ -259,6 +281,17 @@ impl HttpTransportState {
       .checked_mul(2_u32.saturating_pow(failures))
       .unwrap_or(FAILURE_BACKOFF_MAX)
       .min(FAILURE_BACKOFF_MAX)
+  }
+
+  fn record_rate_limit(&self, host: &str, delay: Duration) {
+    if let Ok(mut hosts) = self.hosts.lock() {
+      let until = Instant::now() + delay;
+      hosts
+        .rate_limited_until
+        .entry(host.to_string())
+        .and_modify(|current| *current = (*current).max(until))
+        .or_insert(until);
+    }
   }
 
   fn record_failure(&self, host: &str, delay: Duration) {
@@ -387,6 +420,18 @@ pub async fn shared_http_request(
   request: HttpRequest,
 ) -> Result<HttpResponse, String> {
   state.request(request).await
+}
+
+/// 指定URLのホストが429で待機中なら、残り時間をミリ秒で返す。待機中でなければ0を返す。
+#[tauri::command]
+pub fn http_rate_limit_remaining_ms(
+  state: State<'_, HttpTransportState>,
+  url: String,
+) -> Result<u64, String> {
+  let url = parse_http_url(&url)?;
+  let host = url.host_str().unwrap_or_default().to_ascii_lowercase();
+  let remaining = state.rate_limit_remaining(&host).unwrap_or_default();
+  Ok(u64::try_from(remaining.as_millis()).unwrap_or(u64::MAX))
 }
 
 #[cfg(test)]

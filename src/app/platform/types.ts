@@ -102,6 +102,11 @@ export interface HttpClient {
    * プラットフォーム固有の設定を行います（拡張機能の declarativeNetRequest 等）。
    */
   setupWriteHeaders(url: string): Promise<void>;
+  /**
+   * 指定URLのホストへの要求が429で待たされているとき、送れるようになるまでのミリ秒を返す。
+   * 待たされていなければ0。待ち時間を調べられない環境では実装しない。
+   */
+  getRateLimitRemainingMs?: (url: string) => Promise<number>;
 }
 
 export interface DownloadManager {

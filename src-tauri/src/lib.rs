@@ -171,6 +171,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     .invoke_handler(tauri::generate_handler![
       data_dir::data_dir_override,
       download::save_download_file,
+      http_transport::http_rate_limit_remaining_ms,
       http_transport::shared_http_request,
       log_level::set_log_debug,
       #[cfg(desktop)]

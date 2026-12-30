@@ -1,6 +1,6 @@
 import "@testing-library/jest-dom/vitest";
 
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import {
   useMainstreamCheckStore,
   usePublishMainstreamCheck,
@@ -9,6 +9,10 @@ import {
   manualPauseKey,
   useManualPauseStore,
 } from "src/features/auto-refresh/browser/manual-pause-store";
+import {
+  usePublishThreadFetch,
+  useThreadFetchStore,
+} from "src/features/auto-refresh/browser/thread-fetch-store";
 import { AutoRefreshStatusItem } from "src/features/auto-refresh/ui/AutoRefreshStatusItem";
 import { container } from "src/service-container/index";
 import { StatusBar, StatusBarProvider } from "src/view/browser/components/StatusBar";
@@ -18,6 +22,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test"
 // 変更理由: container.config.set は IConfig のメソッドとして参照すると unbound-method に当たるため、
 // 保存先の検証は独立したモックに対して行う。
 const configSet = vi.hoisted(() => vi.fn());
+const getRateLimitRemainingMs = vi.hoisted(() => vi.fn(async (_url: string) => 0));
+
+vi.mock("src/app/platform", () => ({ platform: { http: { getRateLimitRemainingMs } } }));
 
 const mocks = vi.hoisted(() => ({
   viewTab: { id: "tab-a" },
@@ -96,6 +103,12 @@ function createRect(): DOMRect {
   } as DOMRect;
 }
 
+function finishTurn(spinner: Element) {
+  // jsdomにAnimationEventがない場合はReactがWebKit名へ切り替えるため、同じイベント名を使う。
+  const name = "AnimationEvent" in window ? "animationiteration" : "webkitAnimationIteration";
+  fireEvent(spinner, new Event(name, { bubbles: true }));
+}
+
 function renderItem() {
   return render(
     <StatusBarProvider>
@@ -105,10 +118,18 @@ function renderItem() {
   );
 }
 
+const THREAD_URL = "https://example.com/test/read.cgi/software/1/";
+
+function FetchPublisher({ isFetching }: { isFetching: boolean }) {
+  usePublishThreadFetch("tab-a", THREAD_URL, isFetching);
+  return null;
+}
+
 describe("AutoRefreshStatusItem", () => {
   beforeEach(() => {
     useManualPauseStore.setState({ paused: {} });
     useMainstreamCheckStore.setState({ checking: {} });
+    useThreadFetchStore.setState({ startedAt: {} });
     mocks.viewPage = {
       type: "thread",
       title: "スレッド",
@@ -158,6 +179,8 @@ describe("AutoRefreshStatusItem", () => {
   afterEach(() => {
     cleanup();
     vi.clearAllMocks();
+    vi.useRealTimers();
+    getRateLimitRemainingMs.mockReset().mockResolvedValue(0);
   });
 
   it("アイコンから自動更新を一時停止し、再開できる", () => {
@@ -165,7 +188,7 @@ describe("AutoRefreshStatusItem", () => {
     mocks.canAutoScroll = true;
     const view = renderItem();
     expect(view.container.querySelector(".lucide-circle-pause")).toBeInTheDocument();
-    expect(view.container.querySelector(".icon--spinning")).toBeInTheDocument();
+    expect(view.container.querySelector(".auto-refresh-pause__spinner")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "自動更新を一時停止" }));
     expect(mocks.autoRefreshPanel.toggle).not.toHaveBeenCalled();
     expect(screen.getByRole("button", { name: "自動更新を再開" })).toBeInTheDocument();
@@ -377,6 +400,93 @@ describe("AutoRefreshStatusItem", () => {
     expect(screen.queryByText("本流を確認中", { exact: true })).not.toBeInTheDocument();
   });
 
+  it("通信中だけアイコンを回し、終わったら1回転し終えてから止める", () => {
+    mocks.autoRefreshPanel.isEnabled = true;
+    mocks.canAutoScroll = true;
+    const view = renderItem();
+    const spinner = view.container.querySelector(".auto-refresh-pause__spinner")!;
+    expect(spinner).not.toHaveClass("icon--spinning");
+
+    const publisher = render(<FetchPublisher isFetching />);
+    expect(spinner).toHaveClass("icon--spinning");
+    finishTurn(spinner);
+    expect(spinner).toHaveClass("icon--spinning");
+
+    publisher.rerender(<FetchPublisher isFetching={false} />);
+    expect(spinner).toHaveClass("icon--spinning");
+    finishTurn(spinner);
+    expect(spinner).not.toHaveClass("icon--spinning");
+  });
+
+  it("取得が遅いときだけ文言を出し、終わったら追従中へ戻す", () => {
+    vi.useFakeTimers();
+    mocks.autoRefreshPanel.isEnabled = true;
+    mocks.canAutoScroll = true;
+    // 本流の確認中でも、取得の遅れを優先して示す。
+    useMainstreamCheckStore.setState({ checking: { [manualPauseKey("tab-a", THREAD_URL)]: true } });
+    renderItem();
+    const publisher = render(<FetchPublisher isFetching />);
+    expect(screen.getByText("本流を確認中", { exact: true })).toBeVisible();
+
+    act(() => {
+      vi.advanceTimersByTime(1_000);
+    });
+    expect(screen.getByText("読み込み中", { exact: true })).toBeVisible();
+    act(() => {
+      vi.advanceTimersByTime(11_000);
+    });
+    expect(screen.getByText("応答待ち 12秒", { exact: true })).toBeVisible();
+    // 読み上げ名には、毎秒変わる秒数を入れない。
+    expect(
+      screen.getByRole("button", { name: "スレッド自動更新: 掲示板の応答待ち（30秒間隔）" }),
+    ).toBeInTheDocument();
+
+    publisher.unmount();
+    expect(screen.getByText("本流を確認中", { exact: true })).toBeVisible();
+  });
+
+  it("アクセス制限中は残り秒数を数え、明けたら元の表示へ戻す", async () => {
+    vi.useFakeTimers();
+    mocks.autoRefreshPanel.isEnabled = true;
+    mocks.canAutoScroll = true;
+    getRateLimitRemainingMs.mockResolvedValue(45_000);
+    const view = renderItem();
+    await act(() => vi.dynamicImportSettled());
+    expect(getRateLimitRemainingMs).toHaveBeenCalledWith(THREAD_URL);
+    expect(screen.getByText("制限中 あと45秒", { exact: true })).toBeVisible();
+
+    // 要求はまだ送られていないので、取得を始めていてもアイコンは回さない。
+    render(<FetchPublisher isFetching />);
+    expect(view.container.querySelector(".icon--spinning")).toBeNull();
+
+    getRateLimitRemainingMs.mockResolvedValue(0);
+    await act(async () => vi.advanceTimersByTime(30_000));
+    expect(screen.getByText("制限中 あと15秒", { exact: true })).toBeVisible();
+    // 期限が分かっている間は、問い合わせを繰り返さない。
+    expect(getRateLimitRemainingMs).toHaveBeenCalledTimes(1);
+
+    await act(async () => vi.advanceTimersByTime(15_000));
+    expect(screen.queryByText(/制限中/)).not.toBeInTheDocument();
+    expect(screen.getByText("追従中", { exact: true })).toBeVisible();
+  });
+
+  it.each([
+    { label: "一時停止中", isEnabled: true, isPaused: true },
+    { label: "自動更新OFF", isEnabled: false, isPaused: false },
+  ])("$labelなら取得の進み具合を表示せず、制限も問い合わせない", ({ isEnabled, isPaused }) => {
+    vi.useFakeTimers();
+    mocks.autoRefreshPanel.isEnabled = isEnabled;
+    mocks.isPaused = isPaused;
+    getRateLimitRemainingMs.mockResolvedValue(45_000);
+    renderItem();
+    render(<FetchPublisher isFetching />);
+    act(() => {
+      vi.advanceTimersByTime(10_000);
+    });
+    expect(screen.queryByText(/読み込み中|応答待ち|制限中/)).not.toBeInTheDocument();
+    expect(getRateLimitRemainingMs).not.toHaveBeenCalled();
+  });
+
   it("次スレ待機中は自動更新のONとして示さず、待機の色と砂時計アイコンで表示する", () => {
     mocks.autoRefreshPanel.isEnabled = false;
     mocks.autoRefreshPanel.isNextThreadWaiting = true;
@@ -425,7 +535,9 @@ describe("AutoRefreshStatusItem", () => {
         const resumedButton = screen.getByRole("button", { name: /スレッド自動更新/ });
         expect(resumedButton.querySelector(".lucide-pause")).toBeNull();
         expect(
-          view.container.querySelector(canAutoScroll ? ".icon--spinning" : ".lucide-clock-3"),
+          view.container.querySelector(
+            canAutoScroll ? ".auto-refresh-pause__spinner" : ".lucide-clock-3",
+          ),
         ).toBeInTheDocument();
       }
     },

@@ -267,6 +267,26 @@ fn retry_afterがない429は段階的待機を使う() {
 }
 
 #[test]
+fn 制限中の残り時間は429のときだけ返す() {
+  let state = HttpTransportState::new().unwrap();
+  state.record_response("example.com", &test_response(503, HashMap::new()));
+  assert!(state.cooldown_remaining("example.com").is_some());
+  assert!(state.rate_limit_remaining("example.com").is_none());
+
+  state.record_response(
+    "example.com",
+    &test_response(429, HashMap::from([("Retry-After".into(), "45".into())])),
+  );
+  let remaining = state.rate_limit_remaining("example.com").unwrap();
+  assert!(remaining > Duration::from_secs(44) && remaining <= Duration::from_secs(45));
+  assert!(state.rate_limit_remaining("example.net").is_none());
+
+  // 並行していた要求が後から成功しても、残っている待機時間は消さない。
+  state.record_response("example.com", &test_response(200, HashMap::new()));
+  assert!(state.rate_limit_remaining("example.com").is_some());
+}
+
+#[test]
 fn 制限のログにはホストと待ち時間と応答元だけを書く() {
   let headers = HashMap::from([
     ("Retry-After".to_string(), "45".to_string()),

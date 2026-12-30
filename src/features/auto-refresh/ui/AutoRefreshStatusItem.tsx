@@ -6,6 +6,7 @@ import {
   manualPauseKey,
   useManualPauseStore,
 } from "src/features/auto-refresh/browser/manual-pause-store";
+import type { ThreadFetchProgress } from "src/features/auto-refresh/browser/thread-fetch-progress";
 import {
   MAX_BOARD_INTERVAL_SEC,
   MAX_INTERVAL_SEC,
@@ -15,6 +16,7 @@ import {
 } from "src/features/auto-refresh/browser/use-auto-refresh-panel";
 import { useAutoScrollState } from "src/features/auto-refresh/browser/use-auto-scroll-state";
 import { usePopupAutoScrollPauseSetting } from "src/features/auto-refresh/browser/use-popup-auto-scroll-pause-setting";
+import { useThreadFetchProgress } from "src/features/auto-refresh/browser/use-thread-fetch-progress";
 import {
   type ThreadDisplayMode,
   useThreadDisplayModeSetting,
@@ -77,6 +79,13 @@ const AUTO_NEXT_THREAD_MODE_OPTIONS: readonly MiniWindowSelectOption<AutoNextThr
 // 判定モードの違いはホバーで読めるツールチップに置く。
 const AUTO_NEXT_THREAD_MODE_DESCRIPTION =
   "標準: 精度と追従性のバランスを取ります / 積極: スレタイの変化を広く許容します";
+
+// 秒ごとに変わる値を入れると、読み上げ名とバーの登録内容が毎秒変わるため、秒数は含めない。
+const FETCH_TITLES: Partial<Record<ThreadFetchProgress["phase"], string>> = {
+  slow: "読み込み中",
+  stalled: "掲示板の応答待ち",
+  rateLimited: "アクセス制限が明けるのを待っています",
+};
 
 const THREAD_ONLY_REASON = "スレッドを開いているときに有効です";
 
@@ -207,6 +216,26 @@ const ThreadListAutoRefreshPanelContent: React.FC<ThreadListAutoRefreshPanelCont
   </>
 );
 
+/**
+ * 通信中だけ回る更新アイコン。
+ * 変更理由: 以前は追従中ずっと回していたため、応答を待たされていても動いて見えた。
+ * 通信は一瞬で終わることが多いので、途中で止めて飛ばず、1回転し終えてから止める。
+ */
+const FetchSpinner: React.FC<{ isFetching: boolean }> = ({ isFetching }) => {
+  const [isTurning, setIsTurning] = useState(isFetching);
+  if (isFetching && !isTurning) setIsTurning(true);
+  return (
+    <RefreshCw
+      size={13}
+      className={`auto-refresh-pause__spinner${isTurning ? " icon--spinning" : ""}`}
+      onAnimationIteration={() => {
+        if (!isFetching) setIsTurning(false);
+      }}
+      aria-hidden="true"
+    />
+  );
+};
+
 // -----------------------------------------------------------------------
 // ステータスバーアイテム本体
 // -----------------------------------------------------------------------
@@ -262,6 +291,11 @@ export const AutoRefreshStatusItem: React.FC = () => {
   const isStatusWaiting = panelKind === "thread" && isNextThreadWaiting;
   const isCheckingMainstream =
     panelKind === "thread" && isEnabled && !isPaused && isMainstreamChecking;
+  const fetchProgress = useThreadFetchProgress({
+    fetchKey: pauseKey,
+    threadUrl: viewPage.type === "thread" ? viewPage.threadUrl : "",
+    enabled: panelKind === "thread" && isEnabled && !isPaused,
+  });
   const statusAppearance = isStatusWaiting ? "waiting" : isStatusActive ? "active" : null;
   const canPauseFromIcon =
     panelKind === "thread" && isEnabled && (manuallyPaused || (isStatusActive && !isPaused));
@@ -281,11 +315,13 @@ export const AutoRefreshStatusItem: React.FC = () => {
         ? "スレッド自動更新: OFF"
         : isPaused
           ? `スレッド自動更新: 一時停止中（${manuallyPaused ? "手動" : "ポップアップ表示中"}, ${intervalSec}秒間隔）`
-          : isCheckingMainstream
-            ? `スレッド自動更新: 本流を確認中（同じ番組で勢いのあるスレを探しています, ${intervalSec}秒間隔）`
-            : canAutoScroll || isAutoScrolling
-              ? `スレッド自動更新: 追従中（${intervalSec}秒間隔）`
-              : `スレッド自動更新: 待機中（末尾から離れています, ${intervalSec}秒間隔）`
+          : FETCH_TITLES[fetchProgress.phase] != null
+            ? `スレッド自動更新: ${FETCH_TITLES[fetchProgress.phase]}（${intervalSec}秒間隔）`
+            : isCheckingMainstream
+              ? `スレッド自動更新: 本流を確認中（同じ番組で勢いのあるスレを探しています, ${intervalSec}秒間隔）`
+              : canAutoScroll || isAutoScrolling
+                ? `スレッド自動更新: 追従中（${intervalSec}秒間隔）`
+                : `スレッド自動更新: 待機中（末尾から離れています, ${intervalSec}秒間隔）`
       : !isEnabled
         ? "スレ一覧自動更新: OFF"
         : `スレ一覧自動更新: ON（${intervalSec}秒間隔）`;
@@ -320,11 +356,13 @@ export const AutoRefreshStatusItem: React.FC = () => {
     : panelKind === "thread" && isEnabled
       ? isPaused
         ? "一時停止中"
-        : isCheckingMainstream
-          ? "本流を確認中"
-          : canAutoScroll || isAutoScrolling
-            ? "追従中"
-            : "待機中"
+        : fetchProgress.label != null
+          ? fetchProgress.label
+          : isCheckingMainstream
+            ? "本流を確認中"
+            : canAutoScroll || isAutoScrolling
+              ? "追従中"
+              : "待機中"
       : null;
 
   return (
@@ -359,10 +397,10 @@ export const AutoRefreshStatusItem: React.FC = () => {
               aria-label={manuallyPaused ? "自動更新を再開" : "自動更新を一時停止"}
             >
               {!manuallyPaused && (
-                <RefreshCw
-                  size={13}
-                  className="icon--spinning auto-refresh-pause__spinner"
-                  aria-hidden="true"
+                <FetchSpinner
+                  isFetching={
+                    fetchProgress.phase !== "idle" && fetchProgress.phase !== "rateLimited"
+                  }
                 />
               )}
               {/* 一時停止中は押すと再開するので、停止の記号ではなく再生の記号を出す。 */}

@@ -97,6 +97,10 @@ export const TauriHttpClient: HttpClient = {
 
   fetchBinary: fetchTauriBinary,
 
+  // 変更理由: rate-limit.ts の記録は後回しにできる取得を控えるための目安で、上限も既定値も違う。
+  // 要求を実際に待たせているRust側の期限を使い、画面の残り秒数と再開の時刻を一致させる。
+  getRateLimitRemainingMs: (url) => invoke<number>("http_rate_limit_remaining_ms", { url }),
+
   async setupWriteHeaders(_formAction: string): Promise<void> {
     // Tauri版の書き込みは専用のRust transportがヘッダーを生成するため、
     // 通常のHTTPクライアントへ書き込み用の状態を持ち込まない。

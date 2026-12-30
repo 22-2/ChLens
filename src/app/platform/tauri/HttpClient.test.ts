@@ -58,6 +58,13 @@ describe("Tauri共有HTTPトランスポート", () => {
     expect([...new Uint8Array(response.body)]).toEqual([0, 1, 255]);
   });
 
+  it("要求を待たせているRust側の期限から、制限の残り時間を返す", async () => {
+    invokeMock.mockResolvedValue(45_000);
+    const url = "https://example.com/test/read.cgi/board/1/";
+    await expect(TauriHttpClient.getRateLimitRemainingMs?.(url)).resolves.toBe(45_000);
+    expect(invokeMock).toHaveBeenCalledWith("http_rate_limit_remaining_ms", { url });
+  });
+
   it("429の応答を受けたホストを制限中として記録する", async () => {
     resetRateLimitsForTest();
     invokeMock.mockResolvedValue({

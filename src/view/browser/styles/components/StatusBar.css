@@ -257,7 +257,12 @@
   padding-left: 0;
 }
 
-/* 動作中は回転を示し、操作可能なホバー・フォーカス時だけ停止アイコンに替える。 */
+/* 回転は通信中だけなので、短い更新でも動いたと分かり、次の更新までには止まる速さにする。 */
+.auto-refresh-pause__spinner.icon--spinning {
+  animation-duration: 1s;
+}
+
+/* 通常は更新アイコンを示し、操作可能なホバー・フォーカス時だけ停止アイコンに替える。 */
 .status-bar__btn .auto-refresh-pause__hover,
 .auto-refresh-pause:hover .auto-refresh-pause__spinner,
 .auto-refresh-pause:focus-visible .auto-refresh-pause__spinner {
