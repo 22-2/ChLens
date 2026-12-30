@@ -50,6 +50,7 @@ import {
   type ArchiveReplaySeekRequest,
   createArchiveReplayOverlayEventBus,
   hideArchiveReplayWindow,
+  openArchiveReplayWindow,
   requestArchiveReplayMainThread,
   subscribeArchiveReplayPreparationRequests,
   subscribeArchiveReplaySeekRequests,
@@ -516,6 +517,12 @@ export function ArchiveReplayWindow({
       });
       if (nextPosition === null) {
         setError("このレスは読み込み済みの再生範囲にありません");
+        if (request.background) {
+          // 再生窓が背後にあると、押しても何も起きないように見えるため、理由を見せる。
+          void openArchiveReplayWindow().catch((openError: unknown) => {
+            logger.error("移動できない理由を示す再生窓を表示できませんでした", openError);
+          });
+        }
         return;
       }
       setError(null);

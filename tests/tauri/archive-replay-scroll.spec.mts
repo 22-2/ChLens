@@ -158,3 +158,47 @@ test("ライブ再現でも末尾から離れると止まり、戻るボタン�
   await seekTo(replay, 260);
   await expect(post(260)).toBeInViewport();
 });
+
+test("レスのダブルクリックでその時刻へ移り、自動スクロールも再開する", async ({
+  tauri,
+  localBoard,
+}) => {
+  const page = tauri.page;
+  const replay = await startReplay(tauri, localBoard);
+  const line = page.locator(".thread-page__replay-position");
+  const post = (seconds: number) => page.getByText(`${seconds}秒の感想`, { exact: true });
+  const back = page.getByRole("button", { name: "再生位置へ戻る" });
+  const position = replay.getByRole("slider", { name: "過去実況の再生位置" });
+
+  await seekTo(replay, 20);
+  await expect(line).toContainText("12:00:20");
+  await replay.getByRole("button", { name: "再生", exact: true }).click();
+  await wheelThread(page, 2_500);
+  await expect(back).toBeVisible();
+  // 再生したまま、画面に見えている先のレスを選ぶ。
+  const target = await page.getByText(/^\d+秒の感想$/u).evaluateAll((posts) => {
+    const middle = window.innerHeight / 2;
+    const shown = posts.find((item) => item.getBoundingClientRect().top > middle);
+    return Number.parseInt(shown?.textContent ?? "", 10);
+  });
+  expect(target).toBeGreaterThan(40);
+  await post(target).dblclick({ timeout: 5_000 });
+  await expect(back).toHaveCount(0);
+  await replay.getByRole("button", { name: "停止", exact: true }).click();
+  const moved = Number(await position.inputValue());
+  expect(moved).toBeGreaterThanOrEqual(target);
+  expect(moved).toBeLessThan(target + 10);
+  await expect(line).toBeInViewport();
+  expect(await page.evaluate(() => window.getSelection()?.toString())).toBe("");
+
+  // 押し間違えても、1回で移動前の位置へ戻せる。
+  await replay.getByRole("button", { name: "移動前に戻る" }).click();
+  expect(Number(await position.inputValue())).toBeLessThan(target - 10);
+  await expect(line).toBeInViewport();
+
+  // IDは出現数の表示に使うため、続けて押しても再生位置を動かさない。
+  const before = await position.inputValue();
+  await page.locator(".thread-page__responses .res__id").first().dblclick();
+  await page.waitForTimeout(300);
+  expect(await position.inputValue()).toBe(before);
+});

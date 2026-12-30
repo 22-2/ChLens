@@ -67,7 +67,6 @@ import { ThreadLoadStatus } from "src/view/browser/pages/thread/ThreadLoadStatus
 import { ThreadPageNotices } from "src/view/browser/pages/thread/ThreadPageNotices";
 import { ThreadPageTopBar } from "src/view/browser/pages/thread/ThreadPageTopBar";
 import { useAutoRefreshReset } from "src/view/browser/pages/thread/use-auto-refresh-reset";
-import { useBlankAreaDoubleClickRefresh } from "src/view/browser/pages/thread/use-blank-area-double-click-refresh";
 import { useCommentOverlayHandoff } from "src/view/browser/pages/thread/use-comment-overlay-handoff";
 import { useCommentOverlaySync } from "src/view/browser/pages/thread/use-comment-overlay-sync";
 import { useImageBlurConfig } from "src/view/browser/pages/thread/use-image-blur-config";
@@ -80,6 +79,7 @@ import { useThreadBlurredResNums } from "src/view/browser/pages/thread/use-threa
 import { useThreadContextMenuHeader } from "src/view/browser/pages/thread/use-thread-context-menu-header";
 import { useThreadDebugState } from "src/view/browser/pages/thread/use-thread-debug-state";
 import { useThreadDisplayPause } from "src/view/browser/pages/thread/use-thread-display-pause";
+import { useThreadDoubleClick } from "src/view/browser/pages/thread/use-thread-double-click";
 import { useThreadExpiryStopHandlers } from "src/view/browser/pages/thread/use-thread-expiry-stop-handlers";
 import { useThreadFilterPinned } from "src/view/browser/pages/thread/use-thread-filter-default-open-setting";
 import { useThreadFilterModeToggle } from "src/view/browser/pages/thread/use-thread-filter-mode-toggle";
@@ -744,10 +744,13 @@ export const ThreadPage: React.FC<ThreadPageProps> = ({
     closePopupById,
   });
 
-  const handleDoubleClick = useBlankAreaDoubleClickRefresh({
+  const handleDoubleClick = useThreadDoubleClick({
+    isArchiveReplay,
+    threadUrl: page.threadUrl,
     canRefresh: threadCapabilities.canRefresh,
     viewWindow,
     requestManualRefresh,
+    toast,
   });
 
   const replayLine = useThreadReplayLine({

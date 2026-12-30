@@ -32,6 +32,8 @@ export const ARCHIVE_REPLAY_OVERLAY_EVENT_NAME = "chlens://archive-replay-overla
 export interface ArchiveReplaySeekRequest {
   threadUrl: string;
   responseNumber: number;
+  /** 再生窓を前に出さずに移動する。移動できないときだけ、理由を示すため前に出す。 */
+  background?: boolean;
 }
 
 export interface ArchiveReplayPrepareRequest {
@@ -122,7 +124,8 @@ export function isArchiveReplaySeekRequest(payload: unknown): payload is Archive
   return (
     isRecord(payload) &&
     isNonEmptyString(payload.threadUrl) &&
-    isPositiveInteger(payload.responseNumber)
+    isPositiveInteger(payload.responseNumber) &&
+    (payload.background === undefined || typeof payload.background === "boolean")
   );
 }
 
@@ -253,7 +256,7 @@ export async function requestArchiveReplaySeek(request: ArchiveReplaySeekRequest
     throw new TypeError("過去実況のシーク要求が不正です");
   }
   // 右クリック直後でも窓が背後に隠れないよう、通知前に表示とフォーカスを確定する。
-  await openArchiveReplayWindow();
+  if (!request.background) await openArchiveReplayWindow();
   await seekChannel.emit(request);
 }
 

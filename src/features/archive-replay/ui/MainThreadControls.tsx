@@ -56,6 +56,10 @@ export function MainThreadControls({
         />
         再生に合わせて自動スクロール
       </label>
+      <p className="archive-replay-window__note">
+        スレ画面のレスをダブルクリックすると、そのレスの時刻へ再生位置を移します。
+        {followMode === "live" ? "先のレスから選ぶときは「再生位置バー」に切り替えます。" : null}
+      </p>
     </div>
   );
 }

@@ -93,6 +93,23 @@ describe("過去実況操作窓のTauri platform", () => {
     );
   });
 
+  it("動画を見ながらの移動では、再生窓を前に出さずに送る", async () => {
+    const request = {
+      threadUrl: "https://example.com/test/read.cgi/live/1/",
+      responseNumber: 42,
+      background: true,
+    };
+    await requestArchiveReplaySeek(request);
+    expect(mocks.replayWindow.show).not.toHaveBeenCalled();
+    expect(mocks.replayWindow.setFocus).not.toHaveBeenCalled();
+    expect(mocks.emitTo).toHaveBeenCalledWith(
+      ARCHIVE_REPLAY_WINDOW_LABEL,
+      ARCHIVE_REPLAY_SEEK_EVENT_NAME,
+      request,
+    );
+    expect(isArchiveReplaySeekRequest({ ...request, background: "yes" })).toBe(false);
+  });
+
   it("準備要求を検証して窓の表示後に送る", async () => {
     const request = {
       version: 1 as const,

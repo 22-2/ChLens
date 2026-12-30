@@ -11,6 +11,13 @@ import { ArchiveReplayWindow } from "./ArchiveReplayWindow";
 const getThreadMock = vi.hoisted(() => vi.fn());
 const mainThreadSyncPublisher = vi.hoisted(() => vi.fn<() => Promise<void>>());
 const loadCmEpisodesMock = vi.hoisted(() => vi.fn());
+const openReplayWindowMock = vi.hoisted(() => vi.fn<() => Promise<void>>());
+
+// 窓の表示はTauriの窓に依存するため、表示の要求だけを確認する。
+vi.mock("../platform", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../platform")>()),
+  openArchiveReplayWindow: openReplayWindowMock,
+}));
 
 vi.mock("src/features/archive-replay/browser/edge-archive-source", () => ({
   fetchEdgeArchive: vi.fn(),
@@ -55,6 +62,8 @@ describe("過去実況再生ウィンドウ", () => {
     getThreadMock.mockReset();
     loadCmEpisodesMock.mockReset();
     loadCmEpisodesMock.mockResolvedValue([]);
+    openReplayWindowMock.mockReset();
+    openReplayWindowMock.mockResolvedValue(undefined);
     mainThreadSyncPublisher.mockReset();
     mainThreadSyncPublisher.mockResolvedValue(undefined);
     getThreadMock.mockResolvedValue({
@@ -704,6 +713,18 @@ describe("過去実況再生ウィンドウ", () => {
     expect(mainThreadSyncPublisher).toHaveBeenLastCalledWith(
       expect.not.objectContaining({ scroll: expect.anything() }),
     );
+
+    // 再生窓を前に出さない移動でも、できないときは理由が見えるように窓を出す。
+    expect(openReplayWindowMock).not.toHaveBeenCalled();
+    act(() =>
+      requestSeek?.({
+        threadUrl: "https://example.com/thread-a/",
+        responseNumber: 999,
+        background: true,
+      }),
+    );
+    expect(openReplayWindowMock).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("このレスは読み込み済みの再生範囲にありません")).toBeInTheDocument();
   });
 
   it("取得に失敗したスレを画面に示し、読めたスレだけで再生を準備する", async () => {

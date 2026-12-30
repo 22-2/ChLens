@@ -18,7 +18,6 @@ import React, { useCallback, useEffect, useRef } from "react";
 import { createLogger } from "src/app/logger";
 import { isTauriRuntime } from "src/app/platform/runtime";
 import { stringifyNgDslValue } from "src/core/ng/ngDsl";
-import { requestArchiveReplaySeek } from "src/features/archive-replay/platform";
 import {
   discardLoadedImages,
   filterLoadedImageUrls,
@@ -35,6 +34,7 @@ import {
   createResMenuTarget,
   type ResMenuTarget,
 } from "src/view/browser/components/ResContextMenuTarget";
+import { requestReplaySeekToResponse } from "src/view/browser/pages/thread/request-replay-seek";
 import {
   getAutoRefreshPageKey,
   isAutoRefreshEnabledForPage,
@@ -311,19 +311,10 @@ export function useThreadResContextMenu({
                 label: "この位置まで過去実況を再生",
                 icon: <SkipForward size={14} />,
                 onSelect: () => {
-                  // 変更理由: 再生窓とThreadViewは別WebViewなので、レスのDOM位置ではなく
-                  // スレURLと絶対レス番号を渡して、読み込み済みタイムライン側で時刻へ変換する。
-                  void requestArchiveReplaySeek({
-                    threadUrl: page.threadUrl,
-                    responseNumber: targetRes.num,
-                  }).catch((error: unknown) => {
-                    logger.error("ThreadViewからのシーク要求に失敗しました", {
-                      threadUrl: page.threadUrl,
-                      responseNumber: targetRes.num,
-                      error,
-                    });
-                    toast.error("過去実況再生窓へ移動できませんでした");
-                  });
+                  requestReplaySeekToResponse(
+                    { threadUrl: page.threadUrl, responseNumber: targetRes.num },
+                    toast,
+                  );
                 },
               },
               { id: "sep-archive-replay", separator: true },
