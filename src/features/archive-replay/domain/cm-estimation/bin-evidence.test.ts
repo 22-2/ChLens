@@ -68,6 +68,53 @@ describe("5秒ごとの根拠", () => {
     expect(evidence[30].evidence.some((item) => item.kind === "absent")).toBe(true);
   });
 
+  it("CMの内容への言及はCM入りの根拠にせず、「CM開け」は明けの根拠にする", () => {
+    const evidence = evidenceOf(
+      [
+        ...chatter(0, 300),
+        say(100, "CMで聞いたセリフ多いな", "user0001"),
+        say(200, "CM開けた", "user0002"),
+      ],
+      300,
+    );
+    expect(evidence[20].enter).toBe(0);
+    expect(evidence[40].enter).toBe(0);
+    expect(evidence[40].evidence).toContainEqual({ scale: "exit", kind: "return-cue", weight: 1 });
+  });
+
+  it("OPの始まりから約90秒後の落ち込みだけを、OPの終わりとしてCM入りに加点する", () => {
+    const opening = ["a", "b", "c"].map((id, index) => say(60 + index, "OPすき", `${id}op00001`));
+    const kindsAt = (dropAt: number, reactions: CmPostFeatures[]) =>
+      evidenceOf(
+        [
+          ...chatter(0, dropAt, 2),
+          ...reactions,
+          ...chatter(dropAt, dropAt + 60).filter((_, index) => index % 4 === 0),
+          ...chatter(dropAt + 60, 500, 2),
+        ],
+        500,
+      ).flatMap((bin) => bin.evidence.filter((item) => item.kind === "opening-end"));
+    expect(kindsAt(150, opening)).toEqual([{ scale: "enter", kind: "opening-end", weight: 0.5 }]);
+    // 曲の途中や、終わってしばらく後の落ち込みは、OPの終わりとみなさない。
+    expect(kindsAt(100, opening)).toEqual([]);
+    expect(kindsAt(260, opening)).toEqual([]);
+    // 1人の反応では、OPが流れたと決めない。
+    expect(kindsAt(150, opening.slice(0, 1))).toEqual([]);
+  });
+
+  it("EDへの反応の集中を、最初の反応の位置で1回だけCM明けに加点する", () => {
+    const starts = evidenceOf(
+      [
+        ...chatter(0, 400),
+        ...["a", "b", "c", "d"].map((id, index) => say(202 + index * 3, "EDすき", `${id}ed00001`)),
+        ...["e", "f", "g"].map((id, index) => say(240 + index, "神ED", `${id}ed00001`)),
+        say(320, "EDすき", "late0001"),
+      ],
+      400,
+    ).filter((bin) => bin.evidence.some((item) => item.kind === "ending-start"));
+    expect(starts.map((bin) => bin.startSeconds)).toEqual([200]);
+  });
+
   it("OP・EDへの反応の集中を本編として保護する", () => {
     const evidence = evidenceOf(
       [

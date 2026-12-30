@@ -138,7 +138,7 @@ describe("過去回の定型文の集計", () => {
         phraseKey: "opすき",
         startSeconds: 50,
         firstSeconds: 60,
-        cues: ["music"],
+        cues: ["music", "opening"],
         before60: 0,
         after60: 5,
       },

@@ -17,9 +17,21 @@ const ABSENT_PATTERN =
 // 「CMみたい」「CMかよ」は本編の演出への比喩で、CMの開始根拠にならない。
 const FIGURATIVE_PATTERN =
   /cm\s*(?:みたい|っぽ|ぽい|かよ|かと思|風|ふう)|(?:の|な)\s*cm\s*(?:か|だ|じゃん)/;
+// 「CMで聞いた」「そのままCM入りそう」は本編中にも出るため、CMに入った手がかりにしない。
+// 「CMの間にトイレ」はCM入りで書かれるので、番組への注文の形だけを除く。
+const MENTION_PATTERN =
+  /cm\s*(?:で\s*(?:聞|きい|見た|みた|見る|みる|流れ|知っ)|要素|(?:も|が)?\s*あったのに|に?\s*(?:入り|はいり|行き|いき)そう|の?間に.*(?:とけ|といて|ておけ|ておいて))/;
+// 「明け」の誤変換。意味は明けと同じだが、基準版の出力を変えないよう return とは分ける。
+const REOPEN_PATTERN = /cm\s*(?:開け|空け)/;
 const DURING_PATTERN = /cm\s*(?:長|なが|多|おお|中|ばっか|ばかり|連続)/;
-const MUSIC_PATTERN =
-  /(?<![a-z])(?:op|ed)(?![a-z])\s*(?:すき|好き|いい|良い|神|最高|きた|来た|はじま)|(?:神|良|いい)\s*(?:op|ed)(?![a-z])|踊って|おどって/;
+const songPattern = (name: string) =>
+  new RegExp(
+    `(?<![a-z])${name}(?![a-z])\\s*(?:すき|好き|いい|良い|神|最高|きた|来た|はじま)|(?:神|良|いい)\\s*${name}(?![a-z])`,
+  );
+const MUSIC_PATTERN = new RegExp(`${songPattern("(?:op|ed)").source}|踊って|おどって`);
+// 曲の始まりに集中する反応。CMはOPの後とEDの前に入りやすいため、どちらの曲かを分ける。
+const OPENING_PATTERN = songPattern("op");
+const ENDING_PATTERN = songPattern("ed");
 const EYECATCH_PATTERN = /アイキャッチ/;
 // 「Bパートきたら起こして」のような仮定は、まだ始まっていない場面の発言。
 const PART_START_PATTERN =
@@ -38,6 +50,8 @@ export function classifyCmCues(text: string): CmCue[] {
   const cues: CmCue[] = [];
   if (CM_PATTERN.test(normalized)) cues.push(classifyCmMention(normalized));
   if (MUSIC_PATTERN.test(normalized)) cues.push("music");
+  if (OPENING_PATTERN.test(normalized)) cues.push("opening");
+  if (ENDING_PATTERN.test(normalized)) cues.push("ending");
   const partCue = classifyPartMention(normalized);
   if (partCue) cues.push(partCue);
   if (SPONSOR_PATTERN.test(normalized)) cues.push("sponsor");
@@ -55,6 +69,8 @@ function classifyCmMention(normalized: string): CmCue {
   if (RETURN_PATTERN.test(normalized)) return "return";
   if (ABSENT_PATTERN.test(normalized)) return "absent";
   if (FIGURATIVE_PATTERN.test(normalized)) return "figurative";
+  if (REOPEN_PATTERN.test(normalized)) return "reopen";
+  if (MENTION_PATTERN.test(normalized)) return "mention";
   if (DURING_PATTERN.test(normalized)) return "during";
   return "cm";
 }

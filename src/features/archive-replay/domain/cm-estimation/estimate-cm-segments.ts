@@ -1,4 +1,4 @@
-import { binCmPosts } from "./binning";
+import { binCmPosts, type CmBin } from "./binning";
 import { type CmTimeRange, detectCmCoverage, overlapsUnobserved } from "./coverage";
 import { scoreCmBins } from "./scoring";
 import { detectCmSurges } from "./surge";
@@ -8,6 +8,14 @@ import {
   type CmSegment,
   DEFAULT_CM_ESTIMATION_PARAMS,
 } from "./types";
+
+/**
+ * 改善版のために分けた発言も、基準版ではCMへの言及としてまとめて数える。
+ * 改善版と比べる土台なので、発言の分類を直しても基準版の出力は変えない。
+ */
+function hasCmMention({ cues }: CmBin): boolean {
+  return cues.cm + cues.mention + cues.reopen > 0;
+}
 
 /** 手がかりを芯にし、復帰の反応・レスの急増・勢いの回復のいずれかまでを候補にする。 */
 export function estimateCmSegments(
@@ -26,7 +34,7 @@ export function estimateCmSegments(
   let index = 0;
   while (index < bins.length) {
     const core = bins[index];
-    const strong = core.cues.cm > 0 || core.cues.sponsor > 0;
+    const strong = hasCmMention(core) || core.cues.sponsor > 0;
     const drop = core.activityRatio !== null && core.activityRatio <= params.activityDropRatio;
     if (!strong && !drop) {
       index++;
@@ -70,7 +78,7 @@ export function estimateCmSegments(
         hasRecovery = true;
         break;
       }
-      if (bin.cues.cm > 0) {
+      if (hasCmMention(bin)) {
         reasons.add("cue-cm");
         confidence = Math.max(confidence, params.cueConfidence);
       }

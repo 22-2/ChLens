@@ -21,6 +21,8 @@ const KIND_LABELS: Record<CmEvidenceKind, string> = {
   "known-ad-phrase": "過去回で広告と確認した文",
   music: "OP・EDへの反応",
   "music-burst": "OP・EDへの反応の集中",
+  "opening-end": "OPの終わり",
+  "ending-start": "EDの始まり",
   "known-program-phrase": "過去回で本編と確認した文",
   "line-repeat": "台詞の復唱",
 };

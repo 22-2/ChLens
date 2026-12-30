@@ -46,7 +46,7 @@ describe("CM記録の書き出し", () => {
     for (const secret of ["架空", "この回に出ない", "anon"]) expect(json).not.toContain(secret);
 
     const record = JSON.parse(json) as CmExportedRecord;
-    expect(record.version).toBe(3);
+    expect(record.version).toBe(4);
     expect(record.dictionaries).toHaveLength(1);
     const [dictionary] = record.dictionaries!;
     expect(dictionary).toMatchObject({ scope: "others", episodeCount: 2, programPhrases: [] });

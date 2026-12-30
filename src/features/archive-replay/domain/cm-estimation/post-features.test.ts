@@ -39,9 +39,24 @@ describe("CMの発言分類", () => {
     expect(classifyCmCues("柔軟剤のCMみたい")).toEqual(["figurative"]);
   });
 
+  it("CMの内容や予定への言及を、CM入りと分ける", () => {
+    expect(classifyCmCues("CMで聞いたセリフ多いな")).toEqual(["mention"]);
+    expect(classifyCmCues("CMの間に着替えといてくれ")).toEqual(["mention"]);
+    expect(classifyCmCues("CMあったのにまだ着替えてる")).toEqual(["mention"]);
+    expect(classifyCmCues("CM要素")).toEqual(["mention"]);
+    expect(classifyCmCues("そのままCM入りそう")).toEqual(["mention"]);
+    // CM中の行動を書いただけの発言は、CMに入った手がかりとして残す。
+    expect(classifyCmCues("CMの間にトイレ")).toEqual(["cm"]);
+  });
+
+  it("「CM開け」をCM明けの表記揺れとして、CM入りと分ける", () => {
+    expect(classifyCmCues("CM開けてもまだ踊る気か")).toEqual(["reopen"]);
+    expect(classifyCmCues("CM空けた")).toEqual(["reopen"]);
+  });
+
   it("OP・EDへの反応を楽曲として分類し、英単語の一部は拾わない", () => {
-    expect(classifyCmCues("OPすき")).toEqual(["music"]);
-    expect(classifyCmCues("神ED")).toEqual(["music"]);
+    expect(classifyCmCues("OPすき")).toEqual(["music", "opening"]);
+    expect(classifyCmCues("神ED")).toEqual(["music", "ending"]);
     expect(classifyCmCues("ここワイも踊ってる")).toEqual(["music"]);
     expect(classifyCmCues("speed落ちた")).toEqual([]);
   });

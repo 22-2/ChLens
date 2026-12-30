@@ -25,7 +25,7 @@ function createRecord(overrides: Partial<CmExportedRecord> = {}): CmExportedReco
     ...chatter(361, 840, 2),
   ];
   return {
-    version: 3,
+    version: 4,
     durationSeconds: 1200,
     // 書き出しと同じく、連番に置き換えてJSONを往復させる。
     posts: JSON.parse(JSON.stringify(anonymizeCmPostFeatures(posts))) as CmPostFeatures[],

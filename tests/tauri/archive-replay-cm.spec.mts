@@ -127,7 +127,7 @@ test("改善版の候補を訂正・承認・却下し、推定し直しても�
   const exported = await readFile(await download.path(), "utf8");
   const record = JSON.parse(exported) as { posts: { cues: string[] }[] };
   expect(record).toMatchObject({
-    version: 3,
+    version: 4,
     durationSeconds: 900,
     segments: [corrected],
     constraints: [{ source: "stream-length", totalCmSeconds: 120 }],

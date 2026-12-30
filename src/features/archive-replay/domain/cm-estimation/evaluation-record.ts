@@ -36,12 +36,12 @@ export interface CmRecordScore {
 }
 
 /** 版1には投稿者・定型文・スレの関係がなく、改善版の推定を再現できない。 */
-const SUPPORTED_VERSIONS: readonly number[] = [2, 3];
+const SUPPORTED_VERSIONS: readonly number[] = [2, 3, 4];
 
 /** 同じ入力と同じ範囲で、基準版・改善版の提案と全候補を採点する。 */
 export function scoreCmRecord(record: CmExportedRecord, review: CmReview): CmRecordScore[] {
   if (!SUPPORTED_VERSIONS.includes(record.version)) {
-    throw new RangeError(`CM記録の版${record.version}は採点できません（対応: 版2・版3）`);
+    throw new RangeError(`CM記録の版${record.version}は採点できません（対応: 版2〜版4）`);
   }
   for (const range of [...review.truth, ...review.confirmed, ...(review.unconfirmed ?? [])]) {
     if (!(range.startSeconds >= 0 && range.startSeconds < range.endSeconds)) {

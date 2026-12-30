@@ -18,6 +18,8 @@ export interface CmExportedDictionary {
 /** 「CM記録を書き出す」のファイル。 */
 export interface CmExportedRecord {
   /**
+   * 版4: OPとEDのどちらへの反応か、CMの内容への言及と「CM開け」を分けて残す。
+   * 版3以前の記録からは復元できないため、OPの終わりとEDの始まりは根拠にならない。
    * 版3: アイキャッチ・後半の開始・パートへの感想を分けて残す。
    * 版2の part からは発言の種類を復元できないため、推定では弱い根拠として扱う。
    * dictionaries は後から足した任意の項目で、読む側が無視しても元の意味は変わらない。
@@ -57,7 +59,7 @@ export function createCmExportedRecord(source: CmExportSource): CmExportedRecord
   const toIndexes = (phrases: Iterable<string>) =>
     [...phrases].flatMap((phrase) => indexes.get(phrase) ?? []);
   return {
-    version: 3,
+    version: 4,
     durationSeconds: source.durationSeconds,
     posts,
     segments: source.segments.map(({ startSeconds, endSeconds }) => ({ startSeconds, endSeconds })),

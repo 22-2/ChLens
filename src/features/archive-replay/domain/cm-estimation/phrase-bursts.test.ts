@@ -58,6 +58,6 @@ describe("定型文の集中", () => {
     const bursts = detectPhraseBursts([...at(60), ...at(1500)]);
     expect(bursts.map((burst) => burst.firstSeconds)).toEqual([60, 1500]);
     expect(bursts.every((burst) => burst.occurrences === 2)).toBe(true);
-    expect(bursts[0].cues).toEqual(["music"]);
+    expect(bursts[0].cues).toEqual(["music", "opening"]);
   });
 });

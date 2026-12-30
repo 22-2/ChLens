@@ -1,4 +1,4 @@
-import type { CmBinEvidence, CmEvidenceKind } from "./bin-evidence";
+import { type CmBinEvidence, type CmEvidenceKind, countLikelihood } from "./bin-evidence";
 import { type CmCoverage, overlapsUnobserved } from "./coverage";
 import type { CmSurge } from "./surge";
 
@@ -11,6 +11,18 @@ export interface CmCandidateParams {
   seedBoundaryThreshold: number;
   /** 区間の芯とみなすCM中の得点の下限。 */
   seedThreshold: number;
+  /**
+   * OPの終わりから、勢いの立ち上がりだけの弱い明けまでに必要な長さ。
+   * OPの後のCMは60秒以上が多く、短い区間はCM中の小さな盛り上がりで切れたものが多い。境界の誤差を引いた値にする。
+   */
+  openingMinSeconds: number;
+  /**
+   * EDの直前をCMとみなす、直前の本編に対する区間全体の勢いの比の上限。
+   * EDの前にCMがない回も多く、本編の終盤の一時的な落ち込みと、枠全体の静けさを区別する。
+   */
+  endingQuietRatio: number;
+  /** 勢いの落ち込みだけを入りの根拠にして、EDの直前をCMとみなす長さの上限。長い区間は本編の終盤を巻き込みやすい。 */
+  endingMaxSeconds: number;
   /** 発言でCM入りを知った場合の遅れ。落ち込みやアイキャッチで知った場合は補正しない。 */
   cueStartLeadSeconds: number;
   endLeadSeconds: number;
@@ -40,6 +52,9 @@ export const DEFAULT_CM_CANDIDATE_PARAMS: CmCandidateParams = {
   boundaryThreshold: 0.8,
   seedBoundaryThreshold: 0.4,
   seedThreshold: 0.5,
+  openingMinSeconds: 50,
+  endingQuietRatio: 0.6,
+  endingMaxSeconds: 120,
   cueStartLeadSeconds: 15,
   endLeadSeconds: 5,
   insideCommercialWeight: 1,
@@ -56,6 +71,11 @@ export const DEFAULT_CM_CANDIDATE_PARAMS: CmCandidateParams = {
 
 /** 前後の1窓あたりの件数がこれ未満なら、勢いの差を比べない。 */
 const MIN_CONTRAST_COUNT = 1;
+
+/** EDの始まりから、この窓の数（15秒）以内に終わる区間を、EDの直前の区間とみなす。 */
+const ENDING_NEAR_BINS = 3;
+/** 対数尤度比の2倍がこれ以上なら、偶然の揺れとは考えにくい（自由度1のカイ二乗分布の1%点）。 */
+const SIGNIFICANT_DROP = 6.63;
 
 export interface CmCandidate {
   startSeconds: number;
@@ -108,9 +128,13 @@ export function generateCmCandidates(
 
   evidence.forEach((_, index) => {
     if (isStart(index, params.boundaryThreshold)) {
+      // OPの終わりは曲の位置で裏付けられているため、勢いの立ち上がりだけの弱い明けとも組み合わせる。
+      const threshold = hasKind(evidence[index], "enter", "opening-end")
+        ? params.seedBoundaryThreshold
+        : params.boundaryThreshold;
       let usable = false;
       for (let end = index + minBins; end <= index + maxBins && end < evidence.length; end++) {
-        if (!isEnd(end, params.boundaryThreshold)) continue;
+        if (!isEnd(end, threshold)) continue;
         usable = addPair(index, end, "forward") || usable;
       }
       if (!usable) addPair(index, -1, "forward");
@@ -155,7 +179,12 @@ const SPOKEN_END_KINDS: ReadonlySet<CmEvidenceKind> = new Set([
   "return-cue",
   "eyecatch",
   "part-start",
+  "ending-start",
 ]);
+
+function hasKind(bin: CmBinEvidence, scale: "enter" | "exit", kind: CmEvidenceKind): boolean {
+  return bin.evidence.some((item) => item.scale === scale && item.kind === kind);
+}
 
 /** 勢いの変化がなくても、明けの発言だけで境界とみなせるか。向きのわからないアイキャッチは含めない。 */
 function isSpokenEnd(bin: CmBinEvidence, threshold: number): boolean {
@@ -221,6 +250,31 @@ function buildCandidate(
   );
   // 探索の幅は窓の数で測るため、反応の遅れを補正すると上限を超えることがある。補正後の長さで判定する。
   if (endSeconds - startSeconds > params.maxSegmentSeconds) return null;
+  if (
+    hasStart &&
+    hasEnd &&
+    hasKind(startBin, "enter", "opening-end") &&
+    evidence[endIndex].exit < params.boundaryThreshold &&
+    (endIndex - startIndex) * binSeconds < params.openingMinSeconds
+  ) {
+    return null;
+  }
+  // EDへの反応は曲の始まりに集中してすぐ引くため、EDの直後の落ち込みは次のCM入りとみなさない。
+  // 反応は少し遅れて集まるため、EDの始まりの直前で終わる区間も、EDの直前の区間として扱う。
+  const endsAtEnding =
+    hasEnd &&
+    evidence
+      .slice(endIndex, endIndex + ENDING_NEAR_BINS)
+      .some((bin) => hasKind(bin, "exit", "ending-start"));
+  // 入りを発言などで確かめられず、勢いの落ち込みだけが頼りの場合に限って確かめる。
+  if (
+    hasStart &&
+    endsAtEnding &&
+    startBin.enter < params.boundaryThreshold &&
+    !isQuietBeforeEnding(evidence, binSeconds, startIndex, endIndex, params)
+  ) {
+    return null;
+  }
   const inside = evidence.slice(startIndex, Math.max(startIndex + 1, endIndex));
   const meanCommercial = mean(inside.map((bin) => bin.commercial));
   const meanProgram = mean(inside.map((bin) => bin.program));
@@ -234,11 +288,11 @@ function buildCandidate(
   // 明けの直後にまた落ち込む、入りの直前に急増があるという境界は、広告中の盛り上がりで
   // 区間を割った可能性が高い。最初の急増で打ち切らず、長い候補と比べられるよう減点する。
   const reentry =
-    (hasEnd ? maxOf(evidence, endIndex + 1, endIndex + 4, "enter") : 0) +
+    (hasEnd && !endsAtEnding ? maxOf(evidence, endIndex + 1, endIndex + 4, "enter") : 0) +
     (hasStart ? maxOf(evidence, startIndex - 3, startIndex, "exit") : 0);
   const { quietness, balanced } =
     hasStart && hasEnd
-      ? measureQuietness(evidence, binSeconds, startIndex, endIndex, params)
+      ? measureQuietness(evidence, binSeconds, startIndex, endIndex, endsAtEnding, params)
       : { quietness: 0, balanced: false };
   const [quietFrom, quietTo] = params.quietLengthSeconds;
   const contrast =
@@ -294,6 +348,34 @@ function buildCandidate(
 }
 
 /**
+ * EDの直前の区間が、CM枠といえる長さと静けさか。
+ * 書き込みの少ない回では数件の揺れで勢いの比が大きく動くため、偶然では説明しにくい減り方かも確かめる。
+ */
+function isQuietBeforeEnding(
+  evidence: readonly CmBinEvidence[],
+  binSeconds: number,
+  startIndex: number,
+  endIndex: number,
+  params: CmCandidateParams,
+): boolean {
+  if ((endIndex - startIndex) * binSeconds > params.endingMaxSeconds) return false;
+  const span = Math.round(params.contrastWindowSeconds / binSeconds);
+  const before = evidence.slice(Math.max(0, startIndex - span), startIndex);
+  const inside = evidence.slice(startIndex, endIndex);
+  if (!before.length || ![...before, ...inside].every((bin) => bin.observed)) return false;
+  const beforeCount = sumOf(before.map((bin) => bin.count));
+  const insideCount = sumOf(inside.map((bin) => bin.count));
+  const beforeRate = beforeCount / before.length;
+  if (insideCount / inside.length > beforeRate * params.endingQuietRatio) return false;
+  // 前と中の勢いが同じと考えた場合との対数尤度比（ポアソン分布）。
+  const pooledRate = (beforeCount + insideCount) / (before.length + inside.length);
+  const likelihood =
+    countLikelihood(beforeCount, pooledRate * before.length) +
+    countLikelihood(insideCount, pooledRate * inside.length);
+  return likelihood * 2 >= SIGNIFICANT_DROP;
+}
+
+/**
  * 区間の中が前後よりどれだけ静かかを -1〜1 で返す。比べられない場合は 0。
  * balanced は、前と後の勢いが同程度で、どちらも本編とみなせるか。
  * 5秒ごとの落ち込みだけでは、CMの話題が続くだけの本編や、EDの盛り上がりをまたぐ区間と区別できない。
@@ -304,6 +386,7 @@ function measureQuietness(
   binSeconds: number,
   startIndex: number,
   endIndex: number,
+  endsAtEnding: boolean,
   params: CmCandidateParams,
 ): { quietness: number; balanced: boolean } {
   const unknown = { quietness: 0, balanced: false };
@@ -312,7 +395,9 @@ function measureQuietness(
   const before = meanCount(evidence, startIndex - span, startIndex);
   const after = meanCount(evidence, endIndex, endIndex + span);
   if (inside === null || (before === null && after === null)) return unknown;
-  const outside = Math.min(before ?? Infinity, after ?? Infinity);
+  // EDの間はCM中と同じくらい静かなことが多く、谷の後ろ側にならない。曲の位置で明けがわかるため前とだけ比べる。
+  const outside =
+    endsAtEnding && before !== null ? before : Math.min(before ?? Infinity, after ?? Infinity);
   // 前後の件数が少ないと、数件の増減で比が大きく動くため比べない。
   if (outside < MIN_CONTRAST_COUNT) return unknown;
   const difference = (params.contrastRatio - inside / outside) / params.contrastRatio;
@@ -356,5 +441,9 @@ function unique<T>(values: readonly T[]): T[] {
 }
 
 function mean(values: readonly number[]): number {
-  return values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : 0;
+  return values.length ? sumOf(values) / values.length : 0;
+}
+
+function sumOf(values: readonly number[]): number {
+  return values.reduce((sum, value) => sum + value, 0);
 }

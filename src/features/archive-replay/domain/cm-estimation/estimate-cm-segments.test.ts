@@ -21,6 +21,18 @@ describe("CM区間の推定", () => {
     ]);
   });
 
+  it("改善版のために分けたCMへの言及も、基準版では従来どおりCMの手がかりに数える", () => {
+    const starts = ["CM入った", "CMで聞いたセリフ多いな", "CM開けた"].map((text) =>
+      estimateCmSegments(
+        [extractCmPostFeatures(40, text), extractCmPostFeatures(90, "CM明け")],
+        120,
+      ).map(({ startSeconds, endSeconds, reasons }) => ({ startSeconds, endSeconds, reasons })),
+    );
+    expect(starts[0]).toHaveLength(1);
+    expect(starts[1]).toEqual(starts[0]);
+    expect(starts[2]).toEqual(starts[0]);
+  });
+
   it("復帰の語がなくても、本編へ戻ったときのレスの急増を終了の根拠にする", () => {
     const posts = [
       ...range(0, 40).map((offset) => extractCmPostFeatures(offset + 0.5, "本文")),

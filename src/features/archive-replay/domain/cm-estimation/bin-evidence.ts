@@ -27,6 +27,8 @@ export type CmEvidenceKind =
   | "known-ad-phrase"
   | "music"
   | "music-burst"
+  | "opening-end"
+  | "ending-start"
   | "known-program-phrase"
   | "line-repeat";
 
@@ -81,6 +83,12 @@ export interface CmEvidenceParams {
   knownAdOpening: number;
   music: number;
   musicBurst: number;
+  /** OPが終わる頃の勢いの落ち込み。CMを挟まず本編へ続く回もあるため、落ち込みとそろったときだけ加点する。 */
+  openingEnd: number;
+  /** EDの始まり。直前にCMがない回もあり、組み合わせる入りの根拠と区間の静けさで見分ける。 */
+  endingStart: number;
+  /** この人数が続けてOP・EDへ反応したら、曲が始まったとみなす。 */
+  songMinAuthors: number;
   knownProgramPhrase: number;
   lineRepeat: number;
   /** 前後30秒の勢いの比がこれ以下なら、CM入りの落ち込みとみなす。 */
@@ -118,6 +126,9 @@ export const DEFAULT_CM_EVIDENCE_PARAMS: CmEvidenceParams = {
   knownAdOpening: 1,
   music: 0.6,
   musicBurst: 1.5,
+  openingEnd: 0.5,
+  endingStart: 1,
+  songMinAuthors: 3,
   knownProgramPhrase: 1.5,
   lineRepeat: 0.6,
   dropEdgeRatio: 0.6,
@@ -147,6 +158,15 @@ export interface CmEvidenceInput {
 }
 
 const EDGE_BINS = 6;
+/** 曲の始まりへの反応をまとめて数える窓の数（15秒）。 */
+const SONG_BINS = 3;
+/** 同じ曲への反応は曲が終わる頃まで続く。この秒数以上途切れるまでは、別の曲の始まりとみなさない。 */
+const SONG_GAP_SECONDS = 120;
+/**
+ * OPの始まりへの反応から、OPの終わりまでの秒数の範囲。
+ * 曲は約90秒だが、反応の遅れや、曲の後に題名・提供の表示が続く分だけ幅を持たせる。
+ */
+const OPENING_END_SECONDS = [70, 130] as const;
 /** 同じ広告の文がこの秒数以上途切れたら、別のCMへの反応とみなす。 */
 const OPENING_GAP_SECONDS = 60;
 
@@ -201,12 +221,17 @@ export function scoreCmEvidence(
     }
     return 0;
   };
+  const endingStarts = findSongStarts(bins, "ending", binSeconds, params.songMinAuthors);
+  // 楽曲の保護は窓を先読みして付ける。EDの直前はCMが多いため、曲が始まる前のCMまで本編として守らない。
+  const isBeforeEnding = (index: number) =>
+    endingStarts.some((start) => start - SONG_BINS <= index && index < start);
   bins.forEach((bin, index) => {
     if (!bin.observed) return;
     // 投稿は場面より遅れるため、同じ窓と次の窓の発言をまとめて数える。
     const near = bins.slice(index, index + 2);
     add(index, "enter", "enter-cue", params.enterCue * authorWeight(near, "cm"));
-    add(index, "exit", "return-cue", params.returnCue * authorWeight(near, "return"));
+    const returnAuthors = authorWeight(near, "return") + authorWeight(near, "reopen");
+    add(index, "exit", "return-cue", params.returnCue * Math.min(params.authorCap, returnAuthors));
     const resumeAuthors = authorWeight(near, "resume");
     // 「きた」1件では再開と決めず、複数人の反応がそろったときだけ弱く加点する。
     if (resumeAuthors >= 2) add(index, "exit", "resume", params.resume * resumeAuthors);
@@ -237,7 +262,7 @@ export function scoreCmEvidence(
     }
     // 楽曲への反応は「神ED」1件では保護を確定しない。15秒で2人以上そろったときだけ加点する。
     const music = authorWeight(bins.slice(index, index + 3), "music");
-    if (music >= 2) add(index, "program", "music", params.music * music);
+    if (music >= 2 && !isBeforeEnding(index)) add(index, "program", "music", params.music * music);
 
     // 前後30秒の比は境界の手前から閾値を超えるため、変化が最も確からしい窓だけを境界にする。
     if (isDrop(index)) add(index, "enter", "drop-edge", params.dropEdge);
@@ -253,6 +278,22 @@ export function scoreCmEvidence(
 
   for (const surge of input.surges) {
     add(Math.floor(surge.onsetSeconds / binSeconds), "exit", "surge", params.surge);
+  }
+
+  // CMはOPの直後とEDの直前に入りやすい。曲の位置を、勢いだけでは決め切れない境界の裏付けに使う。
+  for (const start of findSongStarts(bins, "opening", binSeconds, params.songMinAuthors)) {
+    const [from, to] = OPENING_END_SECONDS.map(
+      (seconds) => start + Math.round(seconds / binSeconds),
+    );
+    let end: number | undefined;
+    for (let index = from; index <= Math.min(to, bins.length - 1); index++) {
+      if (!isDrop(index)) continue;
+      if (end === undefined || edges[index]!.change < edges[end]!.change) end = index;
+    }
+    if (end !== undefined) add(end, "enter", "opening-end", params.openingEnd);
+  }
+  for (const start of endingStarts) {
+    add(start, "exit", "ending-start", params.endingStart);
   }
 
   const musicRanges = findMusicRanges(input.bursts);
@@ -284,6 +325,7 @@ export function scoreCmEvidence(
     }
     if (burst.cues.includes("music")) {
       for (let index = first; index <= last; index++) {
+        if (isBeforeEnding(index)) continue;
         add(index, "program", "music-burst", params.musicBurst);
       }
       continue;
@@ -299,6 +341,30 @@ export function scoreCmEvidence(
     }
   }
   return result;
+}
+
+/**
+ * OP・EDへの反応が複数人から続けて出た、最初の窓の番号。
+ * 「EDすき」「神ED」のように文が違っても、同じ曲への反応として人数をまとめる。
+ */
+function findSongStarts(
+  bins: readonly CmBin[],
+  cue: "opening" | "ending",
+  binSeconds: number,
+  minAuthors: number,
+): number[] {
+  const gapBins = Math.round(SONG_GAP_SECONDS / binSeconds);
+  const starts: number[] = [];
+  let last = Number.NEGATIVE_INFINITY;
+  bins.forEach((bin, index) => {
+    if (bin.cues[cue] === 0) return;
+    const window = bins.slice(index, index + SONG_BINS);
+    const authors = new Set(window.flatMap((item) => [...item.cueAuthors[cue]]));
+    if (authors.size < minAuthors) return;
+    if (index - last > gapBins) starts.push(index);
+    last = index;
+  });
+  return starts;
 }
 
 /**
@@ -388,7 +454,7 @@ function measureEdge(bins: readonly ScoredCmBin[], index: number, minCount: numb
   };
 }
 
-function countLikelihood(count: number, expected: number): number {
+export function countLikelihood(count: number, expected: number): number {
   return count > 0 ? count * Math.log(count / expected) : 0;
 }
 

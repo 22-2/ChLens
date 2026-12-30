@@ -80,6 +80,95 @@ describe("根拠に基づくCM区間の推定", () => {
     expect(middle!.endSeconds).toBeGreaterThan(800);
   });
 
+  it("OPの終わりの落ち込みから、勢いの立ち上がりまでを提案する", () => {
+    const posts = [
+      ...chatter(0, 160, 2),
+      ...crowd(65, "OPすき"),
+      ...chatter(160, 250, 0.4),
+      ...chatter(250, 900, 2),
+    ];
+    const found = proposals(estimateCmSegmentsWithEvidence(posts, 900));
+    expect(found).toHaveLength(1);
+    expect(found[0].startSeconds).toBeGreaterThanOrEqual(150);
+    expect(found[0].startSeconds).toBeLessThanOrEqual(165);
+    expect(found[0].endSeconds).toBeGreaterThanOrEqual(235);
+    expect(found[0].endSeconds).toBeLessThanOrEqual(255);
+    expect(found[0].reasons).toContain("start:opening-end");
+  });
+
+  it("OPの後のCM中に小さな盛り上がりがあっても、短い区間で切らない", () => {
+    const posts = [
+      ...chatter(0, 160, 2),
+      ...crowd(65, "OPすき"),
+      ...chatter(160, 190, 0.2),
+      ...chatter(190, 220, 0.6),
+      ...chatter(220, 250, 0.3),
+      ...chatter(250, 900, 2),
+    ];
+    const found = proposals(estimateCmSegmentsWithEvidence(posts, 900));
+    expect(found).toHaveLength(1);
+    expect(found[0].endSeconds).toBeGreaterThanOrEqual(235);
+  });
+
+  it("EDの前に静かな枠があれば、EDの始まりまでを提案する", () => {
+    const posts = [
+      ...chatter(0, 1500, 2),
+      ...chatter(1500, 1550, 0.4),
+      ...crowd(1553, "EDすき", 6),
+      ...chatter(1555, 1800, 1.5),
+    ];
+    const found = proposals(estimateCmSegmentsWithEvidence(posts, 1800));
+    expect(found).toHaveLength(1);
+    expect(found[0].startSeconds).toBeGreaterThanOrEqual(1490);
+    expect(found[0].startSeconds).toBeLessThanOrEqual(1505);
+    expect(found[0].endSeconds).toBeGreaterThanOrEqual(1540);
+    expect(found[0].endSeconds).toBeLessThanOrEqual(1555);
+    expect(found[0].reasons).toContain("end:ending-start");
+  });
+
+  it("本編から続けてEDに入る回では、EDの前をCMとして提案しない", () => {
+    const posts = [...chatter(0, 1800, 2), ...crowd(1553, "EDすき", 6)];
+    expect(proposals(estimateCmSegmentsWithEvidence(posts, 1800))).toEqual([]);
+  });
+
+  it("EDの前の落ち込みが一時的で、枠全体が静かでなければCMとして提案しない", () => {
+    const posts = [
+      ...chatter(0, 1450, 2),
+      ...chatter(1450, 1480, 0.8),
+      ...chatter(1480, 1553, 1.8),
+      ...crowd(1553, "EDすき", 6),
+      ...chatter(1555, 1800, 1.5),
+    ];
+    const reasons = proposals(estimateCmSegmentsWithEvidence(posts, 1800)).flatMap(
+      (segment) => segment.reasons,
+    );
+    expect(reasons).not.toContain("end:ending-start");
+  });
+
+  it("EDの前に長く静かな場面が続いても、本編の終盤をCMとして提案しない", () => {
+    const posts = [
+      ...chatter(0, 1350, 2),
+      ...chatter(1350, 1553, 0.7),
+      ...crowd(1553, "EDすき", 6),
+      ...chatter(1555, 1800, 1.5),
+    ];
+    const reasons = proposals(estimateCmSegmentsWithEvidence(posts, 1800)).flatMap(
+      (segment) => segment.reasons,
+    );
+    expect(reasons).not.toContain("end:ending-start");
+  });
+
+  it("書き込みの少ない回では、EDの前の数件の揺れをCMとして提案しない", () => {
+    const posts = [
+      ...chatter(0, 1515, 0.3),
+      ...chatter(1515, 1550, 0.12),
+      ...crowd(1553, "EDすき", 6),
+      ...chatter(1555, 1800, 0.3),
+    ];
+    const found = proposals(estimateCmSegmentsWithEvidence(posts, 1800));
+    expect(found.filter((segment) => segment.startSeconds >= 1400)).toEqual([]);
+  });
+
   it("CMの話題から急増まで続いても、前後より静かでない区間は提案しない", () => {
     const talk = (rate: number) => [
       ...chatter(0, 300, 2),
