@@ -5,7 +5,7 @@ import type { CommentOverlayWindowPlatform } from "src/features/comment-overlay/
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { createRequestPacer } from "../browser/request-pacer";
-import { MemoryArchiveReplayOverlayEventBus } from "../platform";
+import { type ArchiveReplaySeekRequest, MemoryArchiveReplayOverlayEventBus } from "../platform";
 import { ArchiveReplayWindow } from "./ArchiveReplayWindow";
 
 const getThreadMock = vi.hoisted(() => vi.fn());
@@ -502,7 +502,11 @@ describe("過去実況再生ウィンドウ", () => {
     );
   });
 
-  const renderWindow = () =>
+  const renderWindow = (
+    seekRequestSubscriber: (
+      listener: (request: ArchiveReplaySeekRequest) => void,
+    ) => Promise<() => void> = async () => () => {},
+  ) =>
     render(
       <ArchiveReplayWindow
         threadPacer={createRequestPacer(0)}
@@ -514,7 +518,7 @@ describe("過去実況再生ウィンドウ", () => {
             hide: vi.fn(async () => {}),
           } as unknown as CommentOverlayWindowPlatform
         }
-        seekRequestSubscriber={async () => () => {}}
+        seekRequestSubscriber={seekRequestSubscriber}
       />,
     );
   const loadUrls = (...threadUrls: string[]) => {
@@ -644,25 +648,46 @@ describe("過去実況再生ウィンドウ", () => {
     );
   });
 
+  it("再生中にスレ画面から移動しても、描画前の再生の更新で元の位置へ引き戻さない", async () => {
+    let requestSeek: ((request: ArchiveReplaySeekRequest) => void) | undefined;
+    renderWindow(async (listener) => {
+      requestSeek = listener;
+      return () => {};
+    });
+    loadUrls("https://example.com/thread-a/");
+    await screen.findByText("スレ1: 架空の実況");
+    const slider = screen.getByRole<HTMLInputElement>("slider", { name: "過去実況の再生位置" });
+    vi.useFakeTimers();
+    try {
+      fireEvent.click(screen.getByRole("button", { name: "再生" }));
+      act(() => {
+        vi.advanceTimersByTime(3_000);
+      });
+      expect(Number(slider.value)).toBeCloseTo(3, 1);
+      // 別の窓からの要求は、画面へ反映される前に次のフレームの再生が進むことがある。
+      act(() => {
+        requestSeek?.({ threadUrl: "https://example.com/thread-a/", responseNumber: 2 });
+        vi.advanceTimersByTime(40);
+      });
+      expect(Number(slider.value)).toBeCloseTo(10, 1);
+      act(() => {
+        vi.advanceTimersByTime(2_000);
+      });
+      expect(Number(slider.value)).toBeCloseTo(12, 1);
+      fireEvent.click(screen.getByRole("button", { name: "停止" }));
+      fireEvent.click(screen.getByRole("button", { name: "移動前に戻る" }));
+      expect(Number(slider.value)).toBeCloseTo(5, 1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("スレ画面で選んだレスへ移動したら、同じ位置でも自動スクロールの再開を伝える", async () => {
-    let requestSeek: ((request: { threadUrl: string; responseNumber: number }) => void) | undefined;
-    render(
-      <ArchiveReplayWindow
-        threadPacer={createRequestPacer(0)}
-        archiveReplayEventBus={new MemoryArchiveReplayOverlayEventBus()}
-        mainThreadSyncPublisher={mainThreadSyncPublisher}
-        overlayPlatform={
-          {
-            show: vi.fn(async () => {}),
-            hide: vi.fn(async () => {}),
-          } as unknown as CommentOverlayWindowPlatform
-        }
-        seekRequestSubscriber={async (listener) => {
-          requestSeek = listener;
-          return () => {};
-        }}
-      />,
-    );
+    let requestSeek: ((request: ArchiveReplaySeekRequest) => void) | undefined;
+    renderWindow(async (listener) => {
+      requestSeek = listener;
+      return () => {};
+    });
     loadUrls("https://example.com/thread-a/");
     await screen.findByText("スレ1: 架空の実況");
     // 読み込み後の位置が通知されるまで待ち、移動の要求が読み込み済みのログで処理されるようにする。

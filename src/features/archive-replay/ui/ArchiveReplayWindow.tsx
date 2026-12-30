@@ -119,6 +119,7 @@ export function ArchiveReplayWindow({
   const [lastSkippedCm, setLastSkippedCm] = useState<string | null>(null);
   const [position, setPosition] = useState(0);
   const [seekStartPosition, setSeekStartPosition] = useState(0);
+  // 最新の再生位置。描画を待たずに読み書きするため、setPositionと必ず一緒に更新する。
   const positionRef = useRef(0);
   const playedSecondsRef = useRef(0);
   const playbackRunRef = useRef(0);
@@ -192,10 +193,6 @@ export function ArchiveReplayWindow({
     sessionIdRef: replaySessionIdRef,
     publisher: mainThreadSyncPublisher,
   });
-
-  useEffect(() => {
-    positionRef.current = position;
-  }, [position]);
 
   useEffect(() => {
     playingRef.current = playing;
@@ -401,16 +398,19 @@ export function ArchiveReplayWindow({
   useEffect(() => {
     if (!playing || !loadedReplay) return;
 
-    // 実時間との差から位置を計算し、タブ切り替えや負荷によるframe遅延が累積しないようにする。
-    const startedAt = performance.now();
-    const startedPosition = positionRef.current;
+    // 前のframeからの実時間を最新の位置へ足す。遅れたframeの分も次に含まれるので、ずれは累積しない。
+    // 変更理由: 開始位置を控えて計算すると、別の窓からの移動が描画される前に次のframeが来たとき、
+    // 移動前の位置で上書きしたり、移動した距離まで再生した秒数に数えたりしていた。
+    let previousTime = performance.now();
     let frameId = 0;
     const tick = (now: number) => {
+      const elapsedSeconds = Math.max(0, now - previousTime) / 1_000;
+      previousTime = now;
       const nextPosition = Math.min(
         loadedReplay.timeline.durationSeconds,
-        startedPosition + ((now - startedAt) / 1_000) * replayRate,
+        positionRef.current + elapsedSeconds * replayRate,
       );
-      playedSecondsRef.current += Math.max(0, nextPosition - positionRef.current);
+      playedSecondsRef.current += nextPosition - positionRef.current;
       positionRef.current = nextPosition;
       setPosition(nextPosition);
       if (nextPosition >= loadedReplay.timeline.durationSeconds) {
@@ -421,7 +421,7 @@ export function ArchiveReplayWindow({
     };
     frameId = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frameId);
-  }, [loadedReplay, playing, replayRate, playbackRevision]);
+  }, [loadedReplay, playing, replayRate]);
 
   const seek = useCallback(
     (nextPosition: number) => {
