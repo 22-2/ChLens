@@ -391,7 +391,6 @@ describe("CommentOverlayController", () => {
 
     await controller.start("https://example.test/thread/1", [response(1, "本流既存レス")]);
     await waitForPublishedEvents();
-    expect(controller.getSnapshot().isCheckingMainstream).toBe(true);
 
     const candidateEvent = eventBus.events.find(
       (event) =>
@@ -406,6 +405,5 @@ describe("CommentOverlayController", () => {
       });
     }
     await controller.stop();
-    expect(controller.getSnapshot().isCheckingMainstream).toBe(false);
   });
 });

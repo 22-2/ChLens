@@ -125,6 +125,10 @@ export function useAutoNextThread({
   toast = container.toast,
 }: UseAutoNextThreadOptions): {
   status: AutoNextThreadStatus;
+  /**
+   * 本流の確認中だと利用者へ示すか。自分で開いたスレでは、より勢いのあるスレを見つけるまで示さない。
+   */
+  isCheckingMainstream: boolean;
   pendingMove: PendingAutoNextThreadMove | null;
   cancelPendingMove: () => void;
   selectPendingCandidate: (candidate: ThreadSearchCandidate) => void;
@@ -136,6 +140,7 @@ export function useAutoNextThread({
   );
   const [pendingMove, setPendingMove] = useState<PendingAutoNextThreadMove | null>(null);
   const [watchState, setWatchState] = useState<MainstreamWatchState | null>(initialWatchState);
+  const [hasMainstreamCandidate, setHasMainstreamCandidate] = useState(false);
   const lastSearchKeyRef = useRef<string | null>(null);
   const searchSessionRef = useRef<NextThreadSearchSession | null>(null);
   const searchDeadlineTimerRef = useRef<number | null>(null);
@@ -661,6 +666,24 @@ export function useAutoNextThread({
   ]);
 
   useEffect(() => {
+    if (watchState == null || threadUrl !== watchState.currentThreadUrl) return;
+
+    // 変更理由: 以前は板一覧の取得が返ってから期限を調べていたため、アクセス制限などで
+    // 取得が待たされると、期限を過ぎても監視と表示が残った。取得の状況によらず期限で終える。
+    const timerId = viewWindow.setTimeout(
+      () => {
+        finishMainstreamWatch(threadUrl, "done");
+        mainstreamPendingCandidateRef.current = null;
+        mainstreamSnapshotRef.current = null;
+        setWatchState(null);
+        setStatus("idle");
+      },
+      Math.max(0, getMainstreamWatchDeadline(watchState) - Date.now()),
+    );
+    return () => viewWindow.clearTimeout(timerId);
+  }, [threadUrl, viewWindow, watchState]);
+
+  useEffect(() => {
     if (
       watchState == null ||
       !autoRefreshEnabled ||
@@ -761,8 +784,10 @@ export function useAutoNextThread({
               setStatus("confirming");
               return;
             }
+            setHasMainstreamCandidate(true);
           } else {
             mainstreamPendingCandidateRef.current = null;
+            setHasMainstreamCandidate(false);
           }
         } catch (error) {
           // 本流監視は補助機能なので再試行しつつ、原因を追えるよう詳細を残す。
@@ -778,20 +803,13 @@ export function useAutoNextThread({
         }
         await delay(MAINSTREAM_WATCH_RETRY_MS);
       }
-
-      if (!cancelled) {
-        finishMainstreamWatch(threadUrl, "done");
-        mainstreamPendingCandidateRef.current = null;
-        mainstreamSnapshotRef.current = null;
-        setWatchState(null);
-        setStatus("idle");
-      }
     };
 
     void watchMainstreamThread();
 
     return () => {
       cancelled = true;
+      setHasMainstreamCandidate(false);
       if (timerId != null) {
         viewWindow.clearTimeout(timerId);
       }
@@ -810,5 +828,12 @@ export function useAutoNextThread({
     watchState,
   ]);
 
-  return { status, pendingMove, cancelPendingMove, selectPendingCandidate };
+  // 変更理由: 自分で開いたスレの監視は、自動更新をONにするたびに裏で始まる。そのまま示すと、
+  // 落ちても満了してもいないスレで次スレを探しているように見えた。
+  const isCheckingMainstream =
+    watchState != null &&
+    threadUrl === watchState.currentThreadUrl &&
+    (watchState.origin === "auto-move" || hasMainstreamCandidate);
+
+  return { status, isCheckingMainstream, pendingMove, cancelPendingMove, selectPendingCandidate };
 }

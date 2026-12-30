@@ -483,7 +483,7 @@ export const ThreadPage: React.FC<ThreadPageProps> = ({
     setLiveChatFollowing(canAutoScroll);
   }, [canAutoScroll]);
   const {
-    status: autoNextThreadStatus,
+    isCheckingMainstream,
     pendingMove: pendingAutoNextThreadMove,
     cancelPendingMove,
     selectPendingCandidate,
@@ -510,13 +510,11 @@ export const ThreadPage: React.FC<ThreadPageProps> = ({
     watchOpenedThread: isAutoRefreshEnabled,
     onSearchExhausted: handleNextThreadSearchExhausted,
   });
-  // スレ画面の監視と、コメント実況の分裂スレ取得のどちらが確認していても同じ表示にする。
-  const isWatchingMainstream =
-    autoNextThreadStatus === "watching" && (isCommentOverlayFlowing || canAutoScroll);
+  // コメント実況の分裂スレ取得は、見つけ次第切り替えて確認の時間を挟まないため、表示の対象にしない。
   usePublishMainstreamCheck(
     tabId,
     page.threadUrl,
-    isWatchingMainstream || (isCommentOverlayTarget && commentOverlaySnapshot.isCheckingMainstream),
+    isCheckingMainstream && (isCommentOverlayFlowing || canAutoScroll),
   );
   usePublishThreadFetch(tabId, page.threadUrl, loading);
   // 外部CLIから停止判定の入力値をまとめて確認できるよう、描画ごとの最新値を公開する。

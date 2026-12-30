@@ -55,7 +55,7 @@ function AutoNextThreadHarness({
   onSearchExhausted?: () => void;
   watchOpenedThread?: boolean;
 }) {
-  const { status, pendingMove, cancelPendingMove } = useAutoNextThread({
+  const { status, isCheckingMainstream, pendingMove, cancelPendingMove } = useAutoNextThread({
     autoRefreshEnabled,
     featureEnabled,
     threadUrl,
@@ -76,6 +76,7 @@ function AutoNextThreadHarness({
   return (
     <>
       <output data-testid="status">{status}</output>
+      <output data-testid="checking-mainstream">{String(isCheckingMainstream)}</output>
       <output data-testid="pending-kind">{pendingMove?.kind}</output>
       <button type="button" onClick={cancelPendingMove}>
         キャンセル
@@ -331,6 +332,8 @@ describe("useAutoNextThread", () => {
     );
     await flushPromises();
     expect(screen.getByTestId("status")).toHaveTextContent("watching");
+    // 自動移動の直後は、候補が見つかる前でも確認中だと示す。
+    expect(screen.getByTestId("checking-mainstream")).toHaveTextContent("true");
 
     for (let elapsed = 0; elapsed < 25_000; elapsed += 5_000) {
       await act(async () => {
@@ -908,6 +911,61 @@ describe("useAutoNextThread", () => {
       );
       // oxlint-disable-next-line unbound-method
       expect(container.toast.info).toHaveBeenCalledWith("本流スレへ移動しました: 実況スレ Part.21");
+    });
+
+    it("裏で監視しているだけの間は示さず、勢いのあるスレを見つけて確かめる間だけ確認中とする", async () => {
+      render(<AutoNextThreadHarness {...createProps()} />);
+      // 15秒待ってから板一覧を2回取得し、増え方を比べて初めて候補が見つかる。
+      await advance(19_000);
+      expect(getThreads).toHaveBeenCalledOnce();
+      expect(screen.getByTestId("status")).toHaveTextContent("watching");
+      expect(screen.getByTestId("checking-mainstream")).toHaveTextContent("false");
+
+      await advance(2_000);
+      expect(getThreads).toHaveBeenCalledTimes(2);
+      expect(screen.getByTestId("checking-mainstream")).toHaveTextContent("true");
+
+      await advance(5_000);
+      expect(screen.getByTestId("status")).toHaveTextContent("confirming");
+      expect(screen.getByTestId("checking-mainstream")).toHaveTextContent("false");
+    });
+
+    it("見つけた候補の勢いが落ちたら、確認中の表示をやめる", async () => {
+      render(<AutoNextThreadHarness {...createProps()} />);
+      await advance(21_000);
+      expect(screen.getByTestId("checking-mainstream")).toHaveTextContent("true");
+
+      getThreads.mockResolvedValue({ threads: [], message: null });
+      await advance(5_000);
+      expect(screen.getByTestId("status")).toHaveTextContent("watching");
+      expect(screen.getByTestId("checking-mainstream")).toHaveTextContent("false");
+    });
+
+    it("板一覧の取得が待たされていても、75秒で監視を終える", async () => {
+      const props = createProps();
+      render(<AutoNextThreadHarness {...props} />);
+      await advance(21_000);
+      expect(screen.getByTestId("checking-mainstream")).toHaveTextContent("true");
+      const boardUrl = "https://example.com/live/";
+      const latest = await container.board.getThreads(boardUrl);
+      let resolveThreads: ((value: typeof latest) => void) | undefined;
+      getThreads.mockImplementation(
+        () =>
+          new Promise((resolve) => {
+            resolveThreads = resolve;
+          }),
+      );
+
+      await advance(53_000);
+      expect(screen.getByTestId("status")).toHaveTextContent("watching");
+      await advance(1_000);
+      expect(screen.getByTestId("status")).toHaveTextContent("idle");
+      expect(screen.getByTestId("checking-mainstream")).toHaveTextContent("false");
+
+      // 期限の後に届いた結果では、移動の確認を出さない。
+      await act(async () => resolveThreads?.(latest));
+      expect(screen.getByTestId("status")).toHaveTextContent("idle");
+      expect(props.onFollowThread).not.toHaveBeenCalled();
     });
 
     it("実況中は確認を待たずに本流へ移動する", async () => {
