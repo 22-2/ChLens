@@ -12,10 +12,6 @@ import {
   useArchiveReplayPositionStore,
   useArchiveReplayResponseFilter,
 } from "src/features/archive-replay/browser/position-store";
-import {
-  ArchiveReplayPositionLine,
-  getReplayBoundaryIndex,
-} from "src/features/archive-replay/ui/ArchiveReplayPositionLine";
 import { readThreadAutoRefreshIntervalSec } from "src/features/auto-refresh/browser/auto-refresh-config";
 import { shouldDeferExpiredAutoRefreshStop } from "src/features/auto-refresh/browser/auto-refresh-stop";
 import { usePublishMainstreamCheck } from "src/features/auto-refresh/browser/mainstream-check-store";
@@ -96,6 +92,10 @@ import {
 } from "src/view/browser/pages/thread/use-thread-read-boundary";
 import { useThreadReadPositionMode } from "src/view/browser/pages/thread/use-thread-read-position-mode";
 import { useThreadReadState } from "src/view/browser/pages/thread/use-thread-read-state";
+import {
+  useReplayBoundary,
+  useThreadReplayLine,
+} from "src/view/browser/pages/thread/use-thread-replay-line";
 import { useThreadReplyNotification } from "src/view/browser/pages/thread/use-thread-reply-notification";
 import { useThreadResContextMenu } from "src/view/browser/pages/thread/use-thread-res-context-menu";
 import { useThreadSmoothScroll } from "src/view/browser/pages/thread/use-thread-smooth-scroll";
@@ -349,7 +349,12 @@ export const ThreadPage: React.FC<ThreadPageProps> = ({
   // 次スレ待機中も、追従位置の計測と次スレ探索の経路（トラッキング）は止めない。
   const isActiveAutoRefreshTracking =
     (isActive || isCommentOverlayFlowing) && (isAutoRefreshEnabled || isNextThreadWaiting);
-  const isReplayFollowing = isActive && isArchiveReplay && replayPosition?.followMode === "live";
+  // 自動スクロールを無効にしたライブ再現では、レスだけを増やして末尾へは追従しない。
+  const isReplayFollowing =
+    isActive &&
+    isArchiveReplay &&
+    replayPosition?.followMode === "live" &&
+    replayPosition.autoScroll !== false;
   const autoRefreshPageKey = getAutoRefreshPageKey(page);
   useAutoRefreshReset(dispatch, autoRefreshPageKey, tabAutoRefreshEnabled, threadCapabilities);
   const {
@@ -550,14 +555,8 @@ export const ThreadPage: React.FC<ThreadPageProps> = ({
   const storedReadState = useStoredReadState(page.threadUrl);
   // 変更理由: 取得済みの既読状態をeffect経由でコピーすると、区切り線の表示が1描画遅れる。
   const manualReadNum = storedReadState?.read ?? null;
-  const replayBoundary =
-    isArchiveReplay && replayPosition && replayPosition.followMode !== "live"
-      ? getReplayBoundaryIndex(
-          displayedResponses,
-          replayPosition.playbackAt,
-          replayPosition.responseNumber,
-        )
-      : -1;
+  const shownReplayPosition = isArchiveReplay ? replayPosition : null;
+  const replayBoundary = useReplayBoundary(shownReplayPosition, displayedResponses);
   const { readBoundary, minimapReadPosition } = useThreadReadPosition(
     displayedResponses,
     readPositionMode === "manual" ? manualReadNum : readSnapshot.read,
@@ -751,15 +750,15 @@ export const ThreadPage: React.FC<ThreadPageProps> = ({
     requestManualRefresh,
   });
 
-  const replayLine =
-    replayBoundary >= 0 ? (
-      <ArchiveReplayPositionLine
-        key="archive-replay-position"
-        playbackAt={replayPosition?.playbackAt}
-        boundary={replayBoundary}
-        active={isActive && !loading && isInitialReadStateResolved}
-      />
-    ) : null;
+  const replayLine = useThreadReplayLine({
+    position: shownReplayPosition,
+    boundary: replayBoundary,
+    ready: isActive && !loading && isInitialReadStateResolved,
+    suspended: isThreadDisplayPaused,
+    isAtLiveEdge: canAutoScroll,
+    scrollContainerRef: effectiveScrollContainerRef,
+    virtualList,
+  });
   const readLine = readBoundary >= 0 ? <ReadPositionLine mode={readPositionMode} /> : null;
 
   const dateDividers = useResDateDividers(displayedResponses, compactLayout);

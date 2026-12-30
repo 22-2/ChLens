@@ -616,6 +616,71 @@ describe("過去実況再生ウィンドウ", () => {
     expect(undo).toBeDisabled();
   });
 
+  it("自動スクロールを再生と別に切り替え、アプリ本体で開く操作では一度だけ表示を求める", async () => {
+    renderWindow();
+    const toggle = screen.getByRole("checkbox", { name: "再生に合わせて自動スクロール" });
+    expect(toggle).toBeDisabled();
+    loadUrls("https://example.com/thread-a/");
+    await screen.findByText("スレ1: 架空の実況");
+    expect(toggle).toBeChecked();
+    expect(mainThreadSyncPublisher).toHaveBeenLastCalledWith(
+      expect.objectContaining({ autoScroll: true }),
+    );
+    fireEvent.click(toggle);
+    expect(mainThreadSyncPublisher).toHaveBeenLastCalledWith(
+      expect.objectContaining({ autoScroll: false, followMode: "live" }),
+    );
+    // スクロールを止めても、再生位置の通知は続ける。
+    fireEvent.click(screen.getByRole("button", { name: "5秒進める" }));
+    expect(mainThreadSyncPublisher).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        autoScroll: false,
+        playbackAt: Date.parse("2026-09-16T23:30:05+09:00"),
+      }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "再生中のスレをアプリ本体で開く" }));
+    expect(mainThreadSyncPublisher).toHaveBeenLastCalledWith(
+      expect.objectContaining({ autoScroll: false, scroll: "reveal" }),
+    );
+  });
+
+  it("スレ画面で選んだレスへ移動したら、同じ位置でも自動スクロールの再開を伝える", async () => {
+    let requestSeek: ((request: { threadUrl: string; responseNumber: number }) => void) | undefined;
+    render(
+      <ArchiveReplayWindow
+        threadPacer={createRequestPacer(0)}
+        archiveReplayEventBus={new MemoryArchiveReplayOverlayEventBus()}
+        mainThreadSyncPublisher={mainThreadSyncPublisher}
+        overlayPlatform={
+          {
+            show: vi.fn(async () => {}),
+            hide: vi.fn(async () => {}),
+          } as unknown as CommentOverlayWindowPlatform
+        }
+        seekRequestSubscriber={async (listener) => {
+          requestSeek = listener;
+          return () => {};
+        }}
+      />,
+    );
+    loadUrls("https://example.com/thread-a/");
+    await screen.findByText("スレ1: 架空の実況");
+    // 読み込み後の位置が通知されるまで待ち、移動の要求が読み込み済みのログで処理されるようにする。
+    await waitFor(() => expect(mainThreadSyncPublisher).toHaveBeenCalled());
+    for (const responseNumber of [1, 2]) {
+      mainThreadSyncPublisher.mockClear();
+      act(() => requestSeek?.({ threadUrl: "https://example.com/thread-a/", responseNumber }));
+      expect(mainThreadSyncPublisher).toHaveBeenCalledTimes(1);
+      expect(mainThreadSyncPublisher).toHaveBeenLastCalledWith(
+        expect.objectContaining({ responseNumber, scroll: "resume" }),
+      );
+    }
+    fireEvent.click(screen.getByRole("button", { name: "移動前に戻る" }));
+    expect(mainThreadSyncPublisher).toHaveBeenLastCalledWith(
+      expect.not.objectContaining({ scroll: expect.anything() }),
+    );
+  });
+
   it("取得に失敗したスレを画面に示し、読めたスレだけで再生を準備する", async () => {
     const loaded = await getThreadMock();
     getThreadMock.mockImplementation(async (threadUrl: string) =>

@@ -70,6 +70,10 @@ export interface UseThreadVirtualListResult {
   onHighlightApplied: (key: VirtualKey) => void;
   highlightResponse: (resNum: number) => boolean;
   scrollToResponse: (resNum: number, options?: ThreadScrollToResponseOptions) => boolean;
+  /** 過去実況の再生位置の線を画面の中央へ動かす。 */
+  scrollToReplayLine: () => boolean;
+  /** 過去実況の再生位置の線が、画面に一部でも入っているか。 */
+  isReplayLineInView: () => boolean;
   measureReadState: (
     received: number,
   ) => Pick<IReadState, "last" | "read" | "received" | "offset"> | null;
@@ -404,6 +408,23 @@ export function useThreadVirtualList({
     },
     [keyIndex, virtualizer],
   );
+  // 変更理由: 遠くへ移動した直後の線は描画範囲の外にあり、DOMの要素を探しても見つからない。
+  // 位置を持っている仮想リストに移動と判定を任せる。
+  const scrollToReplayLine = useCallback(() => {
+    const index = keyIndex.get(REPLAY_LINE_KEY);
+    if (index === undefined || !virtualizer.scrollElement) return false;
+    virtualizer.scrollToIndex(index, { align: "center" });
+    return true;
+  }, [keyIndex, virtualizer]);
+  const isReplayLineInView = useCallback(() => {
+    const container = scrollContainerRef.current;
+    const index = keyIndex.get(REPLAY_LINE_KEY);
+    const item = index === undefined ? undefined : virtualizer.measurementsCache[index];
+    if (!container || !item) return false;
+    return (
+      item.end > container.scrollTop && item.start < container.scrollTop + container.clientHeight
+    );
+  }, [keyIndex, scrollContainerRef, virtualizer]);
   const highlightResponse = useCallback(
     (resNum: number) => {
       if (!keyIndex.has(resNum)) return false;
@@ -480,6 +501,8 @@ export function useThreadVirtualList({
     onHighlightApplied,
     highlightResponse,
     scrollToResponse,
+    scrollToReplayLine,
+    isReplayLineInView,
     measureReadState,
     hasResponse,
   };

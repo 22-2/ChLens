@@ -183,6 +183,23 @@ describe("過去実況操作窓のTauri platform", () => {
     });
   });
 
+  it("自動スクロールの指定がない旧形式を受け付け、未知の指示は拒否する", () => {
+    const request = {
+      version: 1,
+      sessionId: "replay-1",
+      generation: 0,
+      threadUrl: "https://example.com/test/read.cgi/live/1/",
+      responseNumber: 1,
+      title: "架空の実況",
+    };
+    expect(isArchiveReplayMainThreadRequest(request)).toBe(true);
+    expect(
+      isArchiveReplayMainThreadRequest({ ...request, autoScroll: false, scroll: "reveal" }),
+    ).toBe(true);
+    expect(isArchiveReplayMainThreadRequest({ ...request, autoScroll: "off" })).toBe(false);
+    expect(isArchiveReplayMainThreadRequest({ ...request, scroll: "jump" })).toBe(false);
+  });
+
   it("OSの閉じる操作を非表示処理へ委譲する", async () => {
     const onClose = vi.fn();
     await subscribeArchiveReplayWindowClose(onClose);

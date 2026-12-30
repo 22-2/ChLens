@@ -1,5 +1,3 @@
-import { useEffect, useRef } from "react";
-
 import { parseArchiveReplayTimestamp } from "../domain";
 
 export function getReplayBoundaryIndex(
@@ -21,24 +19,8 @@ export function getReplayBoundaryIndex(
   return boundary;
 }
 
-export function ArchiveReplayPositionLine({
-  playbackAt,
-  boundary,
-  active,
-}: {
-  playbackAt?: number;
-  boundary: number;
-  active: boolean;
-}) {
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!active) return;
-    // 秒表示だけの更新では動かさず、レス境界が移動した時に取得・描画後のラインへ追従する。
-    const frame = requestAnimationFrame(() =>
-      ref.current?.scrollIntoView({ block: "center", behavior: "instant" }),
-    );
-    return () => cancelAnimationFrame(frame);
-  }, [active, boundary]);
+/** 再生位置の線。画面を線へ動かす処理は、線が描画範囲の外でも働くよう useReplayAutoScroll が持つ。 */
+export function ArchiveReplayPositionLine({ playbackAt }: { playbackAt?: number }) {
   const clock =
     playbackAt === undefined
       ? ""
@@ -51,7 +33,6 @@ export function ArchiveReplayPositionLine({
         }).format(new Date(playbackAt));
   return (
     <div
-      ref={ref}
       className="thread-page__replay-position"
       role="separator"
       aria-label={`過去実況の再生位置 ${clock}`}

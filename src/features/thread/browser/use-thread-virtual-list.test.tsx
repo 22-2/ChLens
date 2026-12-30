@@ -82,6 +82,39 @@ describe("TanStack Virtualを使ったレス一覧", () => {
     expect(scrollToOffset).toHaveBeenCalledWith(item.start - 10);
     expect(scrollToIndex).not.toHaveBeenCalled();
   });
+  it("描画範囲の外にある再生位置の線へも、仮想リストの位置を使って移動する", () => {
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+    const panel = document.createElement("div");
+    Object.defineProperty(panel, "clientHeight", { value: 300 });
+    scrollContainerRef.current = panel;
+    const many = Array.from({ length: 200 }, (_, index) => ({ ...responses[2]!, num: index + 1 }));
+    const { result } = renderHook(
+      ({ replayBoundary }) =>
+        useThreadVirtualList({
+          responses: many,
+          replayBoundary,
+          scrollContainerRef,
+          stickToEnd: false,
+          debugKey: "virtual-list:replay-line",
+        }),
+      { initialProps: { replayBoundary: 150 }, wrapper: NgStatusProvider },
+    );
+    const { virtualizer } = result.current;
+    virtualizer.getTotalSize();
+    expect(result.current.isReplayLineInView()).toBe(false);
+    const scrollToIndex = vi.spyOn(virtualizer, "scrollToIndex").mockImplementation(() => {});
+    expect(result.current.scrollToReplayLine()).toBe(true);
+    expect(scrollToIndex).toHaveBeenCalledWith(150, { align: "center" });
+    panel.scrollTop = virtualizer.measurementsCache[150]!.start - 100;
+    expect(result.current.isReplayLineInView()).toBe(true);
+  });
   it("最下部への移動の依頼を、実測で高さが変わっても着く仮想リストの移動で受ける", () => {
     vi.stubGlobal(
       "ResizeObserver",

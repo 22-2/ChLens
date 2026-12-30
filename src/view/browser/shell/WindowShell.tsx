@@ -4,6 +4,7 @@ import { createLogger } from "src/app/logger";
 import { isTauriAndroidBuild, isTauriRuntime } from "src/app/platform/runtime";
 import { useArchiveReplayPositionStore } from "src/features/archive-replay/browser/position-store";
 import { openArchiveReplayWindow as openArchiveReplayNativeWindow } from "src/features/archive-replay/platform";
+import { ReplayScrollStatusItem } from "src/features/archive-replay/ui/ReplayScrollStatusItem";
 import { AutoScrollStateProvider } from "src/features/auto-refresh/browser/use-auto-scroll-state";
 import { AutoRefreshStatusItem } from "src/features/auto-refresh/ui/AutoRefreshStatusItem";
 import { CommentOverlayStatusItem } from "src/features/comment-overlay/ui/CommentOverlayStatusItem";
@@ -278,6 +279,7 @@ const PaneColumnInner: React.FC<{ isActive: boolean }> = ({ isActive }) => {
           </StatusBarItem>
         </>
       ) : null}
+      <ReplayScrollStatusItem />
       {!isTauriAndroidBuild() && <CommentOverlayStatusItem isActive={isFocusedPane} />}
       <PageCountStatusItem />
       {!isTauriAndroidBuild() && <WritePanelToggleItem />}

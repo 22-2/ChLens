@@ -64,6 +64,14 @@ export interface ArchiveReplayMainThreadRequest {
   playbackAt?: number;
   /** 省略時は旧版の再生位置バーとして扱う。 */
   followMode?: "off" | "live" | "position";
+  /** スレ画面を再生位置へ自動でスクロールするか。省略時は旧版と同じく有効として扱う。 */
+  autoScroll?: boolean;
+  /**
+   * この通知でスクロールを動かす指示。
+   * - resume: 手のスクロールによる停止を解く。自動スクロールを無効にしている場合は動かさない。
+   * - reveal: 自動スクロールの設定によらず、再生中のスレと位置を一度だけ表示する。
+   */
+  scroll?: "resume" | "reveal";
 }
 
 export type ArchiveReplayOverlayEvent =
@@ -131,6 +139,8 @@ export function isArchiveReplayMainThreadRequest(
     title,
     playbackAt,
     followMode,
+    autoScroll,
+    scroll,
   } = payload;
   return (
     version === 1 &&
@@ -145,7 +155,9 @@ export function isArchiveReplayMainThreadRequest(
     (followMode === undefined ||
       followMode === "off" ||
       followMode === "live" ||
-      followMode === "position")
+      followMode === "position") &&
+    (autoScroll === undefined || typeof autoScroll === "boolean") &&
+    (scroll === undefined || scroll === "resume" || scroll === "reveal")
   );
 }
 

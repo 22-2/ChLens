@@ -3,7 +3,11 @@ import type { ScopedTabAction, TabStoreState } from "src/view/browser/state/tabs
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 import type { ArchiveReplayMainThreadRequest } from "../platform";
-import { useArchiveReplayPositionStore } from "./position-store";
+import {
+  INITIAL_REPLAY_SCROLL_STATE,
+  returnToReplayPosition,
+  useArchiveReplayPositionStore,
+} from "./position-store";
 import { useArchiveReplayMainThreadSync } from "./use-main-thread-sync";
 
 const mocks = vi.hoisted(() => ({
@@ -104,7 +108,7 @@ describe("useArchiveReplayMainThreadSync", () => {
 
   afterEach(() => {
     cleanup();
-    useArchiveReplayPositionStore.setState({ position: null });
+    useArchiveReplayPositionStore.setState({ position: null, ...INITIAL_REPLAY_SCROLL_STATE });
     delete (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__;
   });
 
@@ -216,5 +220,112 @@ describe("useArchiveReplayMainThreadSync", () => {
 
     // 同一スレの位置更新ではタブ遷移を発行せず、別タブの選択も奪わない。
     expect(mocks.dispatch).toHaveBeenCalledTimes(1);
+  });
+
+  describe("自動スクロールの停止中", () => {
+    const at = (seconds: number) => Date.parse("2026-09-16T23:30:00+09:00") + seconds * 1_000;
+    const threadUrl = (id: number) => `https://example.com/test/read.cgi/live/${id}/`;
+    let generation = 0;
+    const receive = (
+      thread: number,
+      seconds: number,
+      options: Partial<ArchiveReplayMainThreadRequest> = {},
+    ) =>
+      act(() =>
+        mocks.listener?.({
+          version: 1,
+          sessionId: "replay-1",
+          generation: generation++,
+          threadUrl: threadUrl(thread),
+          responseNumber: seconds + 1,
+          title: `架空の実況${thread}`,
+          playbackAt: at(seconds),
+          followMode: "position",
+          autoScroll: true,
+          ...options,
+        }),
+      );
+    const navigated = () =>
+      mocks.dispatch.mock.calls
+        .map(([action]) => action as ScopedTabAction)
+        .filter((action) => action.type === "NAVIGATE_TAB")
+        .map((action) => (action.page.type === "thread" ? action.page.threadUrl : null));
+    const store = () => useArchiveReplayPositionStore.getState();
+
+    beforeEach(async () => {
+      generation = 0;
+      renderHook(() => useArchiveReplayMainThreadSync());
+      await act(async () => {
+        await Promise.resolve();
+      });
+    });
+
+    it("手でスクロールしている間は次のスレを開かず、戻ると開く", () => {
+      receive(1, 10);
+      act(() => useArchiveReplayPositionStore.setState({ scrollPaused: true }));
+      receive(2, 100);
+      receive(2, 101);
+      expect(navigated()).toEqual([]);
+      // 表示中のスレの専用画面を保ち、再生時刻だけを進める。
+      expect(store().position).toMatchObject({ threadUrl: threadUrl(1), playbackAt: at(101) });
+      expect(store().waitingRequest?.threadUrl).toBe(threadUrl(2));
+
+      act(() => returnToReplayPosition());
+      expect(navigated()).toEqual([threadUrl(2)]);
+      expect(store()).toMatchObject({
+        position: { threadUrl: threadUrl(2) },
+        scrollPaused: false,
+        revealRequested: true,
+        waitingRequest: null,
+      });
+      // 戻った後は、これまでどおりスレの切り替わりに付いていく。
+      act(() => useArchiveReplayPositionStore.setState({ revealRequested: false }));
+      receive(3, 200);
+      expect(navigated()).toEqual([threadUrl(2), threadUrl(3)]);
+    });
+
+    it("設定で無効にした間も待ち、有効に戻すと再生中のスレへ移る", () => {
+      receive(1, 10, { autoScroll: false });
+      receive(2, 100, { autoScroll: false });
+      expect(navigated()).toEqual([]);
+      receive(2, 101, { autoScroll: true });
+      expect(navigated()).toEqual([threadUrl(2)]);
+      expect(store().revealRequested).toBe(true);
+    });
+
+    it("スレ画面から移動したときは手のスクロールによる停止だけを解き、無効の設定は保つ", () => {
+      receive(1, 10);
+      act(() => useArchiveReplayPositionStore.setState({ scrollPaused: true }));
+      receive(1, 50, { scroll: "resume" });
+      expect(store()).toMatchObject({ scrollPaused: false, revealRequested: true });
+
+      act(() => useArchiveReplayPositionStore.setState(INITIAL_REPLAY_SCROLL_STATE));
+      receive(1, 60, { autoScroll: false });
+      receive(1, 70, { autoScroll: false, scroll: "resume" });
+      expect(store().revealRequested).toBe(false);
+      // 「再生中のスレをアプリ本体で開く」は、無効の設定でも一度だけ表示する。
+      receive(2, 100, { autoScroll: false, scroll: "reveal" });
+      expect(navigated()).toEqual([threadUrl(2)]);
+      expect(store().revealRequested).toBe(true);
+    });
+
+    it("ライブ再現で前のスレへ巻き戻したら、空の画面にせず切り替える", () => {
+      receive(2, 100, { followMode: "live" });
+      act(() => useArchiveReplayPositionStore.setState({ scrollPaused: true }));
+      receive(3, 200, { followMode: "live" });
+      // 待たせているスレの中での微調整では切り替えない。
+      receive(3, 199, { followMode: "live" });
+      expect(navigated()).toEqual([]);
+      receive(1, 50, { followMode: "live" });
+      expect(navigated()).toEqual([threadUrl(1)]);
+    });
+
+    it("別のログを読み込んだら、前の再生の停止状態を引き継がない", () => {
+      receive(1, 10);
+      act(() => useArchiveReplayPositionStore.setState({ scrollPaused: true }));
+      receive(2, 0, { sessionId: "replay-2" });
+      expect(navigated()).toEqual([threadUrl(2)]);
+      expect(store().scrollPaused).toBe(false);
+    });
   });
 });

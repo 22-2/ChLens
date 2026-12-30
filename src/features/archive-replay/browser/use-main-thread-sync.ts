@@ -13,7 +13,12 @@ import {
   subscribeArchiveReplayMainThreadRequests,
   subscribeArchiveReplayVisibility,
 } from "../platform";
-import { useArchiveReplayPositionStore } from "./position-store";
+import {
+  type ArchiveReplayPosition,
+  INITIAL_REPLAY_SCROLL_STATE,
+  isReplayScrollStopped,
+  useArchiveReplayPositionStore,
+} from "./position-store";
 
 const logger = createLogger("archive-replay");
 
@@ -42,7 +47,11 @@ export function useArchiveReplayMainThreadSync(): void {
     let unsubscribeVisibility: (() => void) | null = null;
 
     void subscribeArchiveReplayVisibility((windowVisible) => {
-      useArchiveReplayPositionStore.setState({ windowVisible });
+      useArchiveReplayPositionStore.setState({
+        windowVisible,
+        // 閉じた窓の停止状態を、次に開いたときの再生へ持ち越さない。
+        ...(windowVisible ? {} : INITIAL_REPLAY_SCROLL_STATE),
+      });
     })
       .then((cleanup) => {
         if (disposed) cleanup();
@@ -63,10 +72,22 @@ export function useArchiveReplayMainThreadSync(): void {
         // 停止通知で表示の絞り込みと読み取り専用状態を解除し、古い通知は無視する。
         if (previousTarget?.sessionId === request.sessionId) {
           targetRef.current = { ...previousTarget, generation: request.generation };
-          useArchiveReplayPositionStore.setState({ position: null });
+          useArchiveReplayPositionStore.setState({
+            position: null,
+            ...INITIAL_REPLAY_SCROLL_STATE,
+          });
         }
         return;
       }
+
+      const current = useArchiveReplayPositionStore.getState();
+      const previousPosition =
+        previousTarget?.sessionId === request.sessionId ? current.position : null;
+      const { scrollPaused, revealRequested } = resolveScrollState(
+        previousPosition,
+        previousPosition ? current : INITIAL_REPLAY_SCROLL_STATE,
+        request,
+      );
 
       const page = {
         type: "thread" as const,
@@ -84,6 +105,36 @@ export function useArchiveReplayMainThreadSync(): void {
         currentPage?.type === "thread" &&
         normalizeArchiveReplayThreadUrl(currentPage.threadUrl) ===
           normalizeArchiveReplayThreadUrl(request.threadUrl);
+
+      // 変更理由: 利用者が先のレスを探している間にスレを切り替えると、見ていた場所を失う。
+      // 自動スクロールの停止中は表示中のスレを保ち、再生時刻だけを進める。
+      if (
+        target &&
+        !alreadyShowingThread &&
+        previousPosition &&
+        !revealRequested &&
+        isReplayScrollStopped(request, scrollPaused) &&
+        !isLiveRewindToOtherThread(previousPosition, current.waitingRequest, request)
+      ) {
+        targetRef.current = {
+          sessionId: request.sessionId,
+          generation: request.generation,
+          ...target,
+        };
+        useArchiveReplayPositionStore.setState({
+          position: {
+            ...request,
+            threadUrl: previousPosition.threadUrl,
+            title: previousPosition.title,
+            responseNumber: previousPosition.responseNumber,
+            tabId: target.tabId,
+          },
+          scrollPaused,
+          revealRequested,
+          waitingRequest: request,
+        });
+        return;
+      }
 
       // 同一スレの時刻通知は位置だけ更新し、毎秒の遷移で選択タブを奪わない。
       if (target && !alreadyShowingThread) {
@@ -120,8 +171,24 @@ export function useArchiveReplayMainThreadSync(): void {
         paneId: target.paneId,
         tabId: target.tabId,
       };
-      useArchiveReplayPositionStore.setState({ position: { ...request, tabId: target.tabId } });
+      useArchiveReplayPositionStore.setState({
+        position: { ...request, tabId: target.tabId },
+        scrollPaused,
+        revealRequested,
+        waitingRequest: null,
+      });
     };
+
+    // 変更理由: 再生を止めている間は次の通知が来ないため、「再生位置へ戻る」を押した時点で
+    // 待たせていたスレを開く。待たせていなくても、別のページへ移っていたら再生中のスレへ戻す。
+    const unsubscribeReveal = useArchiveReplayPositionStore.subscribe((state, previous) => {
+      const target = targetRef.current;
+      const request = state.waitingRequest ?? state.position;
+      if (!state.revealRequested || previous.revealRequested || !target || !request) return;
+      // 受信済みの通知を通常の経路で処理し直すため、記録した世代を1つ戻す。
+      targetRef.current = { ...target, generation: request.generation - 1 };
+      handleRequest(request);
+    });
 
     void subscribeArchiveReplayMainThreadRequests(handleRequest)
       .then((cleanup) => {
@@ -139,8 +206,46 @@ export function useArchiveReplayMainThreadSync(): void {
       disposed = true;
       unsubscribe?.();
       unsubscribeVisibility?.();
+      unsubscribeReveal();
     };
   }, [dispatch, stateRef]);
+}
+
+/** 届いた通知に合わせて、スクロールの停止と表示の要求を決め直す。 */
+function resolveScrollState(
+  previous: ArchiveReplayPosition | null,
+  state: { scrollPaused: boolean; revealRequested: boolean },
+  request: ArchiveReplayMainThreadRequest,
+): { scrollPaused: boolean; revealRequested: boolean } {
+  const autoScroll = request.autoScroll !== false;
+  if (request.scroll) {
+    return {
+      scrollPaused: false,
+      revealRequested: state.revealRequested || request.scroll === "reveal" || autoScroll,
+    };
+  }
+  // 追従の種類や自動スクロールを選び直したら、それまでの手のスクロールによる停止は引き継がない。
+  const reselected =
+    previous !== null &&
+    (previous.followMode !== request.followMode || (previous.autoScroll === false && autoScroll));
+  if (!reselected) return state;
+  return { scrollPaused: false, revealRequested: state.revealRequested || autoScroll };
+}
+
+/**
+ * ライブ再現で前のスレへ巻き戻したかどうか。
+ * 表示中のスレを保つと、再生時刻より後のレスを隠した結果が空の画面になるため、待たせず切り替える。
+ */
+function isLiveRewindToOtherThread(
+  previous: ArchiveReplayPosition,
+  waiting: ArchiveReplayMainThreadRequest | null,
+  request: ArchiveReplayMainThreadRequest,
+): boolean {
+  if (request.followMode !== "live") return false;
+  if (request.playbackAt === undefined || previous.playbackAt === undefined) return false;
+  // 待たせているスレの中での微調整は、巻き戻しとして扱わない。
+  if (waiting?.threadUrl === request.threadUrl) return false;
+  return request.playbackAt < previous.playbackAt;
 }
 
 function findTabById(

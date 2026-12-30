@@ -9,6 +9,7 @@ import type { RequestPacer } from "src/features/archive-replay/browser/request-p
 import { publishOverlaySeek } from "src/features/archive-replay/browser/seek-overlay";
 import { useCmDictionary } from "src/features/archive-replay/browser/use-cm-dictionary";
 import { useCmSegments } from "src/features/archive-replay/browser/use-cm-segments";
+import { useMainThreadPublisher } from "src/features/archive-replay/browser/use-main-thread-publisher";
 import { useReplayMoveHistory } from "src/features/archive-replay/browser/use-replay-move-history";
 import { useReplaySyncAnchors } from "src/features/archive-replay/browser/use-replay-sync-anchors";
 import { useSyncConstraints } from "src/features/archive-replay/browser/use-sync-constraints";
@@ -22,7 +23,6 @@ import {
   type ThreadTimeRange,
 } from "src/features/archive-replay/domain/thread-collection/gap-detection";
 import {
-  type ArchiveReplayThreadSelection,
   createReplaySessionId,
   describeLoadProblems,
   formatReplayClock,
@@ -56,6 +56,7 @@ import {
   subscribeArchiveReplayWindowClose,
 } from "../platform";
 import { CmPlaybackControls } from "./CmPlaybackControls";
+import { MainThreadControls } from "./MainThreadControls";
 import { ReplayLoadStatus, ReplayLoadSummary } from "./ReplayLoadSummary";
 import { formatCollectionInput, ReplayPreparationDialog } from "./ReplayPreparationDialog";
 import { ReplayTransportControls } from "./ReplayTransportControls";
@@ -145,7 +146,6 @@ export function ArchiveReplayWindow({
   });
   const { segments: cmSegments, activityCounts } = cm;
   const [playing, setPlaying] = useState(false);
-  const [followMode, setFollowMode] = useState<"off" | "live" | "position">("live");
   const playingRef = useRef(false);
   const [loading, setLoading] = useState(false);
   const [loadProgress, setLoadProgress] = useState({ processed: 0, total: 0 });
@@ -162,9 +162,36 @@ export function ArchiveReplayWindow({
   const seekGenerationRef = useRef(0);
   const emittedCommentKeysRef = useRef(new Set<string>());
   const pendingSeekRequestRef = useRef<ArchiveReplaySeekRequest | null>(null);
-  const lastMainThreadUrlRef = useRef<string | null>(null);
-  const mainThreadSyncGenerationRef = useRef(0);
   const closeWindowRef = useRef<() => void>(() => {});
+
+  const currentReplayThread = useMemo(
+    () =>
+      loadedReplay
+        ? resolveArchiveReplayThreadSelection(
+            loadedReplay.timeline,
+            position,
+            0,
+            loadedReplay.threadTitles,
+          )
+        : null,
+    [loadedReplay, position],
+  );
+
+  const {
+    followMode,
+    changeFollowMode,
+    autoScroll,
+    setAutoScroll,
+    revealMainThread,
+    resumeScrollOnNextMove,
+    resetMainThread,
+  } = useMainThreadPublisher({
+    selection: currentReplayThread,
+    playbackAt: loadedReplay ? loadedReplay.timeline.startAt + position * 1_000 : null,
+    moveRevision: playbackRevision,
+    sessionIdRef: replaySessionIdRef,
+    publisher: mainThreadSyncPublisher,
+  });
 
   useEffect(() => {
     positionRef.current = position;
@@ -217,10 +244,9 @@ export function ArchiveReplayWindow({
     resetMoveHistory();
     playedSecondsRef.current = 0;
     playbackRunRef.current += 1;
-    lastMainThreadUrlRef.current = null;
-    mainThreadSyncGenerationRef.current = 0;
+    resetMainThread();
     setPlaybackRevision((current) => current + 1);
-  }, [overlayPlatform, resetMoveHistory, resetSyncAnchors, stopOverlay]);
+  }, [overlayPlatform, resetMainThread, resetMoveHistory, resetSyncAnchors, stopOverlay]);
 
   const resetOverlaySession = useCallback((): Promise<void> => {
     if (!loadedReplay) return Promise.resolve();
@@ -493,58 +519,12 @@ export function ArchiveReplayWindow({
         return;
       }
       setError(null);
+      // 選んだレスは画面に見えているので、探すために止めた自動スクロールをここから再開する。
+      resumeScrollOnNextMove();
       move(nextPosition);
     },
-    [loadedReplay, move],
+    [loadedReplay, move, resumeScrollOnNextMove],
   );
-
-  const currentReplayThread = useMemo(
-    () =>
-      loadedReplay
-        ? resolveArchiveReplayThreadSelection(
-            loadedReplay.timeline,
-            position,
-            0,
-            loadedReplay.threadTitles,
-          )
-        : null,
-    [loadedReplay, position],
-  );
-
-  const publishMainThreadSync = useCallback(
-    (selection: ArchiveReplayThreadSelection | null, force = false, mode = followMode) => {
-      if (!loadedReplay || !selection) return;
-      // スレURLだけでは同一スレ内を追従できないため、レスとログ時刻も通知の識別子に含める。
-      const playbackAt = loadedReplay.timeline.startAt + position * 1_000;
-      const positionKey = `${mode}:${selection.threadUrl}:${selection.responseNumber}:${Math.floor(playbackAt / 1_000)}`;
-      if (!force && lastMainThreadUrlRef.current === positionKey) return;
-
-      const request: ArchiveReplayMainThreadRequest = {
-        version: 1,
-        sessionId: replaySessionIdRef.current,
-        generation: mainThreadSyncGenerationRef.current++,
-        threadUrl: selection.threadUrl,
-        responseNumber: selection.responseNumber,
-        title: selection.title,
-        playbackAt,
-        followMode: mode,
-      };
-      lastMainThreadUrlRef.current = positionKey;
-      void mainThreadSyncPublisher(request).catch((publishError: unknown) => {
-        if (lastMainThreadUrlRef.current === positionKey) {
-          lastMainThreadUrlRef.current = null;
-        }
-        logger.error("MainのThreadView同期に失敗しました", publishError);
-      });
-    },
-    [followMode, loadedReplay, mainThreadSyncPublisher, position],
-  );
-
-  useEffect(() => {
-    if (followMode === "off") return;
-    // レス境界と秒単位の位置を共有し、同じ位置のフレームだけ通知を抑制する。
-    publishMainThreadSync(currentReplayThread);
-  }, [currentReplayThread, followMode, publishMainThreadSync]);
 
   useEffect(() => {
     let disposed = false;
@@ -900,39 +880,15 @@ export function ArchiveReplayWindow({
         />
       ) : null}
 
-      <div className="archive-replay-window__main-thread-controls">
-        <Button
-          className="archive-replay-window__secondary-button"
-          onClick={() =>
-            publishMainThreadSync(
-              currentReplayThread,
-              true,
-              followMode === "off" ? "position" : followMode,
-            )
-          }
-          disabled={!currentReplayThread}
-        >
-          再生中のスレをアプリ本体で開く
-        </Button>
-        <label className="archive-replay-window__follow-toggle">
-          アプリ本体のスレ画面の追従
-          <select
-            aria-label="アプリ本体のスレ画面の追従"
-            value={followMode}
-            disabled={!loadedReplay}
-            onChange={(event) => {
-              const mode = event.currentTarget.value as "off" | "live" | "position";
-              if (mode === "off") publishMainThreadSync(currentReplayThread, true, "off");
-              lastMainThreadUrlRef.current = null;
-              setFollowMode(mode);
-            }}
-          >
-            <option value="off">無効</option>
-            <option value="live">ライブ再現</option>
-            <option value="position">再生位置バー</option>
-          </select>
-        </label>
-      </div>
+      <MainThreadControls
+        disabled={!loadedReplay}
+        canReveal={currentReplayThread !== null}
+        onReveal={revealMainThread}
+        followMode={followMode}
+        onFollowModeChange={changeFollowMode}
+        autoScroll={autoScroll}
+        onAutoScrollChange={setAutoScroll}
+      />
 
       <ReplayTransportControls
         durationSeconds={loadedReplay?.timeline.durationSeconds}
