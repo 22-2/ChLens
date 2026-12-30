@@ -524,6 +524,47 @@ describe("過去実況再生ウィンドウ", () => {
     fireEvent.click(screen.getByRole("button", { name: "スレ一覧を読み込む" }));
   };
 
+  it("1秒操作の直後に別の場所へ移動したら、移動先を同期点として記録しない", async () => {
+    renderWindow();
+    loadUrls("https://example.com/thread-a/");
+    await screen.findByText("スレ1: 架空の実況");
+    vi.useFakeTimers();
+    try {
+      // 微調整だけなら、落ち着いた位置を記録する。
+      fireEvent.click(screen.getByRole("button", { name: "+1秒" }));
+      act(() => {
+        vi.advanceTimersByTime(5_000);
+      });
+      expect(screen.getByText(/同期点 1件/)).toBeInTheDocument();
+
+      const slider = screen.getByRole("slider", { name: "過去実況の再生位置" });
+      const moves = [
+        () => fireEvent.click(screen.getByRole("button", { name: "5秒進める" })),
+        () => fireEvent.click(screen.getByRole("button", { name: "5秒戻す" })),
+        () => fireEvent.change(slider, { target: { value: "300" } }),
+        () => fireEvent.click(screen.getByRole("button", { name: "最初から" })),
+      ];
+      for (const move of moves) {
+        fireEvent.click(screen.getByRole("button", { name: "+1秒" }));
+        move();
+        act(() => {
+          vi.advanceTimersByTime(6_000);
+        });
+        expect(screen.getByText(/同期点 1件/)).toBeInTheDocument();
+      }
+
+      // 移動した後に微調整した位置は、これまでどおり記録する。
+      fireEvent.click(screen.getByRole("button", { name: "5秒進める" }));
+      fireEvent.click(screen.getByRole("button", { name: "+1秒" }));
+      act(() => {
+        vi.advanceTimersByTime(5_000);
+      });
+      expect(screen.getByText(/同期点 2件/)).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("取得に失敗したスレを画面に示し、読めたスレだけで再生を準備する", async () => {
     const loaded = await getThreadMock();
     getThreadMock.mockImplementation(async (threadUrl: string) =>

@@ -22,7 +22,6 @@ interface Props {
   lastSkippedCm: string | null;
   setLastSkippedCm: Dispatch<SetStateAction<string | null>>;
   setDismissedCm: Dispatch<SetStateAction<ReadonlySet<string>>>;
-  setSyncRevision: Dispatch<SetStateAction<number>>;
   syncAnchors: CmSyncAnchor[];
   syncConstraints: ReturnType<typeof constraintsFromSyncAnchors>;
   position: number;
@@ -40,7 +39,6 @@ export function CmPlaybackControls({
   lastSkippedCm,
   setLastSkippedCm,
   setDismissedCm,
-  setSyncRevision,
   syncAnchors,
   syncConstraints,
   position,
@@ -89,13 +87,7 @@ export function CmPlaybackControls({
         update={updateCmSegment}
       />
       <CmDictionaryPanel dictionary={dictionary} segments={cmSegments} method={cm.method} />
-      <Button
-        className="archive-replay-window__secondary-button"
-        onClick={() => {
-          setSyncRevision(0);
-          recordSyncAnchor();
-        }}
-      >
+      <Button className="archive-replay-window__secondary-button" onClick={recordSyncAnchor}>
         ここで合っている
       </Button>
       <p className="archive-replay-window__note">

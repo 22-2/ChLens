@@ -117,12 +117,13 @@ export function ArchiveReplayWindow({
   const positionRef = useRef(0);
   const playedSecondsRef = useRef(0);
   const playbackRunRef = useRef(0);
-  const { syncAnchors, setSyncRevision, recordSyncAnchor, resetSyncAnchors } = useReplaySyncAnchors(
-    loadedReplay !== null,
-    positionRef,
-    playedSecondsRef,
-    playbackRunRef,
-  );
+  const {
+    syncAnchors,
+    scheduleSyncAnchor,
+    cancelPendingSyncAnchor,
+    recordSyncAnchor,
+    resetSyncAnchors,
+  } = useReplaySyncAnchors(loadedReplay !== null, positionRef, playedSecondsRef, playbackRunRef);
   const syncConstraints = useSyncConstraints(syncAnchors);
   // 同期点から求めたCM合計は、改善版の推定で組み合わせを選ぶ制約にも使う。
   const cmDictionary = useCmDictionary(
@@ -390,6 +391,8 @@ export function ArchiveReplayWindow({
   const seek = useCallback(
     (nextPosition: number) => {
       if (!loadedReplay) return;
+      // 同期点は微調整の結果だけを残す。どの移動でも一度取り消し、±1秒だけが改めて予約する。
+      cancelPendingSyncAnchor();
       const clamped = Math.min(Math.max(0, nextPosition), loadedReplay.timeline.durationSeconds);
       if (clamped < positionRef.current) {
         setDismissedCm(
@@ -420,7 +423,16 @@ export function ArchiveReplayWindow({
       setSeekStartPosition(clamped);
       setPlaybackRevision((current) => current + 1);
     },
-    [archiveReplayEventBus, cmSegments, loadedReplay],
+    [archiveReplayEventBus, cancelPendingSyncAnchor, cmSegments, loadedReplay],
+  );
+
+  /** 動画とのずれを1秒単位で直す。落ち着いた位置は、動画と合った同期点として記録する。 */
+  const nudge = useCallback(
+    (seconds: number) => {
+      seek(positionRef.current + seconds);
+      scheduleSyncAnchor();
+    },
+    [scheduleSyncAnchor, seek],
   );
 
   const cmPlayback = resolveCmPlayback(
@@ -940,10 +952,7 @@ export function ArchiveReplayWindow({
           className="archive-replay-window__sync-button"
           variant="subtle"
           title="1秒巻き戻す"
-          onClick={() => {
-            setSyncRevision((current) => current + 1);
-            seek(positionRef.current - 1);
-          }}
+          onClick={() => nudge(-1)}
           disabled={!loadedReplay}
         >
           -1秒
@@ -952,10 +961,7 @@ export function ArchiveReplayWindow({
           className="archive-replay-window__sync-button"
           variant="subtle"
           title="1秒早送り"
-          onClick={() => {
-            setSyncRevision((current) => current + 1);
-            seek(positionRef.current + 1);
-          }}
+          onClick={() => nudge(1)}
           disabled={!loadedReplay}
         >
           +1秒
@@ -970,7 +976,6 @@ export function ArchiveReplayWindow({
           lastSkippedCm={lastSkippedCm}
           setLastSkippedCm={setLastSkippedCm}
           setDismissedCm={setDismissedCm}
-          setSyncRevision={setSyncRevision}
           syncAnchors={syncAnchors}
           syncConstraints={syncConstraints}
           position={position}
