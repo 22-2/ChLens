@@ -2,7 +2,7 @@ import { cleanup, renderHook, waitFor } from "@testing-library/react";
 import { createIdleCommentOverlayState } from "src/features/comment-overlay/domain";
 import type { IRes } from "src/service-container/interfaces";
 import { useCommentOverlayHandoff } from "src/view/browser/pages/thread/use-comment-overlay-handoff";
-import type { Tab, ThreadPage as ThreadPageType } from "src/view/browser/types";
+import type { ThreadPage as ThreadPageType } from "src/view/browser/types";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 const { loggerError } = vi.hoisted(() => ({ loggerError: vi.fn() }));
@@ -24,14 +24,6 @@ function createThreadPage(threadUrl: string): ThreadPageType {
   return { type: "thread", title: "テストスレ", threadUrl };
 }
 
-/** 直前の履歴に前のスレッドを置き、現在のスレッドを表示している状態を作る。 */
-function createNavigationTab(previousPage: Tab["history"][number]): Tab {
-  return {
-    history: [previousPage, createThreadPage(NEXT_URL)],
-    currentIndex: 1,
-  } as Tab;
-}
-
 function createSnapshot(
   overrides: Partial<Options["commentOverlaySnapshot"]> = {},
 ): Options["commentOverlaySnapshot"] {
@@ -41,7 +33,7 @@ function createSnapshot(
       status: "running",
       targetThreadUrl: PREVIOUS_URL,
     },
-    handoffThreadUrl: null,
+    handoffThreadUrl: NEXT_URL,
     visible: true,
     error: null,
     ...overrides,
@@ -57,10 +49,8 @@ function createOptions(overrides: Partial<Options> = {}): Options {
     page: createThreadPage(NEXT_URL),
     responses: RESPONSES,
     loading: false,
-    isOverlayTarget: true,
     isAutoRefreshEnabled: true,
     commentOverlaySnapshot: createSnapshot(),
-    navigationTab: createNavigationTab(createThreadPage(PREVIOUS_URL)),
     commentOverlayController: { start } as unknown as Options["commentOverlayController"],
     ownResNums: OWN_RES_NUMS,
     ...overrides,
@@ -81,7 +71,7 @@ describe("useCommentOverlayHandoff", () => {
     vi.clearAllMocks();
   });
 
-  it("次スレへ移動した後、直前のスレを対象にしていた実況を新しいスレへ引き継ぐ", () => {
+  it("移動先のレスを取得し終えたら、予約された実況を新しいスレへ引き継ぐ", () => {
     const options = createOptions();
 
     renderHook(() => useCommentOverlayHandoff(options));
@@ -92,48 +82,16 @@ describe("useCommentOverlayHandoff", () => {
     });
   });
 
-  it("別のタブを見ている間に自動でスレを移動しても、予約した移動先へ引き継ぐ", () => {
-    const options = createOptions({
-      isOverlayTarget: false,
-      commentOverlaySnapshot: createSnapshot({ handoffThreadUrl: NEXT_URL }),
-    });
+  it("予約のないスレや、別のスレが予約されているときは引き継がない", () => {
+    for (const handoffThreadUrl of [null, OTHER_THREAD_URL]) {
+      const options = createOptions({
+        commentOverlaySnapshot: createSnapshot({ handoffThreadUrl }),
+      });
 
-    renderHook(() => useCommentOverlayHandoff(options));
+      renderHook(() => useCommentOverlayHandoff(options));
 
-    expect(getStart(options)).toHaveBeenCalledWith(NEXT_URL, RESPONSES, {
-      preserveVisibleComments: true,
-      ownResponseNumbers: OWN_RES_NUMS,
-    });
-  });
-
-  it("固定タブから新しいタブへ移動しても、直前の履歴がないまま引き継ぐ", () => {
-    const options = createOptions({
-      commentOverlaySnapshot: createSnapshot({ handoffThreadUrl: NEXT_URL }),
-      navigationTab: { history: [createThreadPage(NEXT_URL)], currentIndex: 0 } as Tab,
-    });
-
-    renderHook(() => useCommentOverlayHandoff(options));
-
-    expect(getStart(options)).toHaveBeenCalledOnce();
-  });
-
-  it("別のスレが移動先に予約されているタブでは引き継がない", () => {
-    const options = createOptions({
-      isOverlayTarget: false,
-      commentOverlaySnapshot: createSnapshot({ handoffThreadUrl: OTHER_THREAD_URL }),
-    });
-
-    renderHook(() => useCommentOverlayHandoff(options));
-
-    expect(getStart(options)).not.toHaveBeenCalled();
-  });
-
-  it("実況の対象になっていないタブでは引き継がない", () => {
-    const options = createOptions({ isOverlayTarget: false });
-
-    renderHook(() => useCommentOverlayHandoff(options));
-
-    expect(getStart(options)).not.toHaveBeenCalled();
+      expect(getStart(options)).not.toHaveBeenCalled();
+    }
   });
 
   it("自動更新が無効なら引き継がない", () => {
@@ -162,37 +120,6 @@ describe("useCommentOverlayHandoff", () => {
     const emptyOptions = createOptions({ responses: [] });
     renderHook(() => useCommentOverlayHandoff(emptyOptions));
     expect(getStart(emptyOptions)).not.toHaveBeenCalled();
-  });
-
-  it("直前の履歴がスレッドでなければ引き継がない", () => {
-    const options = createOptions({
-      navigationTab: createNavigationTab({ type: "settings", title: "設定" }),
-    });
-
-    renderHook(() => useCommentOverlayHandoff(options));
-
-    expect(getStart(options)).not.toHaveBeenCalled();
-  });
-
-  it("直前のスレが実況の対象と違えば引き継がない", () => {
-    const options = createOptions({
-      navigationTab: createNavigationTab(createThreadPage(OTHER_THREAD_URL)),
-    });
-
-    renderHook(() => useCommentOverlayHandoff(options));
-
-    expect(getStart(options)).not.toHaveBeenCalled();
-  });
-
-  it("現在のスレッドがすでに実況の対象なら引き継がない", () => {
-    const options = createOptions({
-      page: createThreadPage(PREVIOUS_URL),
-      navigationTab: createNavigationTab(createThreadPage(PREVIOUS_URL)),
-    });
-
-    renderHook(() => useCommentOverlayHandoff(options));
-
-    expect(getStart(options)).not.toHaveBeenCalled();
   });
 
   it("引き継ぎに失敗したら、エラーをログに残す", async () => {

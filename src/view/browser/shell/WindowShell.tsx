@@ -7,6 +7,7 @@ import { openArchiveReplayWindow as openArchiveReplayNativeWindow } from "src/fe
 import { ReplayScrollStatusItem } from "src/features/archive-replay/ui/ReplayScrollStatusItem";
 import { AutoScrollStateProvider } from "src/features/auto-refresh/browser/use-auto-scroll-state";
 import { AutoRefreshStatusItem } from "src/features/auto-refresh/ui/AutoRefreshStatusItem";
+import { commentOverlayController } from "src/features/comment-overlay/application";
 import { getThreadPlayback } from "src/features/comment-overlay/application/thread-playback";
 import { useCommentOverlay } from "src/features/comment-overlay/application/use-comment-overlay";
 import { CommentOverlayStatusItem } from "src/features/comment-overlay/ui/CommentOverlayStatusItem";
@@ -65,6 +66,10 @@ import {
 import browser from "webextension-polyfill";
 
 const logger = createLogger("view/browser");
+
+// 利用者が選んだ次スレへも、自動スレ移動と同じように実況を引き継ぐ。
+const handOffCommentOverlay = (fromThreadUrl: string, toThreadUrl: string): void =>
+  commentOverlayController.reserveHandoff(fromThreadUrl, toThreadUrl);
 
 // MCPのURL省略要求とサービスワーカー用設定を保存する。
 // TabStoreはReact Context内の状態なので、UI外のサービスワーカーへはこの最小限の値だけ渡す。
@@ -189,6 +194,7 @@ const PaneColumnInner: React.FC<{ isActive: boolean }> = ({ isActive }) => {
     // 自動更新は別ページへ移っても元のスレに結び付いたまま残るため、表示中のページで判定する。
     keepAutoRefresh: isAutoRefreshEnabledForPage(viewTab, viewPage),
     dispatch,
+    onFollowThread: handOffCommentOverlay,
   });
 
   const [pendingThreadSearch, setPendingThreadSearch] = useState<{

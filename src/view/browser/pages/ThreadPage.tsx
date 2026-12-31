@@ -247,10 +247,8 @@ export const ThreadPage: React.FC<ThreadPageProps> = ({
     page,
     responses,
     loading,
-    isOverlayTarget,
     isAutoRefreshEnabled,
     commentOverlaySnapshot,
-    navigationTab,
     commentOverlayController,
     ownResNums,
   });

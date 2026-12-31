@@ -28,6 +28,8 @@ interface UseNextThreadSearchOptions {
   isActive: boolean;
   keepAutoRefresh: boolean;
   dispatch: Dispatch<ScopedTabAction>;
+  /** 自動更新を保って選んだスレへ移る直前に呼ぶ。元のスレに付いた実況などの引き継ぎに使う。 */
+  onFollowThread?: (fromThreadUrl: string, toThreadUrl: string) => void;
 }
 
 const IDLE_STATE: NextThreadSearchState = {
@@ -52,6 +54,7 @@ export function useNextThreadSearch({
   isActive,
   keepAutoRefresh,
   dispatch,
+  onFollowThread,
 }: UseNextThreadSearchOptions): {
   state: NextThreadSearchState;
   searchNextThread: () => Promise<void>;
@@ -184,6 +187,7 @@ export function useNextThreadSearch({
         return;
       }
 
+      if (keepAutoRefresh) onFollowThread?.(sourceThread.url, candidate.thread.url);
       dispatch(
         tabActions.followNextThread(
           {
@@ -196,7 +200,7 @@ export function useNextThreadSearch({
       );
       setState(IDLE_STATE);
     },
-    [close, dispatch, keepAutoRefresh, state.sourceThread, viewPage],
+    [close, dispatch, keepAutoRefresh, onFollowThread, state.sourceThread, viewPage],
   );
 
   return { state, searchNextThread, searchRelatedThreads, close, selectCandidate };

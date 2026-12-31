@@ -20,7 +20,7 @@ function createThread(
   };
 }
 
-const viewPage: Page = {
+const viewPage: Extract<Page, { type: "thread" }> = {
   type: "thread",
   title: "番組実況 2026",
   threadUrl: "https://example.com/test/read.cgi/live/1700000220/",
@@ -106,5 +106,30 @@ describe("useNextThreadSearch", () => {
       },
     });
     expect(result.current.state.status).toBe("idle");
+  });
+
+  it.each([
+    { name: "自動更新を保つなら、移動の前に移動元と移動先を知らせる", keepAutoRefresh: true },
+    { name: "自動更新を保たないなら、引き継ぎを知らせない", keepAutoRefresh: false },
+  ])("$name", async ({ keepAutoRefresh }) => {
+    const calls: string[] = [];
+    const onFollowThread = vi.fn((from: string, to: string) => {
+      calls.push(`follow ${from} ${to}`);
+    });
+    const dispatch = vi.fn<(action: ScopedTabAction) => void>(() => {
+      calls.push("dispatch");
+    });
+    const { result } = renderHook(() =>
+      useNextThreadSearch({ viewPage, isActive: true, keepAutoRefresh, dispatch, onFollowThread }),
+    );
+    await act(async () => {
+      await result.current.searchNextThread();
+    });
+    const candidate = result.current.state.candidates[0];
+
+    act(() => result.current.selectCandidate(candidate));
+
+    const follow = `follow ${viewPage.threadUrl} ${candidate.thread.url}`;
+    expect(calls).toEqual(keepAutoRefresh ? [follow, "dispatch"] : ["dispatch"]);
   });
 });
