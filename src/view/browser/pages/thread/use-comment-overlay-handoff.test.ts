@@ -33,6 +33,7 @@ function createSnapshot(
       status: "running",
       targetThreadUrl: PREVIOUS_URL,
     },
+    isPaused: false,
     handoffThreadUrl: NEXT_URL,
     visible: true,
     error: null,

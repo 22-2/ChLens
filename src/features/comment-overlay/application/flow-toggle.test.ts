@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vite-plus/test";
 
+import { createIdleCommentOverlayState } from "../domain";
 import type { CommentOverlayController, CommentOverlayControllerSnapshot } from "./controller";
 import { toggleCommentOverlayFlow } from "./flow-toggle";
 
@@ -15,17 +16,25 @@ function createController() {
   };
 }
 
+const THREAD_URL = "https://example.com/test/read.cgi/board/1/";
+const OTHER_URL = "https://example.com/test/read.cgi/board/2/";
+
 function createSnapshot(
   status: "running" | "stopped",
   visible: boolean,
-): Pick<CommentOverlayControllerSnapshot, "state" | "visible"> {
+): CommentOverlayControllerSnapshot {
   return {
-    state: { status } as CommentOverlayControllerSnapshot["state"],
+    state: {
+      ...createIdleCommentOverlayState(),
+      status,
+      targetThreadUrl: status === "running" ? THREAD_URL : null,
+    },
+    isPaused: false,
+    handoffThreadUrl: null,
     visible,
+    error: null,
   };
 }
-
-const THREAD_URL = "https://example.com/test/read.cgi/board/1/";
 
 describe("toggleCommentOverlayFlow", () => {
   it("実況中で表示中なら停止する", async () => {
@@ -44,6 +53,23 @@ describe("toggleCommentOverlayFlow", () => {
 
     expect(controller.setVisible).toHaveBeenCalledWith(true);
     expect(controller.stop).not.toHaveBeenCalled();
+  });
+
+  it("別のスレを実況中なら、表示中のスレへ切り替える", async () => {
+    const { controller, asController } = createController();
+
+    await toggleCommentOverlayFlow(asController, createSnapshot("running", true), OTHER_URL);
+
+    expect(controller.start).toHaveBeenCalledWith(OTHER_URL);
+    expect(controller.stop).not.toHaveBeenCalled();
+  });
+
+  it("スレ以外の画面では、離れたスレの実況を停止する", async () => {
+    const { controller, asController } = createController();
+
+    await toggleCommentOverlayFlow(asController, createSnapshot("running", true), null);
+
+    expect(controller.stop).toHaveBeenCalledOnce();
   });
 
   it("停止中で対象スレッドがあれば実況を開始する", async () => {

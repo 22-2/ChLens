@@ -719,7 +719,7 @@ describe("ThreadPage の組み立て", () => {
       );
     });
 
-    it("実況の引き継ぎを待つ移動先は、裏のタブでも自動更新と次スレ探索を続ける", () => {
+    it("実況の引き継ぎを待つ移動先は実況中として扱い、裏のタブでは自動更新と次スレ探索を休む", () => {
       h.nextThreadSetting.enabled = true;
       h.overlay.snapshot = {
         state: {
@@ -730,19 +730,14 @@ describe("ThreadPage の組み立て", () => {
         visible: true,
       };
 
-      renderThreadPage({ isActive: false, isAutoRefreshEnabled: true });
-
+      const { unmount } = renderThreadPage({ isActive: true, isAutoRefreshEnabled: true });
       expect(h.autoRefresh.props).toMatchObject({ enabled: true });
-      expect(h.nextThread.options).toMatchObject({
-        autoRefreshEnabled: true,
-        isLive: true,
-      });
-    });
+      expect(h.nextThread.options).toMatchObject({ autoRefreshEnabled: true, isLive: true });
+      unmount();
 
-    it("実況と関係のない裏のタブでは、自動更新を続けない", () => {
       renderThreadPage({ isActive: false, isAutoRefreshEnabled: true });
-
       expect(h.autoRefresh.props).toMatchObject({ enabled: false });
+      expect(h.nextThread.options).toMatchObject({ autoRefreshEnabled: false });
     });
 
     it("次スレ待機中は、自動読み込みの開始ボタンを出さない", () => {

@@ -12,6 +12,7 @@ function createSnapshot(
 ): CommentOverlayControllerSnapshot {
   return {
     state: { ...createIdleCommentOverlayState(), status: "running", targetThreadUrl: TARGET_URL },
+    isPaused: false,
     handoffThreadUrl: null,
     visible: true,
     error: null,
@@ -27,6 +28,7 @@ describe("getThreadPlayback", () => {
       isTarget: true,
       isHandoffPending: false,
       isFlowing: true,
+      isPaused: false,
     });
     expect(getThreadPlayback(snapshot, OTHER_URL).isFlowing).toBe(false);
   });
@@ -36,6 +38,7 @@ describe("getThreadPlayback", () => {
       isTarget: false,
       isHandoffPending: true,
       isFlowing: true,
+      isPaused: false,
     });
   });
 
@@ -43,7 +46,20 @@ describe("getThreadPlayback", () => {
     expect(getThreadPlayback(createSnapshot({ visible: false }), TARGET_URL)).toMatchObject({
       isTarget: true,
       isFlowing: false,
+      isPaused: false,
     });
+  });
+
+  it("画面から隠れて一時停止した実況は、流している状態と区別する", () => {
+    const snapshot = createSnapshot({ isPaused: true, handoffThreadUrl: NEXT_URL });
+
+    for (const threadUrl of [TARGET_URL, NEXT_URL]) {
+      expect(getThreadPlayback(snapshot, threadUrl)).toMatchObject({
+        isFlowing: false,
+        isPaused: true,
+      });
+    }
+    expect(getThreadPlayback(snapshot, OTHER_URL).isPaused).toBe(false);
   });
 
   it("実況を止めている間は、対象として扱わない", () => {
@@ -53,6 +69,7 @@ describe("getThreadPlayback", () => {
       isTarget: false,
       isHandoffPending: false,
       isFlowing: false,
+      isPaused: false,
     });
   });
 });

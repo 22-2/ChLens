@@ -13,7 +13,8 @@ export function registerCommentOverlayCommands(api: ExtensionApi): void {
     id: "comment-overlay.toggle",
     label: "コメント実況を切り替え",
     englishLabel: "Toggle Comment Overlay",
-    description: "実況中なら表示を切り替え、停止中なら表示中のスレッドの実況を開始します",
+    description:
+      "表示中のスレッドの実況を開始・停止します。ほかのスレを実況中なら、表示中のスレへ切り替えます",
     keywords: ["実況", "コメント", "overlay", "コメント実況"],
     group: "page",
     icon: CommentOverlayIcon,

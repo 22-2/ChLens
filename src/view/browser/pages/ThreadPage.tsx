@@ -237,7 +237,7 @@ export const ThreadPage: React.FC<ThreadPageProps> = ({
     controller: commentOverlayController,
     threadUrl: page.threadUrl,
     responses,
-    // 非表示でもOverlay対象の新着snapshotは共有し、未開始スレはフォーカス中だけ保持する。
+    // 分割表示では、フォーカスのないペインでも実況の対象なら新着を共有する。
     isActive: isOverlayTarget || isCommentOverlayTarget,
     isAutoRefreshEnabled,
     isNextThreadWaiting,
@@ -341,11 +341,9 @@ export const ThreadPage: React.FC<ThreadPageProps> = ({
     rootRef,
     isActive,
   });
-  // 非アクティブタブの強調は消すが、Overlay対象の実況と次スレ探索は続ける。
-  const isActiveAutoRefreshEnabled = (isActive || isCommentOverlayFlowing) && isAutoRefreshEnabled;
+  const isActiveAutoRefreshEnabled = isActive && isAutoRefreshEnabled;
   // 次スレ待機中も、追従位置の計測と次スレ探索の経路（トラッキング）は止めない。
-  const isActiveAutoRefreshTracking =
-    (isActive || isCommentOverlayFlowing) && (isAutoRefreshEnabled || isNextThreadWaiting);
+  const isActiveAutoRefreshTracking = isActive && (isAutoRefreshEnabled || isNextThreadWaiting);
   // 自動スクロールを無効にしたライブ再現では、レスだけを増やして末尾へは追従しない。
   const isReplayFollowing =
     isActive &&
@@ -501,11 +499,8 @@ export const ThreadPage: React.FC<ThreadPageProps> = ({
     searchDurationSeconds: nextThreadSearchDurationSeconds,
     responseMessages: autoNextThreadResponseMessages,
     toast,
-    // 変更理由: Overlay実況中は本文タブが非表示でも次スレ探索を継続し、
-    // 次スレへ移った後に実況対象を途切れず引き継げるようにする。
-    // 表示待ちの末尾レスを次スレ移動で捨てない。非表示時のOverlay実況は従来どおり続ける。
-    canAutoScroll:
-      (!isActive || !liveChat.isDraining) && (isCommentOverlayFlowing || canAutoScroll),
+    // 実況中はOverlayを見ているため、読書位置によらず次スレへ移る。表示待ちの末尾レスは移動で捨てない。
+    canAutoScroll: !liveChat.isDraining && (isCommentOverlayFlowing || canAutoScroll),
     // コメント流し中は画面を確認・操作できないため、次スレ候補の表示待ちを省略する。
     isLive: isCommentOverlayFlowing,
     followThread: handleFollowNextThread,

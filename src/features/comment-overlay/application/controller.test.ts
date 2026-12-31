@@ -1,5 +1,5 @@
 import type { IRes } from "src/service-container/interfaces";
-import { describe, expect, it, vi } from "vite-plus/test";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 import {
   type CommentOverlayEventBus,
@@ -394,6 +394,176 @@ describe("CommentOverlayController", () => {
 
       controller.reserveHandoff(first, second);
       expect(controller.getSnapshot().handoffThreadUrl).toBeNull();
+    });
+  });
+
+  describe("見ているスレへの追従", () => {
+    const first = "https://example.test/thread/1";
+    const second = "https://example.test/thread/2";
+    const NOW = new Date(2026, 11, 31, 20, 0, 0).valueOf();
+
+    /** 指定した秒数だけ前に投稿されたレス。 */
+    function postedBefore(num: number, seconds: number): IRes {
+      const date = new Date(Date.now() - seconds * 1_000);
+      const time = [date.getHours(), date.getMinutes(), date.getSeconds()]
+        .map((value) => String(value).padStart(2, "0"))
+        .join(":");
+      return {
+        ...response(num, `レス${num}`),
+        date: `${date.getFullYear()}/${date.getMonth() + 1}/${date.getDate()}(木) ${time}.00`,
+      };
+    }
+
+    const screen = (visible: string[], open: string[] = visible) => ({
+      visibleThreadUrls: new Set(visible),
+      openThreadUrls: new Set(open),
+    });
+
+    async function startController() {
+      const eventBus = new MemoryCommentOverlayEventBus();
+      const controller = new CommentOverlayController({
+        eventBus,
+        platform: createBrowserCommentOverlayPlatform(),
+      });
+      controller.updateScreen(screen([first]));
+      await controller.start(first, [response(1, "既存レス")]);
+      const sentNumbers = () =>
+        eventBus.events.flatMap((event) =>
+          event.type === "batch"
+            ? event.batch.comments.map((comment) => comment.responseNumber)
+            : [],
+        );
+      return { controller, eventBus, sentNumbers };
+    }
+
+    beforeEach(() => {
+      vi.useFakeTimers();
+      vi.setSystemTime(NOW);
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it("別のタブへ移ると一時停止し、画面のコメントは流し切って待機分だけを取り除く", async () => {
+      const { controller, eventBus, sentNumbers } = await startController();
+
+      controller.updateScreen(screen([second], [first, second]));
+      controller.syncThread(first, [response(1, "既存レス"), postedBefore(2, 0)]);
+      await controller.publishSystemMessage(first, "通知");
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(controller.getSnapshot()).toMatchObject({
+        isPaused: true,
+        visible: true,
+        state: { status: "running", targetThreadUrl: first },
+      });
+      expect(eventBus.events.at(-1)).toMatchObject({
+        type: "reset",
+        batch: { threadUrl: first, comments: [] },
+        preserveVisibleComments: true,
+      });
+      expect(sentNumbers()).toEqual([]);
+    });
+
+    it("戻ってくると、離れていた間のレスを飛ばして最新から再開する", async () => {
+      const { controller, sentNumbers } = await startController();
+      controller.updateScreen(screen([second], [first, second]));
+      await vi.advanceTimersByTimeAsync(600_000);
+
+      controller.updateScreen(screen([first], [first, second]));
+      expect(controller.getSnapshot().isPaused).toBe(false);
+      const missed = [postedBefore(2, 500), postedBefore(3, 60)];
+      const options = { updateIntervalMilliseconds: 20_000 };
+      controller.syncThread(first, [response(1, "既存レス"), ...missed], options);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(sentNumbers()).toEqual([]);
+
+      const latest = [...missed, postedBefore(4, 30), postedBefore(5, 10)];
+      controller.syncThread(first, latest, options);
+      // 追いついた後は、日時によらず新着をすべて流す。
+      controller.syncThread(first, [...latest, postedBefore(6, 40)], options);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(sentNumbers()).toEqual([5, 6]);
+    });
+
+    it("分割表示の片方に見えていれば、もう片方で別のスレを開いても続ける", async () => {
+      const { controller, sentNumbers } = await startController();
+
+      controller.updateScreen(screen([first, second]));
+      controller.syncThread(first, [response(1, "既存レス"), response(2, "新着")]);
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(controller.getSnapshot().isPaused).toBe(false);
+      expect(sentNumbers()).toEqual([2]);
+    });
+
+    it("同じタブで別のページを開くか、タブを閉じると終了する", async () => {
+      const { controller } = await startController();
+
+      controller.updateScreen(screen([second]));
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(controller.getSnapshot()).toMatchObject({
+        isPaused: false,
+        visible: false,
+        state: { status: "stopped" },
+      });
+    });
+
+    it("次スレへ移っても止めず、読み込む間に離れたら引き継いでから一時停止する", async () => {
+      const { controller } = await startController();
+
+      controller.reserveHandoff(first, second);
+      controller.updateScreen(screen([second]));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(controller.getSnapshot()).toMatchObject({
+        isPaused: false,
+        state: { status: "running" },
+      });
+
+      controller.updateScreen(screen([], [second]));
+      await controller.start(second, [response(1, "移動先")], { preserveVisibleComments: true });
+      expect(controller.getSnapshot()).toMatchObject({
+        isPaused: true,
+        state: { status: "running", targetThreadUrl: second },
+      });
+    });
+
+    it("一時停止中に別のスレで始めると、そのスレへ切り替えて流す", async () => {
+      const { controller, sentNumbers } = await startController();
+      controller.updateScreen(screen([second], [first, second]));
+
+      await controller.start(second, [response(1, "別スレ")]);
+      controller.syncThread(second, [response(1, "別スレ"), response(2, "別スレの新着")]);
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(controller.getSnapshot()).toMatchObject({
+        isPaused: false,
+        state: { targetThreadUrl: second },
+      });
+      expect(sentNumbers()).toEqual([2]);
+    });
+
+    it("一時停止すると、分裂スレの取得も終える", async () => {
+      const getThreads = vi.fn(async () => ({ threads: [], message: null }));
+      const controller = new CommentOverlayController({
+        eventBus: new MemoryCommentOverlayEventBus(),
+        platform: createBrowserCommentOverlayPlatform(),
+        multiThreadSource: { getThreads, getThread: vi.fn() },
+        getSettings: () => ({
+          ...DEFAULT_COMMENT_OVERLAY_SETTINGS,
+          fetchAllCandidateThreads: true,
+        }),
+      });
+      controller.updateScreen(screen([first]));
+      await controller.start(first, [response(1, "既存レス")]);
+      expect(getThreads).toHaveBeenCalledOnce();
+
+      controller.updateScreen(screen([second], [first, second]));
+      await vi.advanceTimersByTimeAsync(30_000);
+
+      expect(getThreads).toHaveBeenCalledOnce();
+      await controller.stop();
     });
   });
 

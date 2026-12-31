@@ -6,7 +6,10 @@ import {
   getArchiveReplayThreadCapabilities,
   useArchiveReplayPositionStore,
 } from "src/features/archive-replay/browser/position-store";
-import { toggleCommentOverlayFlow } from "src/features/comment-overlay/application/flow-toggle";
+import {
+  isCommentOverlayFollowing,
+  toggleCommentOverlayFlow,
+} from "src/features/comment-overlay/application/flow-toggle";
 import { useCommentOverlay } from "src/features/comment-overlay/application/use-comment-overlay";
 import { useOpenOverlayPlacementWindow } from "src/features/comment-overlay/ui/OverlayPlacementWindow";
 import { MiniWindow } from "src/view/browser/components/MiniWindow";
@@ -57,7 +60,11 @@ export const CommentOverlayStatusItem: React.FC<CommentOverlayStatusItemProps> =
   } = useMiniWindowTrigger(threadUrl);
 
   const isRunning = snapshot.state.status === "running";
-  const isFlowing = isRunning && snapshot.visible;
+  // 変更理由: 別のスレを実況中でもONと表示していたため、いま見ているスレが流れていると誤解した。
+  const isFollowing = isCommentOverlayFollowing(snapshot, threadUrl);
+  const isFollowingOther = isRunning && !isFollowing;
+  const isFlowing = snapshot.visible && isFollowing;
+  const isPaused = isRunning && snapshot.visible && snapshot.isPaused;
   const errorLabel = snapshot.error == null ? null : `コメント実況エラー: ${snapshot.error}`;
 
   const handleFlowToggle = useCallback(() => {
@@ -94,7 +101,18 @@ export const CommentOverlayStatusItem: React.FC<CommentOverlayStatusItemProps> =
   const statusLabel = isReplay
     ? "コメントOverlay制御: 過去実況"
     : (errorLabel ??
-      (isFlowing ? "コメントOverlay制御: 実況中・表示中" : "コメントOverlay制御: 停止中"));
+      (isPaused
+        ? "コメントOverlay制御: 一時停止中（実況中のスレを表示すると再開します）"
+        : isFollowingOther
+          ? "コメントOverlay制御: ほかのスレを実況中"
+          : isFlowing
+            ? "コメントOverlay制御: 実況中・表示中"
+            : "コメントOverlay制御: 停止中"));
+  const flowNote = isFollowingOther
+    ? "ほかのスレを実況中です。ONにすると、このスレへ切り替えます"
+    : isPaused
+      ? "スレを離れているため一時停止中です。スレへ戻ると再開します"
+      : "表示中のスレッドの新着レスをOverlayへ流します";
 
   return (
     <>
@@ -145,7 +163,7 @@ export const CommentOverlayStatusItem: React.FC<CommentOverlayStatusItemProps> =
                 busy={isFlowChanging}
                 buttonLabel={flowLabel}
               />
-              <MiniWindowNote>表示中のスレッドの新着レスをOverlayへ流します</MiniWindowNote>
+              <MiniWindowNote>{flowNote}</MiniWindowNote>
             </MiniWindowSection>
           )}
 

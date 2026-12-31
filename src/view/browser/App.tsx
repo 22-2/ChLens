@@ -4,6 +4,7 @@ import { useArchiveReplayMainThreadSync } from "src/features/archive-replay/brow
 import { AutoScrollPaneStatesProvider } from "src/features/auto-refresh/browser/use-auto-scroll-state";
 import { BookmarkRootSelectorDialog } from "src/features/bookmark/ui/BookmarkRootSelectorDialog";
 import { CommentOverlayJumpBridge } from "src/features/comment-overlay/ui/CommentOverlayJumpBridge";
+import { CommentOverlayScreenBridge } from "src/features/comment-overlay/ui/CommentOverlayScreenBridge";
 import { OverlayPlacementWindowProvider } from "src/features/comment-overlay/ui/OverlayPlacementWindow";
 import { useTabBarOrientation } from "src/features/tabs/browser/use-tab-bar-orientation";
 import { WindowNavigationBridge } from "src/features/tabs/ui/WindowNavigationBridge";
@@ -68,6 +69,7 @@ export const BrowserApp: React.FC = () => {
           <OverlayPlacementWindowProvider>
             <WindowHost>
               <CommentOverlayJumpBridge />
+              <CommentOverlayScreenBridge />
               <WriteWindowHost />
               <ArchiveReplayMainThreadSyncBridge />
               {/*

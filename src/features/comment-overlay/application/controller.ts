@@ -2,10 +2,12 @@ import { recordDebugEvent } from "src/app/debug/debug-log";
 import { createLogger } from "src/app/logger";
 import { extractUrlsFromMessage, toViewerImageUrl } from "src/core/util/url-media";
 import type { IRes } from "src/service-container/interfaces";
+import { parseResTimestamp } from "src/view/browser/utils/res-timestamp";
 
 import type { CommentOverlaySettings } from "../domain";
 import {
   collectNewCommentBatch,
+  type CommentCandidate,
   type CommentOverlayEvent,
   type CommentOverlayState,
   type CommentResponse,
@@ -34,8 +36,16 @@ function extractCommentImageUrls(message: string): readonly string[] {
   return extractUrlsFromMessage(message).filter((url) => toViewerImageUrl(url) != null);
 }
 
+/** いま画面で見えているスレと、どこかのタブで開いているスレ。 */
+export interface ThreadScreen {
+  visibleThreadUrls: ReadonlySet<string>;
+  openThreadUrls: ReadonlySet<string>;
+}
+
 export interface CommentOverlayControllerSnapshot {
   state: CommentOverlayState;
+  /** 実況しているスレが画面に見えていないため、コメントを流していないか。 */
+  isPaused: boolean;
   /** 自動スレ移動の移動先。レスを取得し終えて実況を引き継ぐまでの間だけ入る。 */
   handoffThreadUrl: string | null;
   visible: boolean;
@@ -120,8 +130,16 @@ export class CommentOverlayController {
 
   private handoffThreadUrl: string | null = null;
 
+  private screen: ThreadScreen | null = null;
+
+  private isPaused = false;
+
+  /** 再開した時刻。離れていた間のレスを飛ばし終えるまでの間だけ入る。 */
+  private resumedAt: number | null = null;
+
   private snapshot: CommentOverlayControllerSnapshot = {
     state: this.state,
+    isPaused: this.isPaused,
     handoffThreadUrl: this.handoffThreadUrl,
     visible: this.visible,
     error: this.error,
@@ -196,7 +214,11 @@ export class CommentOverlayController {
     } = {},
   ): void {
     this.rememberThreadResponses(threadUrl, responses);
-    if (this.state.status !== "running" || this.state.targetThreadUrl !== threadUrl) {
+    if (
+      this.state.status !== "running" ||
+      this.state.targetThreadUrl !== threadUrl ||
+      this.isPaused
+    ) {
       return;
     }
 
@@ -209,13 +231,14 @@ export class CommentOverlayController {
     if (this.state.cursor?.lastResponseNumber !== this.snapshot.state.cursor?.lastResponseNumber) {
       this.notify();
     }
-    if (result.batch) {
+    const comments = this.dropCommentsPostedWhilePaused(
+      result.batch?.comments ?? [],
+      options.updateIntervalMilliseconds,
+    );
+    if (result.batch && comments.length > 0) {
       const batch = {
         ...result.batch,
-        comments: result.batch.comments.map((comment) => ({
-          ...comment,
-          sourceThreadUrl: threadUrl,
-        })),
+        comments: comments.map((comment) => ({ ...comment, sourceThreadUrl: threadUrl })),
         ...(options.updateIntervalMilliseconds !== undefined
           ? { updateIntervalMilliseconds: options.updateIntervalMilliseconds }
           : {}),
@@ -224,6 +247,95 @@ export class CommentOverlayController {
         this.reportError("[ChLens] コメントOverlay eventの送信に失敗しました:", error);
       });
     }
+  }
+
+  /**
+   * 離れていた間に投稿されたコメントを除く。
+   *
+   * 戻った直後の取得には、離れていた間のレスがまとめて入る。全部流すと画面が埋まり、番組からも
+   * 遅れるため、見続けていれば流れていたはずの直近1回分だけを残す。
+   */
+  private dropCommentsPostedWhilePaused(
+    comments: readonly CommentCandidate[],
+    updateIntervalMilliseconds = 0,
+  ): readonly CommentCandidate[] {
+    if (this.resumedAt == null) return comments;
+
+    const oldestPostedAt = this.resumedAt - updateIntervalMilliseconds;
+    const remaining = comments.filter((comment) => {
+      const postedAt = parseResTimestamp({ date: comment.date ?? "" });
+      return postedAt == null || postedAt >= oldestPostedAt;
+    });
+    if (remaining.length > 0) this.resumedAt = null;
+    return remaining;
+  }
+
+  /**
+   * タブの状態を受け取り、いま見ているスレのコメントだけが流れる状態に保つ。
+   *
+   * 変更理由: 実況の対象を開始時のスレに固定していたため、別のタブで別のスレを開くと、画面で見て
+   * いるスレと流れるコメントが別々になった。見えていない間は止め、タブから消えたら終える。
+   */
+  updateScreen(screen: ThreadScreen): void {
+    this.screen = screen;
+    this.followScreen();
+  }
+
+  private followScreen(): void {
+    const { targetThreadUrl } = this.state;
+    if (this.state.status !== "running" || targetThreadUrl == null || this.screen == null) return;
+
+    if (this.isFollowedThreadClosed()) {
+      void this.enqueueOperation(async () => {
+        // 受付順を待つ間に別のスレの実況が始まっていれば、そちらは止めない。
+        if (!this.isFollowedThreadClosed()) return;
+        recordDebugEvent("comment-overlay", "実況しているスレがタブからなくなったため終了します", {
+          targetThreadUrl: this.state.targetThreadUrl,
+        });
+        await this.stopSession();
+      }).catch((error: unknown) => {
+        logger.error("スレを閉じたあとのコメント実況の停止に失敗しました:", error);
+      });
+      return;
+    }
+
+    const { visibleThreadUrls } = this.screen;
+    const isPaused = !this.getFollowedThreadUrls().some((url) => visibleThreadUrls.has(url));
+    if (isPaused === this.isPaused) return;
+
+    this.isPaused = isPaused;
+    recordDebugEvent(
+      "comment-overlay",
+      isPaused ? "実況しているスレが隠れたため一時停止します" : "実況を再開します",
+      { targetThreadUrl, handoffThreadUrl: this.handoffThreadUrl },
+    );
+    this.notify();
+    if (!isPaused) {
+      this.resumedAt = Date.now();
+      return;
+    }
+
+    this.stopMultiThreadSession();
+    // 画面に出たコメントは流し切り、まだ出ていないコメントだけを取り除く。
+    void this.publish(createResetEvent(targetThreadUrl, [], this.getSettings(), true)).catch(
+      (error: unknown) => {
+        this.reportError("[ChLens] コメント実況の一時停止をOverlayへ送れませんでした:", error);
+      },
+    );
+  }
+
+  /** 実況の対象と、引き継ぎを待っている移動先。 */
+  private getFollowedThreadUrls(): readonly string[] {
+    return [this.state.targetThreadUrl, this.handoffThreadUrl].filter((url) => url != null);
+  }
+
+  private isFollowedThreadClosed(): boolean {
+    const { screen } = this;
+    return (
+      this.state.status === "running" &&
+      screen != null &&
+      !this.getFollowedThreadUrls().some((url) => screen.openThreadUrls.has(url))
+    );
   }
 
   /**
@@ -269,12 +381,16 @@ export class CommentOverlayController {
     // 変更理由: 前回の一時的な送信失敗を、再試行できた開始状態へ持ち越さない。
     this.error = null;
     this.handoffThreadUrl = null;
+    this.isPaused = false;
+    this.resumedAt = null;
     this.stopMultiThreadSession();
     this.rememberThreadResponses(threadUrl, snapshot);
     this.state = startCommentOverlay(
       threadUrl,
       snapshot.map((response) => toCommentResponse(response, options.ownResponseNumbers)),
     );
+    // 移動先を読み込む間に別のタブへ移っていれば、引き継いだうえで一時停止しておく。
+    this.followScreen();
     this.notify();
 
     try {
@@ -314,6 +430,8 @@ export class CommentOverlayController {
 
   private async stopSession(): Promise<void> {
     this.handoffThreadUrl = null;
+    this.isPaused = false;
+    this.resumedAt = null;
     this.stopMultiThreadSession();
     this.unsubscribeFromSettings();
     this.error = null;
@@ -389,6 +507,7 @@ export class CommentOverlayController {
       this.state.status !== "running" ||
       this.state.targetThreadUrl == null ||
       this.state.targetThreadUrl !== threadUrl ||
+      this.isPaused ||
       !this.visible
     ) {
       return;
@@ -418,6 +537,7 @@ export class CommentOverlayController {
   private notify(): void {
     this.snapshot = {
       state: this.state,
+      isPaused: this.isPaused,
       handoffThreadUrl: this.handoffThreadUrl,
       visible: this.visible,
       error: this.error,
@@ -465,6 +585,7 @@ export class CommentOverlayController {
   private startMultiThreadSession(threadUrl: string): void {
     if (
       this.multiThreadSource == null ||
+      this.isPaused ||
       this.state.status !== "running" ||
       this.state.targetThreadUrl !== threadUrl ||
       this.getSettings().fetchAllCandidateThreads !== true
@@ -548,6 +669,7 @@ export class CommentOverlayController {
       this.reportError("[ChLens] 候補スレ整理のOverlay通知に失敗しました:", error);
     });
   }
+
   private subscribeToVisibility(): void {
     if (this.visibilityUnsubscribe != null) return;
 

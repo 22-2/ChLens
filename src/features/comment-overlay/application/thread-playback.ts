@@ -7,11 +7,13 @@ export interface ThreadPlayback {
   isHandoffPending: boolean;
   /** このスレのコメントを画面に流しているか。引き継ぎを待つ間も含む。 */
   isFlowing: boolean;
+  /** このスレが画面に見えていないため、実況を一時停止しているか。 */
+  isPaused: boolean;
 }
 
 /** 実況の状態から、指定したスレが実況に関わっているかを求める。 */
 export function getThreadPlayback(
-  { state, handoffThreadUrl, visible }: CommentOverlayControllerSnapshot,
+  { state, handoffThreadUrl, isPaused, visible }: CommentOverlayControllerSnapshot,
   threadUrl: string,
 ): ThreadPlayback {
   const isRunning = state.status === "running";
@@ -20,8 +22,9 @@ export function getThreadPlayback(
   return {
     isTarget,
     isHandoffPending,
-    // 変更理由: 移動先が立った直後は取得に失敗することがある。裏のタブでも取り直して引き継げるよう、
+    // 変更理由: 移動先が立った直後は取得に失敗することがある。取り直して引き継げるよう、
     // 引き継ぎを待つ間も実況中として扱う。
-    isFlowing: visible && (isTarget || isHandoffPending),
+    isFlowing: visible && !isPaused && (isTarget || isHandoffPending),
+    isPaused: visible && isPaused && (isTarget || isHandoffPending),
   };
 }

@@ -21,6 +21,7 @@ function createController(targetThreadUrl?: string, handoffThreadUrl: string | n
       state: targetThreadUrl
         ? startCommentOverlay(targetThreadUrl, [])
         : createIdleCommentOverlayState(),
+      isPaused: false,
       handoffThreadUrl,
       visible: targetThreadUrl != null,
       error: null,

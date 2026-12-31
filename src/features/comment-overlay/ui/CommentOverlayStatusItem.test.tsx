@@ -22,6 +22,8 @@ const mocks = vi.hoisted(() => ({
       targetThreadUrl: null as string | null,
       cursor: null as { threadUrl: string; lastResponseNumber: number } | null,
     },
+    isPaused: false,
+    handoffThreadUrl: null as string | null,
     visible: false,
     error: null as string | null,
   },
@@ -95,6 +97,8 @@ describe("CommentOverlayStatusItem", () => {
         targetThreadUrl: null,
         cursor: null,
       },
+      isPaused: false,
+      handoffThreadUrl: null,
       visible: false,
       error: null,
     };
@@ -184,6 +188,8 @@ describe("CommentOverlayStatusItem", () => {
         targetThreadUrl: THREAD_URL,
         cursor: { threadUrl: THREAD_URL, lastResponseNumber: 3 },
       },
+      isPaused: false,
+      handoffThreadUrl: null,
       visible: true,
       error: null,
     };
@@ -196,6 +202,29 @@ describe("CommentOverlayStatusItem", () => {
     expect(mocks.controller.stop).toHaveBeenCalledTimes(1);
   });
 
+  it("別のスレを実況中ならOFFと示し、ONで表示中のスレへ切り替える", () => {
+    const otherUrl = "https://example.com/test/read.cgi/software/2/";
+    mocks.snapshot = {
+      state: {
+        status: "running",
+        targetThreadUrl: otherUrl,
+        cursor: { threadUrl: otherUrl, lastResponseNumber: 3 },
+      },
+      isPaused: true,
+      handoffThreadUrl: null,
+      visible: true,
+      error: null,
+    };
+    renderItem();
+
+    fireEvent.click(screen.getByRole("button", { name: /コメントOverlay制御: 一時停止中/ }));
+    expect(screen.getByText(/ほかのスレを実況中です/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "コメントを画面に流す: OFF" }));
+
+    expect(mocks.controller.start).toHaveBeenCalledWith(THREAD_URL);
+    expect(mocks.controller.stop).not.toHaveBeenCalled();
+  });
+
   it("スレッドを離れても表示中の実況を停止しない", () => {
     mocks.viewPage = { type: "boardList", title: "ホーム" };
     mocks.snapshot = {
@@ -204,6 +233,8 @@ describe("CommentOverlayStatusItem", () => {
         targetThreadUrl: THREAD_URL,
         cursor: { threadUrl: THREAD_URL, lastResponseNumber: 3 },
       },
+      isPaused: false,
+      handoffThreadUrl: null,
       visible: true,
       error: null,
     };
@@ -221,6 +252,8 @@ describe("CommentOverlayStatusItem", () => {
         targetThreadUrl: THREAD_URL,
         cursor: { threadUrl: THREAD_URL, lastResponseNumber: 3 },
       },
+      isPaused: false,
+      handoffThreadUrl: null,
       visible: true,
       error: "[ChLens] コメントOverlay eventの送信に失敗しました:",
     };
