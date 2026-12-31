@@ -38,6 +38,8 @@ export interface CommentOverlayMultiThreadSessionOptions {
   source: CommentOverlayMultiThreadSource;
   onBatch: (sourceThreadUrl: string, responses: readonly IRes[]) => void;
   onMainstream: (thread: IThread) => void;
+  /** 切り替えた本流スレが満了かdat落ちで終わり、これ以上コメントが届かなくなった。 */
+  onMainstreamEnded: () => void;
   onFinished: (keepSourceThreadUrl: string) => void;
 }
 
@@ -158,6 +160,7 @@ export class CommentOverlayMultiThreadSession {
   private running = false;
   private finished = false;
   private promoted = false;
+  private responseLimit: number | null = null;
   private resting = false;
 
   constructor(private readonly options: CommentOverlayMultiThreadSessionOptions) {
@@ -185,7 +188,11 @@ export class CommentOverlayMultiThreadSession {
     if (this.promoted) {
       // 休んでいる間も次の周期は予約し、制限が明けたら再開する（取得側で判定する）。
       const promotedState = this.candidateStates.get(this.activeSourceThreadUrl);
-      if (promotedState) await this.fetchCandidate(promotedState);
+      const detail = promotedState ? await this.fetchCandidate(promotedState) : null;
+      if (detail && (detail.expired || isThreadFull(detail.res.length, this.responseLimit))) {
+        this.endMainstream();
+        return;
+      }
       this.scheduleNextTick();
       return;
     }
@@ -207,6 +214,7 @@ export class CommentOverlayMultiThreadSession {
         this.options.source.getResponseLimit?.(this.options.threadUrl) ?? Promise.resolve(null),
       ]);
       if (!this.running) return;
+      this.responseLimit = responseLimit;
 
       const currentThread = result.threads.find((thread) => thread.url === this.options.threadUrl);
       if (currentThread && !this.targetTitle) this.targetTitle = currentThread.title;
@@ -281,12 +289,13 @@ export class CommentOverlayMultiThreadSession {
     if (this.running) this.scheduleNextTick();
   }
 
-  private async fetchCandidate(state: CandidateState): Promise<void> {
-    if (!this.running || this.finished || this.isResting()) return;
+  /** 候補の新着を送り、取得結果を返す。取得しなかったときと失敗したときは null を返す。 */
+  private async fetchCandidate(state: CandidateState): Promise<IThreadDetail | null> {
+    if (!this.running || this.finished || this.isResting()) return null;
 
     try {
       const result = await this.options.source.getThread(state.thread.url);
-      if (!this.running || this.finished) return;
+      if (!this.running || this.finished) return null;
 
       const responses = [...result.res].sort((left, right) => left.num - right.num);
       const latestResponseNumber = responses.reduce(
@@ -300,8 +309,10 @@ export class CommentOverlayMultiThreadSession {
       state.initialized = true;
       state.lastResponseNumber = latestResponseNumber;
       if (additions.length > 0) this.options.onBatch(state.thread.url, additions);
+      return result;
     } catch (error: unknown) {
       logger.error(`コメントOverlayの候補スレ取得に失敗しました: ${state.thread.url}`, error);
+      return null;
     }
   }
 
@@ -323,6 +334,13 @@ export class CommentOverlayMultiThreadSession {
     this.candidateStates.clear();
     if (promotedState) this.candidateStates.set(thread.url, promotedState);
     this.options.onMainstream(thread);
+  }
+
+  private endMainstream(): void {
+    this.finished = true;
+    this.running = false;
+    this.clearTimer();
+    this.options.onMainstreamEnded();
   }
 
   private finish(keepSourceThreadUrl: string): void {

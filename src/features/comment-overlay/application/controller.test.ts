@@ -466,4 +466,92 @@ describe("CommentOverlayController", () => {
     }
     await controller.stop();
   });
+
+  it.each([
+    { reason: "満了", detail: { count: 40, expired: false } },
+    { reason: "dat落ち", detail: { count: 31, expired: true } },
+  ])(
+    "切り替えた本流スレが終わったら、開いているスレのコメントを再び流す: $reason",
+    async ({ detail }) => {
+      vi.useFakeTimers();
+      try {
+        const targetUrl = "https://example.test/test/read.cgi/live/1700000000/";
+        const mainstreamUrl = "https://example.test/test/read.cgi/live/1700000001/";
+        vi.setSystemTime(1_700_000_060_000);
+        let boardCall = 0;
+        let ended = false;
+        const createResponses = (count: number) =>
+          Array.from({ length: count }, (_, index) => response(index + 1, `レス${index + 1}`));
+        const eventBus = new MemoryCommentOverlayEventBus();
+        const controller = new CommentOverlayController({
+          eventBus,
+          platform: createBrowserCommentOverlayPlatform(),
+          multiThreadSource: {
+            getThreads: async () => {
+              boardCall += 1;
+              const title = "番組実況 ★5";
+              const mainstreamCount = boardCall >= 3 ? 30 : 1;
+              return {
+                threads: [
+                  { url: targetUrl, title, resCount: 3, createdAt: 1_700_000_000_000 },
+                  {
+                    url: mainstreamUrl,
+                    title,
+                    resCount: mainstreamCount,
+                    createdAt: 1_700_000_001_000,
+                  },
+                ],
+                message: null,
+              };
+            },
+            // 満了を少ないレス数で再現し、並行実行でもテストの制限時間に収める。
+            getResponseLimit: async () => 40,
+            getThread: async () => ({
+              url: mainstreamUrl,
+              title: "番組実況 ★5",
+              res: createResponses(ended ? detail.count : 30),
+              expired: ended && detail.expired,
+            }),
+          },
+          getSettings: () => ({
+            durationSeconds: 6,
+            commentOpacity: 0.95,
+            imageOpacity: 0.95,
+            maxQueueSize: 64,
+            fetchAllCandidateThreads: true,
+          }),
+        });
+        const wasSent = (responseNumber: number) =>
+          eventBus.events.some(
+            (event) =>
+              event.type === "batch" &&
+              event.batch.comments.some(
+                (comment) =>
+                  comment.responseNumber === responseNumber &&
+                  comment.sourceThreadUrl !== mainstreamUrl,
+              ),
+          );
+
+        await controller.start(targetUrl, createResponses(3));
+        await vi.advanceTimersByTimeAsync(20_000);
+        expect(eventBus.events).toContainEqual(
+          expect.objectContaining({ type: "source-filter", keepSourceThreadUrl: mainstreamUrl }),
+        );
+
+        controller.syncThread(targetUrl, createResponses(4));
+        await vi.advanceTimersByTimeAsync(0);
+        expect(wasSent(4)).toBe(false);
+
+        ended = true;
+        await vi.advanceTimersByTimeAsync(10_000);
+        controller.syncThread(targetUrl, createResponses(5));
+        await vi.advanceTimersByTimeAsync(0);
+        expect(wasSent(5)).toBe(true);
+
+        await controller.stop();
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
 });

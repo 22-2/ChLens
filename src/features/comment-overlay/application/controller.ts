@@ -517,6 +517,18 @@ export class CommentOverlayController {
           this.reportError("[ChLens] 本流スレ切り替えのOverlay通知に失敗しました:", error);
         });
       },
+      onMainstreamEnded: () => {
+        if (this.multiThreadSession !== session) return;
+        // 変更理由: 終わった本流だけを取得元にし続けると、次のスレへ移るかOFF→ONするまで
+        // 何も流れない。開いているスレの新着を送る状態へ戻す。
+        // 本流の最後のコメントは流し切りたいので、Overlayの待ち行列は整理しない。
+        this.multiThreadSession = null;
+        recordDebugEvent("comment-overlay", "本流スレが終わったため、開いているスレへ戻しました", {
+          targetThreadUrl: threadUrl,
+          mainstreamThreadUrl: this.activeSourceThreadUrl,
+        });
+        this.activeSourceThreadUrl = threadUrl;
+      },
       onFinished: (keepSourceThreadUrl) => {
         if (this.multiThreadSession !== session) return;
         this.multiThreadSession = null;

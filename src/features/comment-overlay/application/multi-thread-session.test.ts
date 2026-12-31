@@ -84,6 +84,7 @@ describe("コメントOverlayの候補スレセッション", () => {
       onBatch: (sourceThreadUrl, responses) =>
         batches.push({ source: sourceThreadUrl, count: responses.length }),
       onMainstream: vi.fn(),
+      onMainstreamEnded: vi.fn(),
       onFinished: finished,
     });
 
@@ -120,6 +121,7 @@ describe("コメントOverlayの候補スレセッション", () => {
       source,
       onBatch: vi.fn(),
       onMainstream: mainstream,
+      onMainstreamEnded: vi.fn(),
       onFinished: vi.fn(),
     });
 
@@ -157,6 +159,7 @@ describe("コメントOverlayの候補スレセッション", () => {
       source: { getThreads, getThread, isRateLimited: () => limited },
       onBatch: vi.fn(),
       onMainstream: vi.fn(),
+      onMainstreamEnded: vi.fn(),
       onFinished: vi.fn(),
     });
 
