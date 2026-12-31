@@ -7,7 +7,7 @@ export interface CommentOverlaySettings {
   imageOpacity: number;
   /** strict/queue時に待機させるコメント数の上限。 */
   maxQueueSize: number;
-  /** コメント実況だけで候補スレを並行取得し、本流確定後に非本流を除外する。 */
+  /** コメント実況だけで候補スレを一定時間だけ並行取得し、そのコメントも流す。 */
   fetchAllCandidateThreads?: boolean;
 }
 

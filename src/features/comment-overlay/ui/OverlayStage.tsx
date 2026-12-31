@@ -363,7 +363,7 @@ export function OverlayStage({
     const activeIdentities = new Set(
       scheduler.activeComments().map((entry) => commentIdentity(entry.comment)),
     );
-    // 本流確定で親の入力から除かれた候補がschedulerのpendingへ残ると、
+    // 分裂スレの取得を終えて親の入力から除かれた候補がschedulerのpendingへ残ると、
     // queue整理後にも遅れて表示されるため、待機中だけを同じ境界で取り除く。
     scheduler.removePending(
       (input) => !currentCommentIdentities.has(commentIdentity(input.comment)),

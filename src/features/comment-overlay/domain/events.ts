@@ -25,7 +25,7 @@ export type CommentOverlayEvent =
       type: "source-filter";
       /** Overlayのストリームを識別する開始元スレッド。 */
       threadUrl: string;
-      /** 本流として残す取得元スレッド。 */
+      /** 待機中のコメントを残す取得元スレッド。 */
       keepSourceThreadUrl: string;
     }
   | {

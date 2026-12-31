@@ -514,7 +514,6 @@ export const ThreadPage: React.FC<ThreadPageProps> = ({
     watchOpenedThread: isAutoRefreshEnabled,
     onSearchExhausted: handleNextThreadSearchExhausted,
   });
-  // コメント実況の分裂スレ取得は、見つけ次第切り替えて確認の時間を挟まないため、表示の対象にしない。
   usePublishMainstreamCheck(
     tabId,
     page.threadUrl,

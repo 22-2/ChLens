@@ -137,8 +137,6 @@ export class CommentOverlayController {
 
   private multiThreadSession: CommentOverlayMultiThreadSession | null = null;
 
-  private activeSourceThreadUrl: string | null = null;
-
   private systemMessageSequence = 0;
 
   constructor({
@@ -199,28 +197,6 @@ export class CommentOverlayController {
   ): void {
     this.rememberThreadResponses(threadUrl, responses);
     if (this.state.status !== "running" || this.state.targetThreadUrl !== threadUrl) {
-      return;
-    }
-
-    if (this.activeSourceThreadUrl !== threadUrl) {
-      // 本流候補へ切り替えている間も表示対象外になった元スレのcursorだけは進める。
-      // 設定をOFFへ戻した際、切替中の全レスを一度に再送してqueueを埋めないための
-      // baseline更新であり、元スレのコメントをOverlayへ出す処理は再開まで行わない。
-      const nextLastResponseNumber = Math.max(
-        this.state.cursor?.lastResponseNumber ?? 0,
-        latestResponseNumber(
-          responses.map((response) => toCommentResponse(response, options.ownResponseNumbers)),
-        ),
-      );
-      if (nextLastResponseNumber !== this.state.cursor?.lastResponseNumber) {
-        this.state = {
-          ...this.state,
-          cursor: this.state.cursor
-            ? { ...this.state.cursor, lastResponseNumber: nextLastResponseNumber }
-            : null,
-        };
-        this.notify();
-      }
       return;
     }
 
@@ -294,7 +270,6 @@ export class CommentOverlayController {
     this.error = null;
     this.handoffThreadUrl = null;
     this.stopMultiThreadSession();
-    this.activeSourceThreadUrl = threadUrl;
     this.rememberThreadResponses(threadUrl, snapshot);
     this.state = startCommentOverlay(
       threadUrl,
@@ -340,7 +315,6 @@ export class CommentOverlayController {
   private async stopSession(): Promise<void> {
     this.handoffThreadUrl = null;
     this.stopMultiThreadSession();
-    this.activeSourceThreadUrl = null;
     this.unsubscribeFromSettings();
     this.error = null;
     this.state = stopCommentOverlay(this.state);
@@ -479,7 +453,8 @@ export class CommentOverlayController {
           this.startMultiThreadSession(this.state.targetThreadUrl);
         }
       } else if (this.multiThreadSession != null) {
-        this.stopMultiThreadSession(true);
+        this.stopMultiThreadSession();
+        this.discardCandidateComments(this.state.targetThreadUrl);
       }
     } catch (error: unknown) {
       // 設定反映の失敗は実況を停止せず、送信失敗の詳細だけを既存経路へ渡す。
@@ -505,42 +480,10 @@ export class CommentOverlayController {
         if (this.multiThreadSession !== session) return;
         this.consumeMultiThreadBatch(threadUrl, sourceThreadUrl, responses);
       },
-      onMainstream: (thread) => {
-        if (this.multiThreadSession !== session) return;
-        this.activeSourceThreadUrl = thread.url;
-        void this.publish({
-          version: 1,
-          type: "source-filter",
-          threadUrl,
-          keepSourceThreadUrl: thread.url,
-        }).catch((error: unknown) => {
-          this.reportError("[ChLens] 本流スレ切り替えのOverlay通知に失敗しました:", error);
-        });
-      },
-      onMainstreamEnded: () => {
-        if (this.multiThreadSession !== session) return;
-        // 変更理由: 終わった本流だけを取得元にし続けると、次のスレへ移るかOFF→ONするまで
-        // 何も流れない。開いているスレの新着を送る状態へ戻す。
-        // 本流の最後のコメントは流し切りたいので、Overlayの待ち行列は整理しない。
-        this.multiThreadSession = null;
-        recordDebugEvent("comment-overlay", "本流スレが終わったため、開いているスレへ戻しました", {
-          targetThreadUrl: threadUrl,
-          mainstreamThreadUrl: this.activeSourceThreadUrl,
-        });
-        this.activeSourceThreadUrl = threadUrl;
-      },
-      onFinished: (keepSourceThreadUrl) => {
+      onFinished: () => {
         if (this.multiThreadSession !== session) return;
         this.multiThreadSession = null;
-        if (this.state.status !== "running") return;
-        void this.publish({
-          version: 1,
-          type: "source-filter",
-          threadUrl,
-          keepSourceThreadUrl,
-        }).catch((error: unknown) => {
-          this.reportError("[ChLens] 候補スレ整理のOverlay通知に失敗しました:", error);
-        });
+        this.discardCandidateComments(threadUrl);
       },
     });
     this.multiThreadSession = session;
@@ -587,30 +530,24 @@ export class CommentOverlayController {
     });
   }
 
-  private stopMultiThreadSession(restoreTargetSource = false): void {
+  private stopMultiThreadSession(): void {
     const session = this.multiThreadSession;
     this.multiThreadSession = null;
     session?.stop();
-
-    const targetThreadUrl = this.state.targetThreadUrl;
-    if (
-      restoreTargetSource &&
-      this.state.status === "running" &&
-      targetThreadUrl != null &&
-      this.activeSourceThreadUrl !== targetThreadUrl
-    ) {
-      this.activeSourceThreadUrl = targetThreadUrl;
-      void this.publish({
-        version: 1,
-        type: "source-filter",
-        threadUrl: targetThreadUrl,
-        keepSourceThreadUrl: targetThreadUrl,
-      }).catch((error: unknown) => {
-        this.reportError("[ChLens] 分裂スレ取得停止のOverlay通知に失敗しました:", error);
-      });
-    }
   }
 
+  /** 画面に出る前の候補スレのコメントを取り除き、開いているスレのコメントだけを残す。 */
+  private discardCandidateComments(threadUrl: string): void {
+    if (this.state.status !== "running" || this.state.targetThreadUrl !== threadUrl) return;
+    void this.publish({
+      version: 1,
+      type: "source-filter",
+      threadUrl,
+      keepSourceThreadUrl: threadUrl,
+    }).catch((error: unknown) => {
+      this.reportError("[ChLens] 候補スレ整理のOverlay通知に失敗しました:", error);
+    });
+  }
   private subscribeToVisibility(): void {
     if (this.visibilityUnsubscribe != null) return;
 

@@ -67,7 +67,7 @@ describe("コメントOverlayの候補スレセッション", () => {
     expect(candidates.map((candidate) => candidate.url)).toEqual([candidateUrl]);
   });
 
-  it("候補の初回は直近レスを流し、停止時に現在の取得元を返す", async () => {
+  it("候補の初回は直近レスを流し、停止したら終わりを1回だけ知らせる", async () => {
     const getThread = vi.fn(async () => detail("番組実況 ★5", 5));
     const source: CommentOverlayMultiThreadSource = {
       getThreads: vi.fn(async () => ({
@@ -83,8 +83,6 @@ describe("コメントOverlayの候補スレセッション", () => {
       source,
       onBatch: (sourceThreadUrl, responses) =>
         batches.push({ source: sourceThreadUrl, count: responses.length }),
-      onMainstream: vi.fn(),
-      onMainstreamEnded: vi.fn(),
       onFinished: finished,
     });
 
@@ -94,44 +92,38 @@ describe("コメントOverlayの候補スレセッション", () => {
 
     expect(getThread).toHaveBeenCalledWith(candidateUrl);
     expect(batches).toEqual([{ source: candidateUrl, count: 5 }]);
-    expect(finished).toHaveBeenCalledWith(targetUrl);
+    expect(finished).toHaveBeenCalledOnce();
   });
 
-  it("猶予期間後に勢いが高い候補へ本流を切り替える", async () => {
+  it("候補の勢いが高くても取得元を切り替えず、75秒で取得を終える", async () => {
     vi.useFakeTimers();
-    vi.setSystemTime(new Date("2026-09-11T12:00:00.000Z"));
-    let boardCall = 0;
-    const source: CommentOverlayMultiThreadSource = {
-      getThreads: vi.fn(async () => {
-        boardCall += 1;
-        const candidateCount = boardCall >= 3 ? 100 : 1;
-        return {
-          threads: [
-            thread(targetUrl, "番組実況 ★5", boardCall >= 3 ? 11 : 10),
-            thread(candidateUrl, "番組実況 ★5", candidateCount),
-          ],
-          message: null,
-        };
-      }),
-      getThread: vi.fn(async () => detail("番組実況 ★5", boardCall >= 3 ? 100 : 1)),
-    };
-    const mainstream = vi.fn();
+    let count = 1;
+    const getThread = vi.fn(async () => detail("番組実況 ★5", (count += 20)));
+    const finished = vi.fn();
     const session = new CommentOverlayMultiThreadSession({
       threadUrl: targetUrl,
-      source,
+      source: {
+        getThreads: async () => ({
+          threads: [
+            thread(targetUrl, "番組実況 ★5", 10),
+            thread(candidateUrl, "番組実況 ★5", count),
+          ],
+          message: null,
+        }),
+        getThread,
+      },
       onBatch: vi.fn(),
-      onMainstream: mainstream,
-      onMainstreamEnded: vi.fn(),
-      onFinished: vi.fn(),
+      onFinished: finished,
     });
 
     session.start();
-    await flushPromises();
-    await vi.advanceTimersByTimeAsync(10_000);
-    await vi.advanceTimersByTimeAsync(10_000);
+    await vi.advanceTimersByTimeAsync(70_000);
+    expect(finished).not.toHaveBeenCalled();
+    const requestCount = getThread.mock.calls.length;
 
-    expect(mainstream).toHaveBeenCalledWith(expect.objectContaining({ url: candidateUrl }));
-    session.stop();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(finished).toHaveBeenCalledOnce();
+    expect(getThread).toHaveBeenCalledTimes(requestCount);
   });
 
   it("取得する候補は勢いのある3本までに絞る", () => {
@@ -158,8 +150,6 @@ describe("コメントOverlayの候補スレセッション", () => {
       threadTitle: "番組実況 ★5",
       source: { getThreads, getThread, isRateLimited: () => limited },
       onBatch: vi.fn(),
-      onMainstream: vi.fn(),
-      onMainstreamEnded: vi.fn(),
       onFinished: vi.fn(),
     });
 

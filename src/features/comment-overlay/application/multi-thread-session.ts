@@ -8,7 +8,6 @@ import {
   calculateThreadMomentum,
   calculateTitleSimilarity,
   extractThreadSequenceNumber,
-  findMainstreamThreadMatch,
 } from "src/features/next-thread/domain/next-thread-search";
 import type { IBoardResult, IRes, IThread, IThreadDetail } from "src/service-container/interfaces";
 import { getBoardUrlFromThreadUrl } from "src/view/browser/utils/link-routing";
@@ -17,8 +16,8 @@ const logger = createLogger("comment-overlay");
 
 const CANDIDATE_MIN_SIMILARITY = 0.3;
 export const CANDIDATE_POLL_INTERVAL_MS = 10_000;
-const MAINSTREAM_GRACE_PERIOD_MS = 15_000;
-const MAINSTREAM_WATCH_DURATION_MS = 60_000;
+/** スレの画面が本流を探す時間と同じだけ、候補の新着も流す。 */
+const CANDIDATE_FETCH_DURATION_MS = 75_000;
 const INITIAL_CANDIDATE_COMMENT_COUNT = 5;
 // 変更理由: 人気番組では同名スレが何本も立ち、全部を毎周期取得すると掲示板のアクセス制限に
 // かかって書き込みまで拒否される。本流になり得る勢いのあるスレだけに絞る。
@@ -37,21 +36,13 @@ export interface CommentOverlayMultiThreadSessionOptions {
   threadTitle?: string;
   source: CommentOverlayMultiThreadSource;
   onBatch: (sourceThreadUrl: string, responses: readonly IRes[]) => void;
-  onMainstream: (thread: IThread) => void;
-  /** 切り替えた本流スレが満了かdat落ちで終わり、これ以上コメントが届かなくなった。 */
-  onMainstreamEnded: () => void;
-  onFinished: (keepSourceThreadUrl: string) => void;
+  onFinished: () => void;
 }
 
 interface CandidateState {
   thread: IThread;
   initialized: boolean;
   lastResponseNumber: number;
-}
-
-interface BoardSnapshot {
-  threads: readonly IThread[];
-  observedAt: number;
 }
 
 /**
@@ -146,27 +137,25 @@ function stripSequenceDecoration(title: string): string {
 }
 
 /**
- * 本流判定中だけ候補スレのdatを並行取得し、判定後は本流だけを継続するセッション。
+ * 分裂した候補スレのdatを、本流が決まるまでの間だけ並行取得するセッション。
  * ブラウザのThreadPageを増やさず、コメントOverlayの取得責務に閉じ込める。
+ *
+ * 変更理由: 以前はここでも本流を判定し、Overlayだけを別のスレへ切り替えていた。画面に見えている
+ * スレと流れるコメントが別々になるため、本流への移動はスレの画面に任せ、ここでは決めない。
  */
 export class CommentOverlayMultiThreadSession {
   private readonly boardUrl: string;
   private readonly startedAt = Date.now();
   private readonly candidateStates = new Map<string, CandidateState>();
   private targetTitle: string;
-  private activeSourceThreadUrl: string;
-  private previousBoardSnapshot: BoardSnapshot | null = null;
   private timer: ReturnType<typeof setTimeout> | null = null;
   private running = false;
   private finished = false;
-  private promoted = false;
-  private responseLimit: number | null = null;
   private resting = false;
 
   constructor(private readonly options: CommentOverlayMultiThreadSessionOptions) {
     this.boardUrl = getBoardUrlFromThreadUrl(options.threadUrl);
     this.targetTitle = options.threadTitle?.trim() ?? "";
-    this.activeSourceThreadUrl = options.threadUrl;
   }
 
   start(): void {
@@ -179,30 +168,16 @@ export class CommentOverlayMultiThreadSession {
     if (!this.running) return;
     this.running = false;
     this.clearTimer();
-    this.finish(this.activeSourceThreadUrl);
+    this.finish();
   }
 
   private async tick(): Promise<void> {
     if (!this.running || this.finished) return;
 
-    if (this.promoted) {
-      // 休んでいる間も次の周期は予約し、制限が明けたら再開する（取得側で判定する）。
-      const promotedState = this.candidateStates.get(this.activeSourceThreadUrl);
-      const detail = promotedState ? await this.fetchCandidate(promotedState) : null;
-      if (detail && (detail.expired || isThreadFull(detail.res.length, this.responseLimit))) {
-        this.endMainstream();
-        return;
-      }
-      this.scheduleNextTick();
+    if (Date.now() - this.startedAt >= CANDIDATE_FETCH_DURATION_MS) {
+      this.finish();
       return;
     }
-
-    const elapsed = Date.now() - this.startedAt;
-    if (elapsed >= MAINSTREAM_GRACE_PERIOD_MS + MAINSTREAM_WATCH_DURATION_MS) {
-      this.finish(this.activeSourceThreadUrl);
-      return;
-    }
-
     if (this.isResting()) {
       this.scheduleNextTick();
       return;
@@ -214,7 +189,6 @@ export class CommentOverlayMultiThreadSession {
         this.options.source.getResponseLimit?.(this.options.threadUrl) ?? Promise.resolve(null),
       ]);
       if (!this.running) return;
-      this.responseLimit = responseLimit;
 
       const currentThread = result.threads.find((thread) => thread.url === this.options.threadUrl);
       if (currentThread && !this.targetTitle) this.targetTitle = currentThread.title;
@@ -241,45 +215,9 @@ export class CommentOverlayMultiThreadSession {
         return state;
       });
 
-      // 先に候補の新着を送ることで、同じtickで本流が決まっても、判定中に届いた
-      // コメントはOverlayへ流れる。source-filterはその後のqueueだけを整理する。
       await mapWithConcurrency(states, MAX_CONCURRENT_BATCH_REQUESTS, (state) =>
         this.fetchCandidate(state),
       );
-      if (!this.running) return;
-
-      const now = Date.now();
-      const previous = this.previousBoardSnapshot;
-      this.previousBoardSnapshot = { threads: result.threads, observedAt: now };
-      if (now - this.startedAt < MAINSTREAM_GRACE_PERIOD_MS || previous == null) {
-        this.scheduleNextTick();
-        return;
-      }
-
-      const currentThreadForMatch = result.threads.find(
-        (thread) => thread.url === this.activeSourceThreadUrl,
-      );
-      if (currentThreadForMatch) {
-        // 本流判定は、実際に候補datを取得できたスレッドだけに限定する。
-        // 共通の検索関数は板一覧全体を受け取れるため、取得対象外の古いスレを
-        // 勢いだけで昇格させると、昇格後にコメントを流せない状態になる。
-        const fetchedThreads = result.threads.filter(
-          (thread) =>
-            thread.url === this.activeSourceThreadUrl || this.candidateStates.has(thread.url),
-        );
-        const match = findMainstreamThreadMatch(fetchedThreads, {
-          responseLimit,
-          originalThreadUrl: this.options.threadUrl,
-          originalThreadTitle: this.targetTitle,
-          currentThreadUrl: this.activeSourceThreadUrl,
-          // EdgeLiveViewerは候補の類似度を広く取り、本流の勢い差で最終決定する。
-          mode: "aggressive",
-          previousThreads: previous.threads,
-          previousObservedAt: previous.observedAt,
-          now,
-        });
-        if (match) this.promote(match.thread);
-      }
     } catch (error: unknown) {
       // 候補取得は補助機能のためOverlay自体を止めず、次の周期で再試行する。
       // エラー内容は原因追跡できるよう必ずログへ残す。
@@ -289,13 +227,12 @@ export class CommentOverlayMultiThreadSession {
     if (this.running) this.scheduleNextTick();
   }
 
-  /** 候補の新着を送り、取得結果を返す。取得しなかったときと失敗したときは null を返す。 */
-  private async fetchCandidate(state: CandidateState): Promise<IThreadDetail | null> {
-    if (!this.running || this.finished || this.isResting()) return null;
+  private async fetchCandidate(state: CandidateState): Promise<void> {
+    if (!this.running || this.finished || this.isResting()) return;
 
     try {
       const result = await this.options.source.getThread(state.thread.url);
-      if (!this.running || this.finished) return null;
+      if (!this.running || this.finished) return;
 
       const responses = [...result.res].sort((left, right) => left.num - right.num);
       const latestResponseNumber = responses.reduce(
@@ -309,10 +246,8 @@ export class CommentOverlayMultiThreadSession {
       state.initialized = true;
       state.lastResponseNumber = latestResponseNumber;
       if (additions.length > 0) this.options.onBatch(state.thread.url, additions);
-      return result;
     } catch (error: unknown) {
       logger.error(`コメントOverlayの候補スレ取得に失敗しました: ${state.thread.url}`, error);
-      return null;
     }
   }
 
@@ -325,30 +260,12 @@ export class CommentOverlayMultiThreadSession {
     return resting;
   }
 
-  private promote(thread: IThread): void {
-    if (thread.url === this.activeSourceThreadUrl || this.finished || !this.running) return;
-
-    this.promoted = true;
-    this.activeSourceThreadUrl = thread.url;
-    const promotedState = this.candidateStates.get(thread.url);
-    this.candidateStates.clear();
-    if (promotedState) this.candidateStates.set(thread.url, promotedState);
-    this.options.onMainstream(thread);
-  }
-
-  private endMainstream(): void {
-    this.finished = true;
-    this.running = false;
-    this.clearTimer();
-    this.options.onMainstreamEnded();
-  }
-
-  private finish(keepSourceThreadUrl: string): void {
+  private finish(): void {
     if (this.finished) return;
     this.finished = true;
     this.running = false;
     this.clearTimer();
-    this.options.onFinished(keepSourceThreadUrl);
+    this.options.onFinished();
   }
 
   private scheduleNextTick(): void {

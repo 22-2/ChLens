@@ -88,8 +88,8 @@ export function OverlayApp({
         if (archiveReplaySessionRef.current !== null) return;
         if (activeThreadUrlRef.current !== event.threadUrl) return;
 
-        // 本流確定時は、すでに画面へ出たコメントは自然に流し切り、
-        // まだ待機中の非本流コメントだけを捨てる。EdgeLiveViewerの
+        // 分裂スレの取得を終えたら、すでに画面へ出たコメントは自然に流し切り、
+        // まだ待機中の候補スレのコメントだけを捨てる。EdgeLiveViewerの
         // 「表示中は継続・queueだけ整理」という切り替えを維持するための境界。
         for (let index = commentQueue.length - 1; index >= 0; index -= 1) {
           const comment = commentQueue[index]?.comment;
@@ -98,8 +98,8 @@ export function OverlayApp({
           }
         }
         if (commentQueue.length === 0 && flowTimer) {
-          // 非本流だけを捨てた後に古いtimerを残すと、空queueを待つだけの
-          // callbackが発生するため、次の本流コメント到着時にすぐ再利用できるよう解除する。
+          // 候補の分だけを捨てた後に古いtimerを残すと、空queueを待つだけの
+          // callbackが発生するため、次のコメント到着時にすぐ再利用できるよう解除する。
           clearTimeout(flowTimer);
           flowTimer = null;
         }
