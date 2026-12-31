@@ -509,7 +509,7 @@ export const ThreadPage: React.FC<ThreadPageProps> = ({
     canAutoScroll:
       (!isActive || !liveChat.isDraining) && (isCommentOverlayFlowing || canAutoScroll),
     // コメント流し中は画面を確認・操作できないため、次スレ候補の表示待ちを省略する。
-    skipMoveDelay: isCommentOverlayFlowing,
+    isLive: isCommentOverlayFlowing,
     followThread: handleFollowNextThread,
     watchOpenedThread: isAutoRefreshEnabled,
     onSearchExhausted: handleNextThreadSearchExhausted,

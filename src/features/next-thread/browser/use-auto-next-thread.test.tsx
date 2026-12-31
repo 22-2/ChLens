@@ -35,7 +35,7 @@ function AutoNextThreadHarness({
   mode = "balanced",
   responseMessages = [],
   searchDurationSeconds,
-  skipMoveDelay = true,
+  isLive = true,
   onFollowThread,
   onSearchExhausted,
   watchOpenedThread,
@@ -50,7 +50,7 @@ function AutoNextThreadHarness({
   mode?: AutoNextThreadMode;
   responseMessages?: readonly string[];
   searchDurationSeconds?: number;
-  skipMoveDelay?: boolean;
+  isLive?: boolean;
   onFollowThread: (thread: Pick<IThread, "title" | "url">) => void;
   onSearchExhausted?: () => void;
   watchOpenedThread?: boolean;
@@ -66,7 +66,7 @@ function AutoNextThreadHarness({
     responseMessages,
     searchDurationSeconds,
     // 候補の判定テストは実況時と同じ即時移動を使い、確認待ち時間の検証は個別に行う。
-    skipMoveDelay,
+    isLive,
     canAutoScroll,
     followThread: onFollowThread,
     onSearchExhausted,
@@ -675,7 +675,7 @@ describe("useAutoNextThread", () => {
     render(
       <AutoNextThreadHarness
         mode="aggressive"
-        skipMoveDelay={false}
+        isLive={false}
         searchDurationSeconds={60}
         onFollowThread={onFollowThread}
         onSearchExhausted={onSearchExhausted}
@@ -866,7 +866,7 @@ describe("useAutoNextThread", () => {
     const onFollowThread = vi.fn();
     const props = {
       mode: "aggressive" as const,
-      skipMoveDelay: false,
+      isLive: false,
       threadTitle: "架空の月面探検隊 ★1",
       onFollowThread,
     };
@@ -918,7 +918,7 @@ describe("useAutoNextThread", () => {
         // 開いた直後でページ名が未取得でも、板一覧の題名で判定する。
         threadTitle: "",
         responseCount: 20,
-        skipMoveDelay: false,
+        isLive: false,
         watchOpenedThread: true,
         onFollowThread: vi.fn(),
       };
@@ -1007,7 +1007,7 @@ describe("useAutoNextThread", () => {
 
     it("実況中は確認を待たずに本流へ移動する", async () => {
       const props = createProps();
-      render(<AutoNextThreadHarness {...props} skipMoveDelay />);
+      render(<AutoNextThreadHarness {...props} isLive />);
       await advance(25_000);
       expect(props.onFollowThread).toHaveBeenCalledOnce();
     });
@@ -1074,6 +1074,160 @@ describe("useAutoNextThread", () => {
     });
   });
 
+  describe("実況中の本流監視", () => {
+    const currentUrl = "https://example.com/test/read.cgi/live/1700000201/";
+    const splitUrl = "https://example.com/test/read.cgi/live/1700000200/";
+    const START = 1_700_000_300_000;
+    /** 1秒あたりのレス数。時刻ごとに変えて、人が別のスレへ移る様子を再現する。 */
+    let currentRate: (elapsedSeconds: number) => number;
+    let splitRate: (elapsedSeconds: number) => number;
+    let getThreads: Mock<typeof container.board.getThreads>;
+
+    const countAt = (rate: (elapsedSeconds: number) => number) => {
+      const elapsedSeconds = Math.floor((Date.now() - START) / 1000);
+      let count = 20;
+      for (let second = 0; second < elapsedSeconds; second += 1) count += rate(second);
+      return Math.floor(count);
+    };
+
+    beforeEach(() => {
+      vi.setSystemTime(START);
+      currentRate = () => 0.5;
+      splitRate = () => 0.5;
+      getThreads = vi.fn(async () => ({
+        threads: [
+          createThread({
+            title: "年末歌合戦 ★64【歌手A】",
+            url: currentUrl,
+            resCount: countAt(currentRate),
+            createdAt: 1_700_000_201_000,
+          }),
+          createThread({
+            title: "年末歌合戦 ★64【歌手B】",
+            url: splitUrl,
+            resCount: countAt(splitRate),
+            createdAt: 1_700_000_200_000,
+          }),
+        ],
+        message: null,
+      }));
+      container.board = { getThreads, getCachedResCount: vi.fn() };
+    });
+
+    const createProps = (threadUrl = currentUrl) => ({
+      threadUrl,
+      threadTitle: "年末歌合戦 ★64【歌手A】",
+      responseCount: 20,
+      watchOpenedThread: true,
+      onFollowThread: vi.fn(),
+    });
+
+    const advance = (seconds: number) =>
+      act(async () => vi.advanceTimersByTimeAsync(seconds * 1000));
+
+    it.each<AutoNextThreadMode>(["balanced", "aggressive"])(
+      "75秒を過ぎてから人が副題違いのスレへ移っても、追いかけて移動する: %s",
+      async (mode) => {
+        currentRate = (second) => (second < 300 ? 0.5 : 0);
+        splitRate = (second) => (second < 300 ? 0.5 : 1);
+        const props = createProps();
+        render(<AutoNextThreadHarness {...props} mode={mode} />);
+        await advance(290);
+        expect(screen.getByTestId("status")).toHaveTextContent("watching");
+        expect(screen.getByTestId("checking-mainstream")).toHaveTextContent("false");
+        expect(props.onFollowThread).not.toHaveBeenCalled();
+
+        await advance(50);
+        expect(props.onFollowThread).toHaveBeenCalledOnce();
+        expect(props.onFollowThread).toHaveBeenCalledWith(
+          expect.objectContaining({ url: splitUrl }),
+        );
+      },
+    );
+
+    it("期限のあとは、少し勢いが違うだけのスレへは移動しない", async () => {
+      splitRate = (second) => (second < 80 ? 0.5 : 1);
+      const props = createProps();
+      render(<AutoNextThreadHarness {...props} mode="aggressive" />);
+      await advance(600);
+      expect(props.onFollowThread).not.toHaveBeenCalled();
+    });
+
+    it("本流へ移ったあとも、移動先で監視を続ける", async () => {
+      currentRate = (second) => (second < 200 ? 0 : 2);
+      splitRate = (second) => (second < 200 ? 1 : 0);
+      const props = createProps();
+      const view = render(<AutoNextThreadHarness {...props} mode="aggressive" />);
+      await advance(30);
+      expect(props.onFollowThread).toHaveBeenLastCalledWith(
+        expect.objectContaining({ url: splitUrl }),
+      );
+
+      // 実アプリでは移動でスレ画面が作り直される。
+      const moved = createProps(splitUrl);
+      view.rerender(<AutoNextThreadHarness key={splitUrl} {...moved} mode="aggressive" />);
+      await advance(150);
+      expect(moved.onFollowThread).not.toHaveBeenCalled();
+      await advance(60);
+      expect(moved.onFollowThread).toHaveBeenLastCalledWith(
+        expect.objectContaining({ url: currentUrl }),
+      );
+    });
+
+    it("実況をやめたら、期限を過ぎた監視を終える", async () => {
+      const props = createProps();
+      const view = render(<AutoNextThreadHarness {...props} />);
+      await advance(100);
+      expect(screen.getByTestId("status")).toHaveTextContent("watching");
+
+      view.rerender(<AutoNextThreadHarness {...props} isLive={false} />);
+      expect(screen.getByTestId("status")).toHaveTextContent("idle");
+      const requestCount = getThreads.mock.calls.length;
+      await advance(60);
+      expect(getThreads).toHaveBeenCalledTimes(requestCount);
+    });
+  });
+
+  it.each([
+    { name: "伸びている同じ番号のスレがあれば、そちらへ", additions: 5, expected: "1700000199" },
+    { name: "伸びているスレがなければ、次の番号へ", additions: 0, expected: "1700000201" },
+  ])("次の番号のスレが放置されているとき、$name移動する", async ({ additions, expected }) => {
+    let resCount = 300;
+    container.board = {
+      getThreads: vi.fn(async () => {
+        resCount += additions;
+        return {
+          threads: [
+            createThread({
+              title: "実況スレ Part.21",
+              url: "https://example.com/test/read.cgi/live/1700000201/",
+              resCount: 7,
+              createdAt: 1_700_000_201_000,
+            }),
+            createThread({
+              title: "実況スレ Part.20【別館】",
+              url: "https://example.com/test/read.cgi/live/1700000199/",
+              resCount,
+              createdAt: 1_700_000_199_000,
+            }),
+          ],
+          message: null,
+        };
+      }),
+      getCachedResCount: vi.fn(),
+    };
+    const onFollowThread = vi.fn();
+    render(<AutoNextThreadHarness mode="aggressive" onFollowThread={onFollowThread} />);
+    await flushPromises();
+    expect(onFollowThread).not.toHaveBeenCalled();
+
+    await act(async () => vi.advanceTimersByTimeAsync(3_000));
+    expect(onFollowThread).toHaveBeenCalledOnce();
+    expect(onFollowThread).toHaveBeenCalledWith(
+      expect.objectContaining({ url: `https://example.com/test/read.cgi/live/${expected}/` }),
+    );
+  });
+
   it("固定タブから別タブへ次スレが開いても、移動先のタブで本流監視を続ける", async () => {
     const nextUrl = "https://example.com/test/read.cgi/live/1700000201/";
     container.board = {
@@ -1111,6 +1265,7 @@ describe("useAutoNextThread", () => {
         threadUrl={nextUrl}
         threadTitle="実況スレ Part.21"
         responseCount={24}
+        isLive={false}
         watchOpenedThread
         onFollowThread={onFollowThread}
       />,

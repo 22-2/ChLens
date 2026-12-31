@@ -735,7 +735,7 @@ describe("ThreadPage の組み立て", () => {
       expect(h.autoRefresh.props).toMatchObject({ enabled: true });
       expect(h.nextThread.options).toMatchObject({
         autoRefreshEnabled: true,
-        skipMoveDelay: true,
+        isLive: true,
       });
     });
 

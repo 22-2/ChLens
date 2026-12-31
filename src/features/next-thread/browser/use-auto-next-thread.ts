@@ -5,6 +5,7 @@ import {
   finishMainstreamWatch,
   getMainstreamWatchDeadline,
   hasMainstreamWatchRecord,
+  isMainstreamWatchDismissed,
   MAINSTREAM_WATCH_GRACE_PERIOD_MS,
   type MainstreamWatchState,
   readActiveMainstreamWatch,
@@ -18,6 +19,7 @@ import {
   findMainstreamThreadMatch,
   findNextThreadCandidates,
   findNextThreadMatch,
+  isAbandonedThread,
   type NextThreadMatch,
   type ThreadSearchCandidate,
 } from "src/features/next-thread/domain/next-thread-search";
@@ -31,6 +33,13 @@ const NEXT_THREAD_SEARCH_FAST_DURATION_MS = 30_000;
 const NEXT_THREAD_SEARCH_RETRY_MS = 10_000;
 const AUTO_NEXT_THREAD_CONFIRMATION_MS = 5_000;
 const MAINSTREAM_WATCH_RETRY_MS = 5_000;
+/**
+ * 実況中に続ける監視の条件。何時間も続くため、板一覧への負荷と、同じくらい伸びているスレの間を
+ * 行き来する誤移動を抑える。過疎スレに取り残された場合は、伸びの差が大きいので十分に見分けられる。
+ */
+const LIVE_WATCH_RETRY_MS = 10_000;
+const LIVE_WATCH_MOMENTUM_RATIO = 3;
+const LIVE_WATCH_CONFIRMATIONS = 2;
 const REQUIRED_CANDIDATE_CONFIRMATIONS: Record<AutoNextThreadMode, number> = {
   balanced: 2,
   aggressive: 1,
@@ -73,8 +82,13 @@ interface UseAutoNextThreadOptions {
    * 閾値より下(=追従可能位置)に居るときだけ次スレ移動を行う。
    */
   canAutoScroll: boolean;
-  /** コメント流し中は画面操作を待たせないため、候補確定後すぐ移動する。 */
-  skipMoveDelay?: boolean;
+  /**
+   * このスレのコメントを画面に流しているか。流している間は画面を操作できないため、候補が
+   * 決まりしだい移動する。
+   * 変更理由: 本流監視は75秒で終わるため、そのあと人が別のスレへ移ると、dat落ちまで取り残された。
+   * 実況中は期限を過ぎても監視を続け、過疎スレに入っていても移り直す。
+   */
+  isLive?: boolean;
   followThread: (thread: Pick<IThread, "title" | "url">) => void;
   /**
    * 利用者がこのスレの自動更新をONにしているか。ONの間は、自分で開いたスレでも本流監視を始める。
@@ -121,7 +135,7 @@ export function useAutoNextThread({
   responseMessages,
   searchDurationSeconds = Number(DEFAULT_CONFIG.next_thread_search_duration),
   canAutoScroll,
-  skipMoveDelay = false,
+  isLive = false,
   followThread,
   watchOpenedThread = false,
   onSearchExhausted,
@@ -280,25 +294,26 @@ export function useAutoNextThread({
 
     let next = readActiveMainstreamWatch(threadUrl);
     if (next == null) {
-      // 監視を終えたスレでは、タブを切り替えて戻っただけで監視をやり直さない。
-      if (hasMainstreamWatchRecord(threadUrl)) return;
+      const isWatched = hasMainstreamWatchRecord(threadUrl);
+      // 監視を終えたスレでは、タブを切り替えて戻っただけで監視をやり直さない。実況中だけ続ける。
+      if (isWatched && (!isLive || isMainstreamWatchDismissed(threadUrl))) return;
       let boardUrl: string;
       try {
         boardUrl = getBoardUrlFromThreadUrl(threadUrl);
       } catch (error) {
         log("error", "本流監視で板URLを解決できませんでした", { error, threadUrl });
-        finishMainstreamWatch(threadUrl, "done");
+        finishMainstreamWatch(threadUrl, "dismissed");
         return;
       }
       next = {
-        origin: "opened",
+        origin: isWatched ? "live" : "opened",
         boardUrl,
         originalThreadUrl: threadUrl,
         originalThreadTitle: threadTitle,
         currentThreadUrl: threadUrl,
         startedAt: Date.now(),
       };
-      saveMainstreamWatch(next);
+      if (next.origin !== "live") saveMainstreamWatch(next);
     }
     setWatchState(next);
     setStatus("watching");
@@ -306,6 +321,7 @@ export function useAutoNextThread({
     autoRefreshEnabled,
     expired,
     featureEnabled,
+    isLive,
     pendingMove,
     responseCount,
     responseLimit,
@@ -314,6 +330,14 @@ export function useAutoNextThread({
     watchOpenedThread,
     watchState,
   ]);
+
+  useEffect(() => {
+    if (isLive || watchState?.origin !== "live") return;
+    mainstreamPendingCandidateRef.current = null;
+    mainstreamSnapshotRef.current = null;
+    setWatchState(null);
+    setStatus("idle");
+  }, [isLive, watchState]);
 
   const moveToMainstream = useCallback(
     (match: NextThreadMatch, sourceThreadUrl: string) => {
@@ -393,7 +417,7 @@ export function useAutoNextThread({
       return;
     }
 
-    if (skipMoveDelay) {
+    if (isLive) {
       const firstCandidate = pendingMove.candidates[0];
       if (firstCandidate) {
         moveToCandidate(firstCandidate, pendingMove);
@@ -434,7 +458,7 @@ export function useAutoNextThread({
     isDocumentVisible,
     moveToCandidate,
     pendingMove,
-    skipMoveDelay,
+    isLive,
     viewWindow,
   ]);
 
@@ -566,18 +590,26 @@ export function useAutoNextThread({
             return;
           }
           session.baselineThreads ??= result.threads;
-          const match =
-            findNextThreadMatch(
-              result.threads,
-              { title: threadTitle, url: threadUrl },
-              { mode, responseLimit, responseMessages: responseMessagesRef.current },
-            ) ??
-            // 次の番号がまだないなら、人が移った先とみなせる、伸びている同じ実況のスレへ移る。
-            findGrowingSeriesThread(
-              result.threads,
-              { title: threadTitle, url: threadUrl },
-              { baselineThreads: session.baselineThreads, responseLimit },
-            );
+          const nextThread = findNextThreadMatch(
+            result.threads,
+            { title: threadTitle, url: threadUrl },
+            { mode, responseLimit, responseMessages: responseMessagesRef.current },
+          );
+          const isNextAbandoned =
+            nextThread != null &&
+            !nextThread.reasons?.includes("explicit-link") &&
+            isAbandonedThread(nextThread.thread, Date.now());
+          // 次の番号がまだないか放置されているなら、人が移った先とみなせる、伸びている同じ実況の
+          // スレを優先する。
+          const growingThread =
+            nextThread == null || isNextAbandoned
+              ? findGrowingSeriesThread(
+                  result.threads,
+                  { title: threadTitle, url: threadUrl },
+                  { baselineThreads: session.baselineThreads, responseLimit },
+                )
+              : null;
+          const match = growingThread ?? nextThread;
 
           if (match) {
             const previousPending = pendingCandidateRef.current;
@@ -590,7 +622,9 @@ export function useAutoNextThread({
             // 伸びているスレは探索の間の増え方を見て選んでいるため、確認を重ねない。
             const isConfirmed =
               match.reasons?.includes("explicit-link") || match.reason === "mainstream";
-            const requiredConfirmations = isConfirmed ? 1 : REQUIRED_CANDIDATE_CONFIRMATIONS[mode];
+            // 放置されたスレへは、伸びているスレがないと2回の取得で確かめてから移る。
+            const unconfirmedCount = isNextAbandoned ? 2 : REQUIRED_CANDIDATE_CONFIRMATIONS[mode];
+            const requiredConfirmations = isConfirmed ? 1 : unconfirmedCount;
 
             if (confirmationCount >= requiredConfirmations) {
               session.phase = "found";
@@ -617,7 +651,7 @@ export function useAutoNextThread({
                 isPaused: false,
               };
 
-              if (skipMoveDelay) {
+              if (isLive) {
                 moveToCandidate(match, pending);
               } else {
                 setPendingMove(pending);
@@ -671,12 +705,13 @@ export function useAutoNextThread({
     responseLimit,
     threadTitle,
     threadUrl,
-    skipMoveDelay,
+    isLive,
     viewWindow,
   ]);
 
   useEffect(() => {
     if (watchState == null || threadUrl !== watchState.currentThreadUrl) return;
+    if (watchState.origin === "live") return;
 
     // 変更理由: 以前は板一覧の取得が返ってから期限を調べていたため、アクセス制限などで
     // 取得が待たされると、期限を過ぎても監視と表示が残った。取得の状況によらず期限で終える。
@@ -717,12 +752,17 @@ export function useAutoNextThread({
       });
 
     const watchMainstreamThread = async () => {
-      const deadline = getMainstreamWatchDeadline(watchState);
+      const isLiveWatch = watchState.origin === "live";
+      const deadline = isLiveWatch ? Infinity : getMainstreamWatchDeadline(watchState);
+      const retryMs = isLiveWatch ? LIVE_WATCH_RETRY_MS : MAINSTREAM_WATCH_RETRY_MS;
+      const requiredConfirmations = isLiveWatch
+        ? LIVE_WATCH_CONFIRMATIONS
+        : REQUIRED_CANDIDATE_CONFIRMATIONS[mode];
 
       while (!cancelled && Date.now() < deadline) {
         const now = Date.now();
         if (now < watchState.startedAt + MAINSTREAM_WATCH_GRACE_PERIOD_MS) {
-          await delay(MAINSTREAM_WATCH_RETRY_MS);
+          await delay(retryMs);
           continue;
         }
 
@@ -740,21 +780,23 @@ export function useAutoNextThread({
 
           // 初回取得は基準値として保存し、レス増加量を比較できる次回から判定する。
           if (previousSnapshot == null) {
-            await delay(MAINSTREAM_WATCH_RETRY_MS);
+            await delay(retryMs);
             continue;
           }
 
           // 開いた直後のページ名は未取得のことがあるため、自分で開いたスレは板一覧の題名で比べる。
           const originalThreadTitle =
-            (watchState.origin === "opened"
-              ? result.threads.find((thread) => thread.url === threadUrl)?.title
-              : null) ?? watchState.originalThreadTitle;
+            (watchState.origin === "auto-move"
+              ? null
+              : result.threads.find((thread) => thread.url === threadUrl)?.title) ??
+            watchState.originalThreadTitle;
           const match = findMainstreamThreadMatch(result.threads, {
             responseLimit,
             originalThreadUrl: watchState.originalThreadUrl,
             originalThreadTitle,
             currentThreadUrl: threadUrl,
-            allowOlderSplit: watchState.origin === "opened",
+            allowOlderSplit: watchState.origin !== "auto-move",
+            momentumRatio: isLiveWatch ? LIVE_WATCH_MOMENTUM_RATIO : undefined,
             mode,
             previousThreads: previousSnapshot.threads,
             previousObservedAt: previousSnapshot.observedAt,
@@ -770,9 +812,9 @@ export function useAutoNextThread({
               count: confirmationCount,
             };
 
-            if (confirmationCount >= REQUIRED_CANDIDATE_CONFIRMATIONS[mode]) {
+            if (confirmationCount >= requiredConfirmations) {
               // 自動移動の続きと、画面を操作できない実況中は、これまでどおり確認を待たない。
-              if (watchState.origin === "auto-move" || skipMoveDelay) {
+              if (watchState.origin === "auto-move" || isLive) {
                 moveToMainstream(match, threadUrl);
                 return;
               }
@@ -811,7 +853,7 @@ export function useAutoNextThread({
         if (cancelled) {
           return;
         }
-        await delay(MAINSTREAM_WATCH_RETRY_MS);
+        await delay(retryMs);
       }
     };
 
@@ -832,7 +874,7 @@ export function useAutoNextThread({
     mode,
     moveToMainstream,
     responseLimit,
-    skipMoveDelay,
+    isLive,
     threadUrl,
     viewWindow,
     watchState,

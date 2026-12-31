@@ -310,6 +310,11 @@ const MIN_ACTIVE_RES_COUNT = 10;
 /** 勢いの差がこの倍率を超えたときだけ、題名の順位を覆す。 */
 const ACTIVE_SPLIT_RATIO = 1.5;
 
+/** 立ってからしばらく経つのに、ほとんど書き込まれていないスレか。 */
+export function isAbandonedThread(thread: IThread, now: number): boolean {
+  return now - thread.createdAt >= FRESH_THREAD_MS && thread.resCount < MIN_ACTIVE_RES_COUNT;
+}
+
 /** 1分あたりのレス数。立った直後のスレは、1分経ったものとして控えめに見積もる。 */
 function calculateResPerMinute(thread: IThread, now: number): number {
   if (!Number.isFinite(thread.createdAt) || thread.createdAt <= 0) return 0;
@@ -332,7 +337,7 @@ export function pickActiveSplit(
   if (isFresh && top.reasons.includes("explicit-link")) return top;
 
   // 次の番号に人がいるうちは番号を飛ばさない。放置されているときだけ、その先の番号も比べる。
-  const isAbandoned = !isFresh && top.thread.resCount < MIN_ACTIVE_RES_COUNT;
+  const isAbandoned = isAbandonedThread(top.thread, now);
   const threshold = calculateResPerMinute(top.thread, now) * ACTIVE_SPLIT_RATIO;
   return splits
     .filter(

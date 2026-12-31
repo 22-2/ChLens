@@ -2,8 +2,12 @@ export const MAINSTREAM_WATCH_GRACE_PERIOD_MS = 15_000;
 export const MAINSTREAM_WATCH_DURATION_MS = 60_000;
 
 export interface MainstreamWatchState {
-  /** 自動移動の直後か、利用者が自分で開いたスレか。後者は移動の前に確認を出す。 */
-  origin: "auto-move" | "opened";
+  /**
+   * - auto-move: 自動移動の直後。
+   * - opened: 利用者が自分で開いたスレ。移動の前に確認を出す。
+   * - live: 実況中に、上の2つの期限が過ぎたあとも続ける監視。期限はなく、画面の外には保存しない。
+   */
+  origin: "auto-move" | "opened" | "live";
   boardUrl: string;
   originalThreadUrl: string;
   originalThreadTitle: string;
@@ -43,6 +47,11 @@ export function readActiveMainstreamWatch(threadUrl: string): MainstreamWatchSta
 
 export function hasMainstreamWatchRecord(threadUrl: string): boolean {
   return records.has(threadUrl);
+}
+
+/** 移動の取り消しなどで、このスレでは以後の監視をしないと決まっているか。 */
+export function isMainstreamWatchDismissed(threadUrl: string): boolean {
+  return records.get(threadUrl)?.status === "dismissed";
 }
 
 export function saveMainstreamWatch(state: MainstreamWatchState): void {
