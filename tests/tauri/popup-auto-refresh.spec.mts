@@ -80,7 +80,7 @@ test("実況中もアンカーポップアップで取得を待機し、閉じ�
   await popup.getByRole("button", { name: "閉じる", exact: true }).click();
   await expect.poll(datRequests, { timeout: 7000 }).toBeGreaterThan(pausedRequests);
   await expect(responses.locator('[data-res-num="3"]')).toBeVisible({ timeout: 7000 });
-  // 別タブへ移ったら、以前のポップアップ状態でOverlayの取得を止めない。
+  // 別タブへ移ると実況ごと取得を止め、戻ってポップアップを閉じると再開する。
   await responses.locator('[data-res-num="2"] a.anchor').hover();
   await expect(popup).toBeVisible();
   await popup.getByRole("button", { name: "ピン留め", exact: true }).click();
@@ -88,9 +88,16 @@ test("実況中もアンカーポップアップで取得を待機し、閉じ�
   await input.fill(localBoard.boardUrl);
   await input.press("Enter");
   await expect(page.getByRole("tab", { name: /ローカルテスト板/ })).toBeVisible();
+  const threadTab = page.getByRole("tab", { name: /ローカルテストスレッド/ });
+  await expect(threadTab.getByRole("img", { name: /^実況を一時停止しています/ })).toBeVisible();
+  // 移る直前から進行中の取得は完了を待ち、新しい周期の取得だけを数える。
+  await page.waitForTimeout(500);
   const requestsOnOtherTab = datRequests();
+  await page.waitForTimeout(4000);
+  expect(datRequests()).toBe(requestsOnOtherTab);
+  await threadTab.click();
+  await popup.getByRole("button", { name: "閉じる", exact: true }).click();
   await expect.poll(datRequests, { timeout: 7000 }).toBeGreaterThan(requestsOnOtherTab);
-  await page.getByRole("tab", { name: /ローカルテストスレッド/ }).click();
   // テスト用Overlayを明示的に停止してからアプリを終了する。
   await overlayControl.click();
   await flowSwitch.click();
