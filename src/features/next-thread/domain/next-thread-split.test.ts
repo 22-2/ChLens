@@ -1,6 +1,8 @@
 // @vitest-environment node
 import {
   type AutoNextThreadMode,
+  findGrowingSeriesThread,
+  findMainstreamThreadMatch,
   findNextThreadMatch,
 } from "src/features/next-thread/domain/next-thread-search";
 import type { IThread } from "src/service-container/interfaces";
@@ -102,5 +104,74 @@ describe("次の番号のスレが放置されているときの判定", () => {
 
     expect(pick([inhabited, ahead])).toBe(inhabited.url);
     expect(pick([fresh, ahead])).toBe(fresh.url);
+  });
+});
+
+describe.each(MODES)("過疎スレへ入ったあとの本流の判定（%s）", (mode) => {
+  const previous = createThread("【架空局】年末歌合戦 ★63【歌手A】", 1000, 600);
+  const deserted = createThread("【架空局】年末歌合戦 ★64【歌手A】", 2, 130);
+  const find = (candidate: IThread, additions: number) =>
+    findMainstreamThreadMatch([deserted, candidate], {
+      responseLimit: RESPONSE_LIMIT,
+      originalThreadUrl: previous.url,
+      originalThreadTitle: previous.title,
+      currentThreadUrl: deserted.url,
+      mode,
+      previousThreads: [deserted, { ...candidate, resCount: candidate.resCount - additions }],
+      previousObservedAt: NOW - 5_000,
+      now: NOW,
+    })?.thread.url;
+
+  it("副題が違っても、同じ番号の伸びているスレを本流とみなす", () => {
+    const active = createThread("【架空局】年末歌合戦 ★64【歌手B】", 300, 420);
+
+    expect(find(active, 20)).toBe(active.url);
+    expect(find(active, 0)).toBeUndefined();
+  });
+
+  it("番号の戻るスレや、番組名の違うスレは本流とみなさない", () => {
+    expect(find(createThread("【架空局】年末歌合戦 ★63【歌手B】", 300, 420), 20)).toBeUndefined();
+    expect(find(createThread("【架空局】年末格闘大会 ★64", 300, 420), 20)).toBeUndefined();
+  });
+});
+
+describe("次の番号がまだないときの移動先", () => {
+  const current = createThread("【架空局】年末歌合戦 ★62【歌手A】", 1000, 181);
+  const find = (threads: readonly IThread[], baselineThreads: readonly IThread[]) =>
+    findGrowingSeriesThread(threads, current, { baselineThreads, responseLimit: RESPONSE_LIMIT })
+      ?.thread.url;
+  const grow = (thread: IThread, additions: number): IThread => ({
+    ...thread,
+    resCount: thread.resCount + additions,
+  });
+
+  it("探索の間に伸びた、同じ番号の別スレを選ぶ", () => {
+    const split = createThread("【架空局】年末歌合戦 ★62【歌手B】", 120, 191);
+    const quiet = createThread("【架空局】年末歌合戦 ★62", 400, 170);
+
+    expect(find([quiet, split], [quiet, split])).toBeUndefined();
+    expect(find([grow(quiet, 1), grow(split, 16)], [quiet, split])).toBe(split.url);
+  });
+
+  it("離席して何スレも進んだ後は、番号が離れていても伸びているスレを選ぶ", () => {
+    const later = createThread("【架空局】年末歌合戦 ★68【歌手C】", 300, 60);
+
+    expect(find([grow(later, 12)], [later])).toBe(later.url);
+  });
+
+  it("満了したスレ、番号の戻るスレ、番組名の違うスレ、前日の同名スレは選ばない", () => {
+    const threads = [
+      createThread("【架空局】年末歌合戦 ★62【歌手B】", 990, 191),
+      createThread("【架空局】年末歌合戦 ★61【歌手B】", 500, 170),
+      createThread("【架空局】年末格闘大会 ★62", 500, 170),
+      createThread("【架空局】年末歌合戦 ★62【歌手D】", 500, 86_400),
+    ];
+
+    expect(
+      find(
+        threads.map((thread) => grow(thread, 20)),
+        threads,
+      ),
+    ).toBeUndefined();
   });
 });

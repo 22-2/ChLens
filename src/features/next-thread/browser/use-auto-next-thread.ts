@@ -14,6 +14,7 @@ import {
 import { isNextThreadSearchTriggered } from "src/features/next-thread/domain/auto-next-thread-trigger";
 import {
   type AutoNextThreadMode,
+  findGrowingSeriesThread,
   findMainstreamThreadMatch,
   findNextThreadCandidates,
   findNextThreadMatch,
@@ -97,6 +98,8 @@ interface NextThreadSearchSession {
   nextRequestAt: number;
   phase: "searching" | "found" | "exhausted";
   request: ReturnType<typeof container.board.getThreads> | null;
+  /** 探索を始めたときの板一覧。ここからの増え方で、伸びているスレを見分ける。 */
+  baselineThreads: readonly IThread[] | null;
 }
 
 function getNextThreadSearchRetryMs(session: NextThreadSearchSession): number {
@@ -351,7 +354,11 @@ export function useAutoNextThread({
       setStatus("watching");
       setPendingMove(null);
       followThreadRef.current(candidate.thread);
-      toast.info(`次スレへ移動しました: ${candidate.thread.title}`);
+      toast.info(
+        candidate.reason === "mainstream"
+          ? `伸びているスレへ移動しました: ${candidate.thread.title}`
+          : `次スレへ移動しました: ${candidate.thread.title}`,
+      );
     },
     [moveToMainstream, toast],
   );
@@ -459,6 +466,7 @@ export function useAutoNextThread({
       nextRequestAt: 0,
       phase: "searching" as const,
       request: null,
+      baselineThreads: null,
     };
     searchSessionRef.current = session;
     if (session.phase !== "searching") {
@@ -557,18 +565,19 @@ export function useAutoNextThread({
             finishSearch();
             return;
           }
-          const match = findNextThreadMatch(
-            result.threads,
-            {
-              title: threadTitle,
-              url: threadUrl,
-            },
-            {
-              mode,
-              responseLimit,
-              responseMessages: responseMessagesRef.current,
-            },
-          );
+          session.baselineThreads ??= result.threads;
+          const match =
+            findNextThreadMatch(
+              result.threads,
+              { title: threadTitle, url: threadUrl },
+              { mode, responseLimit, responseMessages: responseMessagesRef.current },
+            ) ??
+            // 次の番号がまだないなら、人が移った先とみなせる、伸びている同じ実況のスレへ移る。
+            findGrowingSeriesThread(
+              result.threads,
+              { title: threadTitle, url: threadUrl },
+              { baselineThreads: session.baselineThreads, responseLimit },
+            );
 
           if (match) {
             const previousPending = pendingCandidateRef.current;
@@ -578,9 +587,10 @@ export function useAutoNextThread({
               url: match.thread.url,
               count: confirmationCount,
             };
-            const requiredConfirmations = match.reasons?.includes("explicit-link")
-              ? 1
-              : REQUIRED_CANDIDATE_CONFIRMATIONS[mode];
+            // 伸びているスレは探索の間の増え方を見て選んでいるため、確認を重ねない。
+            const isConfirmed =
+              match.reasons?.includes("explicit-link") || match.reason === "mainstream";
+            const requiredConfirmations = isConfirmed ? 1 : REQUIRED_CANDIDATE_CONFIRMATIONS[mode];
 
             if (confirmationCount >= requiredConfirmations) {
               session.phase = "found";

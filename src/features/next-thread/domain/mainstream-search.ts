@@ -19,6 +19,7 @@ import {
   getThreadSortKey,
   hasAdjacentNonExplicitNumber,
   hasSameSequenceNumber,
+  isSameNumberedSeries,
 } from "src/features/next-thread/domain/thread-sequence";
 import { calculateBaseTitleSimilarity } from "src/features/next-thread/domain/title-similarity";
 import type { IThread } from "src/service-container/interfaces";
@@ -91,9 +92,14 @@ function filterMainstreamCandidates(
       current.isExplicitSequence &&
       candidateNumber.isExplicitSequence &&
       candidateNumber.value - current.value === 1;
+    // 変更理由: 副題違いの同じ番号を外すと、過疎スレへ入ったとき人が集まっているスレを見つけられない。
+    const isSplitOrLater =
+      candidateNumber.value >= current.value &&
+      isSameNumberedSeries(currentThreadTitle, candidate.thread.title);
     if (
       currentSimilarity === 1 ||
       isExactExplicitNext ||
+      isSplitOrLater ||
       hasAdjacentNonExplicitNumber(currentThreadTitle, candidate.thread.title, currentSimilarity)
     ) {
       return true;
@@ -178,6 +184,54 @@ export function findMainstreamThreadMatch(
     thread: viableCandidates[0].thread,
     reason: "mainstream",
     similarity: viableCandidates[0].similarity,
+  };
+}
+
+/** 伸びていると認める、探索を始めてからの増加レス数。速い実況ほど短い時間で満たす。 */
+const GROWING_SERIES_MIN_ADDITIONS = 5;
+/** 分裂したスレの、立った時刻のずれとして認める秒数。前日の同名番組へ戻らないための上限。 */
+const SPLIT_MAX_AGE_GAP_SECONDS = 60 * 60;
+
+/**
+ * 次の番号が見つからないときの移動先として、同じ実況の伸びているスレを探す。
+ *
+ * 変更理由: 満了しても次スレがまだ立たず、人が同じ番号の別スレへ集まることがある。離席して
+ * 何スレも進んだ後も、すぐ次の番号は残っていない。探索の間に増えたことを根拠にして、番号が
+ * 同じか先のスレへ移る。
+ */
+export function findGrowingSeriesThread(
+  threads: readonly IThread[],
+  currentThread: Pick<IThread, "title" | "url">,
+  {
+    baselineThreads,
+    responseLimit = null,
+  }: { baselineThreads: readonly IThread[]; responseLimit?: number | null },
+): NextThreadMatch | null {
+  const currentNumber = extractThreadSequenceNumber(currentThread.title).value;
+  const currentTimestamp = extractThreadTimestamp(currentThread.url);
+  const baselineCounts = new Map(baselineThreads.map(({ url, resCount }) => [url, resCount]));
+  const growing = threads
+    .filter(
+      (thread) =>
+        thread.url !== currentThread.url &&
+        !isThreadFull(thread.resCount, responseLimit) &&
+        isSameNumberedSeries(currentThread.title, thread.title) &&
+        extractThreadSequenceNumber(thread.title).value >= currentNumber &&
+        currentTimestamp - extractThreadTimestamp(thread.url) <= SPLIT_MAX_AGE_GAP_SECONDS &&
+        isSameBoard(thread.url, currentThread.url),
+    )
+    .map((thread) => ({
+      thread,
+      additions: thread.resCount - (baselineCounts.get(thread.url) ?? 0),
+    }))
+    .filter(({ additions }) => additions >= GROWING_SERIES_MIN_ADDITIONS)
+    .sort((left, right) => right.additions - left.additions)[0];
+  if (!growing) return null;
+
+  return {
+    thread: growing.thread,
+    reason: "mainstream",
+    similarity: calculateBaseTitleSimilarity(currentThread.title, growing.thread.title),
   };
 }
 

@@ -691,6 +691,43 @@ describe("useAutoNextThread", () => {
     expect(onSearchExhausted).not.toHaveBeenCalled();
   });
 
+  it.each<AutoNextThreadMode>(["balanced", "aggressive"])(
+    "次スレがまだ立っていなければ、伸びている同じ番号のスレへ移動する: %s",
+    async (mode) => {
+      const splitUrl = "https://example.com/test/read.cgi/live/1700000199/";
+      let resCount = 100;
+      container.board = {
+        getThreads: vi.fn(async () => {
+          resCount += 10;
+          return {
+            threads: [
+              createThread({
+                title: "実況スレ Part.20【別館】",
+                url: splitUrl,
+                resCount,
+                createdAt: 1_700_000_199_000,
+              }),
+            ],
+            message: null,
+          };
+        }),
+        getCachedResCount: vi.fn(),
+      };
+      const onFollowThread = vi.fn();
+      render(<AutoNextThreadHarness mode={mode} onFollowThread={onFollowThread} />);
+      await flushPromises();
+      // 1回目の取得だけでは、伸びているのか止まっているのか区別できない。
+      expect(onFollowThread).not.toHaveBeenCalled();
+
+      await act(async () => vi.advanceTimersByTimeAsync(3_000));
+      expect(onFollowThread).toHaveBeenCalledWith(expect.objectContaining({ url: splitUrl }));
+      // oxlint-disable-next-line unbound-method
+      expect(container.toast.info).toHaveBeenCalledWith(
+        "伸びているスレへ移動しました: 実況スレ Part.20【別館】",
+      );
+    },
+  );
+
   it("機能が無効な間は検索を開始しない", async () => {
     const onFollowThread = vi.fn();
     const boardGetThreads = vi.fn();

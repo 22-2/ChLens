@@ -29,7 +29,10 @@ import { getBoardUrlFromThreadUrl } from "src/view/browser/utils/link-routing";
 export { getBoardUrlFromThreadUrl };
 // 他の機能やテストはこのファイルだけを import する。内部は責務ごとに分けた下位ファイルへ置く。
 export { calculateThreadMomentum } from "src/features/next-thread/domain/candidate-ranking";
-export { findMainstreamThreadMatch } from "src/features/next-thread/domain/mainstream-search";
+export {
+  findGrowingSeriesThread,
+  findMainstreamThreadMatch,
+} from "src/features/next-thread/domain/mainstream-search";
 export type {
   AutoNextThreadMode,
   MainstreamSearchOptions,
