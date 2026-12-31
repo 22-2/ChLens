@@ -2,6 +2,7 @@ import type { ThreadNumberResult } from "src/features/next-thread/domain/next-th
 import { NEAR_TITLE_SIMILARITY } from "src/features/next-thread/domain/next-thread-types";
 import {
   EXPLICIT_SEQUENCE_PATTERN,
+  normalizeThreadTitle,
   stripTitleDecoration,
 } from "src/features/next-thread/domain/title-similarity";
 import type { IThread } from "src/service-container/interfaces";
@@ -65,6 +66,24 @@ export function hasSameSequenceNumber(leftTitle: string, rightTitle: string): bo
   const left = extractThreadSequenceNumber(leftTitle);
   const right = extractThreadSequenceNumber(rightTitle);
   return left.hasNumber === right.hasNumber && left.value === right.value;
+}
+
+/** 番号と末尾の副題を除いた題名。明示的な連番がなければ null。 */
+function getNumberedSeriesTitle(title: string): string | null {
+  const normalized = stripTitleDecoration(title).normalize("NFKC").trim();
+  if (!EXPLICIT_SEQUENCE_PATTERN.test(normalized)) return null;
+  return normalizeThreadTitle(normalized.replace(EXPLICIT_SEQUENCE_PATTERN, "")) || null;
+}
+
+/**
+ * 「番組名 ★64【副題】」のように、番号と副題だけが違う同じ実況の続きか。
+ *
+ * 変更理由: 副題は立てた人が付ける目印にすぎない。題名全体の類似度で比べると、副題が同じだけの
+ * 過疎スレを、人が集まっている副題違いのスレより優先してしまう。
+ */
+export function isSameNumberedSeries(leftTitle: string, rightTitle: string): boolean {
+  const left = getNumberedSeriesTitle(leftTitle);
+  return left != null && left === getNumberedSeriesTitle(rightTitle);
 }
 
 export function extractThreadTimestamp(url: string): number {

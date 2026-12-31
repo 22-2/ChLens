@@ -303,6 +303,54 @@ export function rankNextThreadCandidates(
     });
 }
 
+/** 立ってからこの時間は、書き込みが少なくても過疎とは判断しない。 */
+const FRESH_THREAD_MS = 60_000;
+/** 立った直後の数レスを勢いと取り違えないための、勢いを比べる最低レス数。 */
+const MIN_ACTIVE_RES_COUNT = 10;
+/** 勢いの差がこの倍率を超えたときだけ、題名の順位を覆す。 */
+const ACTIVE_SPLIT_RATIO = 1.5;
+
+/** 1分あたりのレス数。立った直後のスレは、1分経ったものとして控えめに見積もる。 */
+function calculateResPerMinute(thread: IThread, now: number): number {
+  if (!Number.isFinite(thread.createdAt) || thread.createdAt <= 0) return 0;
+  return thread.resCount / (Math.max(now - thread.createdAt, FRESH_THREAD_MS) / 60_000);
+}
+
+/**
+ * 同じ実況の続きが複数立っているとき、いま人が集まっているスレを選ぶ。
+ *
+ * 変更理由: 大晦日の実況では同じ番号のスレが何本も立つ。副題まで一致するスレを優先すると、
+ * 誰もいないスレへ移り、dat落ちするまで取り残された。題名の一致より勢いの差を信じる。
+ */
+export function pickActiveSplit(
+  top: RankedNextThreadCandidate,
+  splits: readonly RankedNextThreadCandidate[],
+  now: number,
+): RankedNextThreadCandidate {
+  const isFresh = now - top.thread.createdAt < FRESH_THREAD_MS;
+  // 本文で案内された直後のスレは、これから人が移ってくる。まだ少ないことを理由に外さない。
+  if (isFresh && top.reasons.includes("explicit-link")) return top;
+
+  // 次の番号に人がいるうちは番号を飛ばさない。放置されているときだけ、その先の番号も比べる。
+  const isAbandoned = !isFresh && top.thread.resCount < MIN_ACTIVE_RES_COUNT;
+  const threshold = calculateResPerMinute(top.thread, now) * ACTIVE_SPLIT_RATIO;
+  return splits
+    .filter(
+      ({ thread, number }) =>
+        (number === top.number || isAbandoned) &&
+        thread.resCount >= MIN_ACTIVE_RES_COUNT &&
+        calculateResPerMinute(thread, now) > threshold,
+    )
+    .reduce(
+      (best, candidate) =>
+        best === top ||
+        calculateResPerMinute(candidate.thread, now) > calculateResPerMinute(best.thread, now)
+          ? candidate
+          : best,
+      top,
+    );
+}
+
 export function calculateThreadMomentum(thread: IThread, now = Date.now()): number {
   if (!Number.isFinite(thread.createdAt) || thread.createdAt <= 0 || thread.createdAt > now) {
     return 0;

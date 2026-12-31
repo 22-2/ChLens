@@ -34,6 +34,8 @@ export interface NextThreadSearchOptions {
   mode?: AutoNextThreadMode;
   responseMessages?: readonly string[];
   responseLimit?: number | null;
+  /** 勢いを見積もる時点。省略時は現在時刻。 */
+  now?: number;
 }
 
 export interface ThreadNumberResult {

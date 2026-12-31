@@ -3,6 +3,7 @@ import {
   isMarkedThread,
   isSameBoard,
   NEXT_THREAD_MODE_POLICY,
+  pickActiveSplit,
   rankNextThreadCandidates,
 } from "src/features/next-thread/domain/candidate-ranking";
 import type {
@@ -16,6 +17,7 @@ import {
   NEAR_TITLE_SIMILARITY,
   NEXT_THREAD_MIN_SIMILARITY,
 } from "src/features/next-thread/domain/next-thread-types";
+import { isSameNumberedSeries } from "src/features/next-thread/domain/thread-sequence";
 import {
   calculateTopicTitleSimilarity,
   normalizeThreadTitle,
@@ -65,16 +67,21 @@ function toNextThreadMatch(
   };
 }
 
+function resolveSearchOptions(options: NextThreadSearchOptions): Required<NextThreadSearchOptions> {
+  return {
+    mode: options.mode ?? (DEFAULT_CONFIG.auto_next_thread_mode as AutoNextThreadMode),
+    responseMessages: options.responseMessages ?? [],
+    responseLimit: options.responseLimit ?? null,
+    now: options.now ?? Date.now(),
+  };
+}
+
 export function findNextThreadCandidates(
   threads: readonly IThread[],
   currentThread: Pick<IThread, "title" | "url">,
   options: NextThreadSearchOptions = {},
 ): NextThreadMatch[] {
-  const resolvedOptions: Required<NextThreadSearchOptions> = {
-    mode: options.mode ?? (DEFAULT_CONFIG.auto_next_thread_mode as AutoNextThreadMode),
-    responseMessages: options.responseMessages ?? [],
-    responseLimit: options.responseLimit ?? null,
-  };
+  const resolvedOptions = resolveSearchOptions(options);
   const policy = NEXT_THREAD_MODE_POLICY[resolvedOptions.mode];
 
   // 手動検索では自動移動のように1件へ決め打ちせず、選択可能な候補をすべて見せる。
@@ -109,11 +116,7 @@ export function findNextThreadMatch(
   currentThread: Pick<IThread, "title" | "url">,
   options: NextThreadSearchOptions = {},
 ): NextThreadMatch | null {
-  const resolvedOptions: Required<NextThreadSearchOptions> = {
-    mode: options.mode ?? (DEFAULT_CONFIG.auto_next_thread_mode as AutoNextThreadMode),
-    responseMessages: options.responseMessages ?? [],
-    responseLimit: options.responseLimit ?? null,
-  };
+  const resolvedOptions = resolveSearchOptions(options);
   const candidates = rankNextThreadCandidates(threads, currentThread, resolvedOptions, "score");
   const best = candidates[0];
   if (!best) {
@@ -125,7 +128,15 @@ export function findNextThreadMatch(
     return null;
   }
 
-  const second = candidates[1];
+  // 同じ実況の続きどうしは、どれを選んでも別の番組へ移る心配がない。得点の近さを理由に
+  // 移動を見送らず、勢いで1本に決める。
+  const splits = candidates.filter(
+    (candidate) =>
+      candidate !== best &&
+      candidate.score >= policy.minimumScore &&
+      isSameNumberedSeries(best.thread.title, candidate.thread.title),
+  );
+  const second = candidates.find((candidate) => candidate !== best && !splits.includes(candidate));
   const equivalentNearTitleCandidates =
     second != null &&
     best.similarity >= NEAR_TITLE_SIMILARITY &&
@@ -147,5 +158,5 @@ export function findNextThreadMatch(
     return null;
   }
 
-  return toNextThreadMatch(currentThread, best);
+  return toNextThreadMatch(currentThread, pickActiveSplit(best, splits, resolvedOptions.now));
 }
