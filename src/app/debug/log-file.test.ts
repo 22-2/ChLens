@@ -29,12 +29,15 @@ afterEach(() => {
 });
 
 describe("ログファイル", () => {
-  it("自動更新の出来事だけをまとめて書き、他の出来事は書かない", async () => {
+  it("自動更新とコメント実況の出来事だけをまとめて書き、他の出来事は書かない", async () => {
     stop = installLogFile();
     recordDebugEvent("tabs", "ホイールを無視しました");
     recordDebugEvent("auto-refresh", "自動更新を停止します", {
       pageKey: "thread:https://example.com/test/read.cgi/board/1234567890/",
       reason: "新着が止まったため自動更新を停止しました",
+    });
+    recordDebugEvent("comment-overlay", "実況を再開します", {
+      targetThreadUrl: "https://example.com/test/read.cgi/board/1234567890/",
     });
     expect(mocks.invoke).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(2_000);
@@ -48,6 +51,11 @@ describe("ログファイル", () => {
           pageKey: "thread:https://example.com/…",
           reason: "新着が止まったため自動更新を停止しました",
         },
+      }),
+      expect.objectContaining({
+        category: "comment-overlay",
+        message: "実況を再開します",
+        data: { targetThreadUrl: "https://example.com/…" },
       }),
     ]);
   });

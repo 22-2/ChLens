@@ -11,9 +11,12 @@ import { type LogBatch, startLogBatch } from "src/app/debug/log-batch";
 import { formatJstTimestamp } from "src/app/debug/log-persistence";
 import { isTauriRuntime } from "src/app/platform/runtime";
 
-/** 警告・エラーと、自動更新が動いた・止まった理由だけを残す。 */
+/** 自動で動いたり止まったりするため、利用者の報告だけでは理由が分からない機能。 */
+const KEPT_CATEGORIES: ReadonlySet<string> = new Set(["auto-refresh", "comment-overlay"]);
+
+/** 警告・エラーと、自動更新・コメント実況が動いた・止まった理由だけを残す。 */
 function isWorthKeeping({ level, category }: DebugLogEntry): boolean {
-  return level === "error" || level === "warn" || category === "auto-refresh";
+  return level === "error" || level === "warn" || KEPT_CATEGORIES.has(category);
 }
 
 const URL_PATTERN = /(https?):\/\/([^\s/"'\\?#]+)[^\s"'\\]*/gi;

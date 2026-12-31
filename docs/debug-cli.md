@@ -62,11 +62,11 @@ Cookie・トークン・パスワードなどのキー名を持つ値は `[redac
 
 デバッグ接続を有効にせずに起動していても、次のファイルは後から読めます。場所はWindowsでは `%LOCALAPPDATA%\com.chlens.app\logs` です。
 
-- `debug-events.jsonl`: 画面側の警告・エラーと、`auto-refresh` の出来事。1行1件のJSONです。2MBを超えると `debug-events.old.jsonl` へ移し、1世代だけ残します
+- `debug-events.jsonl`: 画面側の警告・エラーと、`auto-refresh`（自動更新）・`comment-overlay`（コメント実況）の出来事。1行1件のJSONです。2MBを超えると `debug-events.old.jsonl` へ移し、1世代だけ残します
 - `chlens.log`: Rust側の警告・エラー。429を受けたホストと待ち時間もここに残ります
 
 ```powershell
-Get-Content "$env:LOCALAPPDATA\com.chlens.app\logs\debug-events.jsonl" -Tail 200 | jq -c 'select(.category == "auto-refresh") | {at, message, data}'
+Get-Content "$env:LOCALAPPDATA\com.chlens.app\logs\debug-events.jsonl" -Tail 200 | jq -c 'select(.category == "auto-refresh" or .category == "comment-overlay") | {at, message, data}'
 ```
 
 閲覧先が分からないよう、`debug-events.jsonl` のURLはホスト名だけを残します。ただし、エラーの文言などにURL以外の閲覧内容が含まれることはあります。設定画面の「ログを削除」では、この2つの `debug-events` ファイルも消えます。

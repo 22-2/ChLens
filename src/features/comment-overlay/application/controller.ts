@@ -307,7 +307,12 @@ export class CommentOverlayController {
     recordDebugEvent(
       "comment-overlay",
       isPaused ? "実況しているスレが隠れたため一時停止します" : "実況を再開します",
-      { targetThreadUrl, handoffThreadUrl: this.handoffThreadUrl },
+      {
+        targetThreadUrl,
+        // ログファイルではURLがホスト名だけになるため、引き継ぎ待ちかどうかを値で残す。
+        isHandoffPending: this.handoffThreadUrl != null,
+        latestResponseNumber: this.state.cursor?.lastResponseNumber ?? null,
+      },
     );
     this.notify();
     if (!isPaused) {
@@ -378,6 +383,7 @@ export class CommentOverlayController {
     options: { preserveVisibleComments?: boolean; ownResponseNumbers?: ReadonlySet<number> },
   ): Promise<void> {
     const snapshot = responses ?? this.getThreadResponses(threadUrl) ?? [];
+    const isHandoff = this.handoffThreadUrl === threadUrl;
     // 変更理由: 前回の一時的な送信失敗を、再試行できた開始状態へ持ち越さない。
     this.error = null;
     this.handoffThreadUrl = null;
@@ -389,6 +395,11 @@ export class CommentOverlayController {
       threadUrl,
       snapshot.map((response) => toCommentResponse(response, options.ownResponseNumbers)),
     );
+    recordDebugEvent("comment-overlay", "コメント実況を開始します", {
+      targetThreadUrl: threadUrl,
+      isHandoff,
+      latestResponseNumber: this.state.cursor?.lastResponseNumber ?? null,
+    });
     // 移動先を読み込む間に別のタブへ移っていれば、引き継いだうえで一時停止しておく。
     this.followScreen();
     this.notify();
