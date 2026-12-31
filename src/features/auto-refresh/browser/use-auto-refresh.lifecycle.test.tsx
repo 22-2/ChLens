@@ -223,6 +223,56 @@ describe("useAutoRefresh", () => {
     expect(scrollTopValue).toBe(12);
   });
 
+  it("裏のタブで次スレを表示したときは、タブへ戻ってから最下部へ移動して追従する", () => {
+    let active = false;
+    let scrollTopValue = 0;
+    // 非表示のパネルは高さを持たず、最下部へ動かしても位置が変わらない。
+    const scrollHeight = () => (active ? 300 : 0);
+    const clientHeight = () => (active ? 100 : 0);
+    const configureScrollContainer = (scrollContainer: HTMLDivElement) => {
+      mockScrollBy(scrollContainer, ({ top }) => {
+        scrollTopValue += top ?? 0;
+      });
+      Object.defineProperties(scrollContainer, {
+        clientHeight: { configurable: true, get: clientHeight },
+        scrollHeight: { configurable: true, get: scrollHeight },
+        scrollTop: {
+          configurable: true,
+          get: () => scrollTopValue,
+          set: (value: number) => {
+            scrollTopValue = Math.max(0, Math.min(scrollHeight() - clientHeight(), value));
+          },
+        },
+      });
+      scrollContainer.getBoundingClientRect = () => createRect({ top: 0, bottom: clientHeight() });
+    };
+    const renderHarness = () => (
+      <AutoRefreshHarness
+        startAtBottom
+        active={active}
+        onRequestRefresh={vi.fn()}
+        configureScrollContainer={configureScrollContainer}
+      />
+    );
+
+    const { rerender } = render(renderHarness());
+    screen.getByTestId("boundary").getBoundingClientRect = () =>
+      createRect({ top: scrollHeight() - scrollTopValue, bottom: scrollHeight() - scrollTopValue });
+    act(() => {
+      vi.advanceTimersByTime(0);
+    });
+    expect(screen.getByTestId("can-auto-scroll")).toHaveTextContent("disabled");
+
+    active = true;
+    rerender(renderHarness());
+    act(() => {
+      vi.advanceTimersByTime(0);
+    });
+
+    expect(scrollTopValue).toBe(200);
+    expect(screen.getByTestId("can-auto-scroll")).toHaveTextContent("enabled");
+  });
+
   it("更新間隔が未設定でも既定の20秒で自動更新する", () => {
     autoRefreshMocks.config = {
       get: vi.fn((key: string) => {

@@ -258,6 +258,11 @@ export function useAutoFollowScroll({
     // 通常の「OFFからON」検知が働かず canAutoScroll が false のまま残る。
     // 初回取得前では空のスレッドにしか移動できないため、取得完了後に一度だけ
     // 最下部へ寄せ、次の自動更新・次スレ判定を継続させる。
+    // 実況中は裏のタブでも次スレへ移る。非表示の間は高さがなく移動できないため、
+    // 済んだ扱いにせず、タブが表示された描画まで持ち越す（そのため依存配列を持たない）。
+    if (getScrollContainer()?.dataset.active === "false") {
+      return;
+    }
     const scrollContainer = moveToThreadBottom();
     if (!scrollContainer) {
       return;
@@ -266,7 +271,7 @@ export function useAutoFollowScroll({
     viewWindow.requestAnimationFrame(() => {
       syncCanAutoScroll();
     });
-  }, [enabled, loading, moveToThreadBottom, startAtBottom, syncCanAutoScroll, viewWindow]);
+  });
 
   useEffect(() => {
     const scrollContainer = getScrollContainer();
