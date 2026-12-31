@@ -10,6 +10,8 @@ export interface TabBarItem {
   isActive: boolean;
   autoRefreshIndicatorState: "active" | "inactive" | null;
   isArchiveReplayThread?: boolean;
+  /** このスレのコメントを画面に流しているか。流している間は自動更新の印の代わりに実況の印を出す。 */
+  isCommentPlaying?: boolean;
 }
 
 export const TAB_BAR_WIDTH_DEFAULT = 184;

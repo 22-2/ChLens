@@ -1,7 +1,10 @@
 import React, { useCallback, useState } from "react";
 import type { TabBarOrientation } from "src/features/tabs/browser/tab-bar-layout";
 import { useDetachedTabController } from "src/features/tabs/browser/use-detached-tab-controller";
-import { useTabBarModel } from "src/features/tabs/browser/use-tab-bar-model";
+import {
+  type TabBarModelOptions,
+  useTabBarModel,
+} from "src/features/tabs/browser/use-tab-bar-model";
 import { TabBarView } from "src/features/tabs/ui/TabBarView";
 import { TabContextMenu } from "src/features/tabs/ui/TabContextMenu";
 import { useToast } from "src/view/browser/hooks/use-toast";
@@ -34,6 +37,7 @@ export const TabBar: React.FC<{
   footer?: React.ReactNode;
   /** 共通タブバーの2つ目以降のペインとして、タブ一覧だけを描く。 */
   embedded?: boolean;
+  isCommentPlayingThread?: TabBarModelOptions["isCommentPlayingThread"];
 }> = ({
   orientation = "horizontal",
   sectionLabel,
@@ -41,9 +45,10 @@ export const TabBar: React.FC<{
   extraSections,
   footer,
   embedded,
+  isCommentPlayingThread,
 }) => {
   const isVertical = orientation === "vertical";
-  const model = useTabBarModel();
+  const model = useTabBarModel({ isCommentPlayingThread });
   const { setCollapsed, setWidth } = model;
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
   const [barContextMenu, setBarContextMenu] = useState<BarContextMenuState | null>(null);

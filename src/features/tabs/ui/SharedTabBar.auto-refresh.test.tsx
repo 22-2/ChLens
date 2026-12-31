@@ -1,7 +1,11 @@
 import "@testing-library/jest-dom/vitest";
 
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import React from "react";
+import {
+  manualPauseKey,
+  useManualPauseStore,
+} from "src/features/auto-refresh/browser/manual-pause-store";
 import {
   AutoScrollPaneStatesProvider,
   AutoScrollStateProvider,
@@ -9,7 +13,7 @@ import {
 } from "src/features/auto-refresh/browser/use-auto-scroll-state";
 import { SharedTabBar } from "src/features/tabs/ui/SharedTabBar";
 import { setupTestPageTypes } from "src/test-support/page-types-test-setup";
-import { describe, expect, it, vi } from "vite-plus/test";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 vi.mock("src/view/browser/state/tabs/use-tab-store", async () => {
   const { createContext, useContext } = await import("react");
@@ -49,10 +53,11 @@ vi.mock("src/view/browser/state/tabs/use-tab-store", async () => {
     },
   };
 });
+const layout = vi.hoisted(() => ({ collapsed: false }));
 vi.mock("src/features/tabs/browser/use-tab-bar-orientation", () => ({
   TAB_BAR_ORIENTATION_CONFIG_KEY: "orientation",
   useVerticalTabBarLayout: () => ({
-    collapsed: false,
+    collapsed: layout.collapsed,
     width: 208,
     setCollapsed: vi.fn(),
     setWidth: vi.fn(),
@@ -96,6 +101,53 @@ function Controls({ paneId }: { paneId: string }) {
     </>
   );
 }
+
+afterEach(() => {
+  cleanup();
+  layout.collapsed = false;
+  useManualPauseStore.setState({ paused: {} });
+});
+
+describe("共通タブバーの実況表示", () => {
+  const PLAYING_URL = "https://example.com/test/read.cgi/second/1/";
+  const isCommentPlayingThread = (threadUrl: string) => threadUrl === PLAYING_URL;
+  const getTab = (title: string) => screen.getByRole("tab", { name: new RegExp(title) });
+  const queryPlayingMark = (title: string) =>
+    within(getTab(title)).queryByRole("img", { name: "コメントを画面に流しています" });
+
+  it.each([
+    { name: "広い表示", collapsed: false },
+    { name: "簡易表示", collapsed: true },
+  ])("実況中のスレのタブだけ、自動更新の印を実況の印に替える: $name", ({ collapsed }) => {
+    layout.collapsed = collapsed;
+    // どちらのペインも追従していないため、従来は両方が待機中の印になる。
+    render(
+      <AutoScrollPaneStatesProvider>
+        <SharedTabBar orientation="vertical" isCommentPlayingThread={isCommentPlayingThread} />
+      </AutoScrollPaneStatesProvider>,
+    );
+
+    expect(queryPlayingMark("second")).toBeInTheDocument();
+    expect(within(getTab("second")).queryByTitle(/^自動更新/)).not.toBeInTheDocument();
+    expect(queryPlayingMark("first")).not.toBeInTheDocument();
+    expect(within(getTab("first")).getByTitle("自動更新: 待機中")).toBeInTheDocument();
+  });
+
+  it("実況中のスレを手動で一時停止すると、待機中の印へ戻す", () => {
+    render(
+      <AutoScrollPaneStatesProvider>
+        <SharedTabBar orientation="vertical" isCommentPlayingThread={isCommentPlayingThread} />
+      </AutoScrollPaneStatesProvider>,
+    );
+
+    act(() => {
+      useManualPauseStore.getState().setPaused(manualPauseKey("tab-second", PLAYING_URL), true);
+    });
+
+    expect(queryPlayingMark("second")).not.toBeInTheDocument();
+    expect(within(getTab("second")).getByTitle("自動更新: 待機中")).toBeInTheDocument();
+  });
+});
 
 describe("共通タブバーの自動更新表示", () => {
   it("各ペインの追従開始と待機をそれぞれのタブへ反映する", () => {

@@ -1,5 +1,5 @@
 import { DragDropProvider, DragOverlay, KeyboardSensor } from "@dnd-kit/react";
-import { PanelLeftClose, PanelLeftOpen, Pin, Play, Plus, X } from "lucide-react";
+import { MessagesCircle, PanelLeftClose, PanelLeftOpen, Pin, Play, Plus, X } from "lucide-react";
 import React, { useCallback, useRef } from "react";
 import { type TabBarItem } from "src/features/tabs/browser/tab-bar-layout";
 import { useNewTabHighlight } from "src/features/tabs/browser/use-new-tab-highlight";
@@ -20,6 +20,7 @@ interface SortableTabProps {
   isHighlighted: boolean;
   autoRefreshIndicatorState: TabBarItem["autoRefreshIndicatorState"];
   isArchiveReplayThread?: boolean;
+  isCommentPlaying?: boolean;
   canClose: boolean;
   isVertical: boolean;
   compact: boolean;
@@ -52,6 +53,17 @@ const AutoRefreshIndicator: React.FC<AutoRefreshIndicatorProps> = ({ state }) =>
   />
 );
 
+/**
+ * このスレのコメントを画面に流していることを示す。
+ * 変更理由: 実況は別のタブを見ている間も続くのに、自動更新の印では待機中（青い四角）に見えていた。
+ * ステータスバーの実況ボタンと同じアイコンにして、どのタブを実況しているかを分かるようにする。
+ */
+const CommentPlayingIndicator: React.FC<{ size: number }> = ({ size }) => (
+  <span className="tab__comment-playing-indicator" title="コメントを画面に流しています" role="img">
+    <MessagesCircle size={size} aria-hidden="true" />
+  </span>
+);
+
 // タブ1枚分の Sortable ラッパー。
 // useSortable は各タブが独自に DragDropManager と紐付くため、TabBar 外のコンポーネントとして定義する。
 const SortableTab: React.FC<SortableTabProps> = ({
@@ -61,6 +73,7 @@ const SortableTab: React.FC<SortableTabProps> = ({
   isHighlighted,
   autoRefreshIndicatorState,
   isArchiveReplayThread = false,
+  isCommentPlaying = false,
   canClose,
   isVertical,
   compact,
@@ -156,7 +169,10 @@ const SortableTab: React.FC<SortableTabProps> = ({
             title={isArchiveReplayThread ? "過去実況の再生対象" : undefined}
           >
             {/* 変更理由: 簡易表示では自動更新の状態をページアイコンに重ねず、アイコンと置き換える。 */}
-            {tab.pinned ? (
+            {/* 細幅には印が1つしか収まらない。固定タブは先頭に並ぶ位置で分かるため、実況の印を優先する。 */}
+            {isCommentPlaying ? (
+              <CommentPlayingIndicator size={15} />
+            ) : tab.pinned ? (
               <Pin size={11} />
             ) : isArchiveReplayThread ? (
               <Play size={15} fill="currentColor" aria-hidden="true" />
@@ -185,9 +201,11 @@ const SortableTab: React.FC<SortableTabProps> = ({
             <Play size={13} fill="currentColor" aria-hidden="true" />
           </span>
         ) : null}
+        {isCommentPlaying && !compact ? <CommentPlayingIndicator size={13} /> : null}
         {/* 変更理由: タブが非アクティブでも自動更新設定は残るため、実行中/待機中を区別できる表示を常時出す。
-            簡易表示ではアイコンの位置に出すため、ここでは広い表示だけ扱う。 */}
-        {autoRefreshIndicatorState != null && !tab.pinned && !compact && (
+            簡易表示ではアイコンの位置に出すため、ここでは広い表示だけ扱う。
+            実況中は実況の印が動作中も兼ねるため、並べて出さない。 */}
+        {autoRefreshIndicatorState != null && !isCommentPlaying && !tab.pinned && !compact && (
           <AutoRefreshIndicator state={autoRefreshIndicatorState} />
         )}
         {/* 最後のタブを残す規則はページ種別によらず共通にする。
@@ -422,7 +440,16 @@ export const TabBarView: React.FC<TabBarViewProps> = ({
             aria-orientation={isVertical ? "vertical" : "horizontal"}
           >
             {items.map(
-              ({ tab, isActive, autoRefreshIndicatorState, isArchiveReplayThread }, index) => (
+              (
+                {
+                  tab,
+                  isActive,
+                  autoRefreshIndicatorState,
+                  isArchiveReplayThread,
+                  isCommentPlaying,
+                },
+                index,
+              ) => (
                 <SortableTab
                   key={tab.id}
                   tab={tab}
@@ -431,6 +458,7 @@ export const TabBarView: React.FC<TabBarViewProps> = ({
                   isHighlighted={highlightedTabIds.has(tab.id)}
                   autoRefreshIndicatorState={autoRefreshIndicatorState}
                   isArchiveReplayThread={isArchiveReplayThread}
+                  isCommentPlaying={isCommentPlaying}
                   canClose={canCloseTab}
                   isVertical={isVertical}
                   compact={isVertical && collapsed}

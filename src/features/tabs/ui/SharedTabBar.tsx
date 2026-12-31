@@ -1,6 +1,7 @@
 import { Settings } from "lucide-react";
 import React from "react";
 import type { TabBarOrientation } from "src/features/tabs/browser/tab-bar-layout";
+import type { TabBarModelOptions } from "src/features/tabs/browser/use-tab-bar-model";
 import { TabBar } from "src/features/tabs/ui/TabBar";
 import { tabActions } from "src/view/browser/state/tabs/tab-store-actions";
 import {
@@ -55,7 +56,10 @@ function getPaneLabel(index: number, paneCount: number): string {
  * 本体（垂直では開閉・幅変更を持つ）にし、残りのペインはタブ一覧だけを続けて並べ、
  * 1つのバーで全ペインのタブを扱えるようにする。
  */
-export const SharedTabBar: React.FC<{ orientation: TabBarOrientation }> = ({ orientation }) => {
+export const SharedTabBar: React.FC<{
+  orientation: TabBarOrientation;
+  isCommentPlayingThread?: TabBarModelOptions["isCommentPlayingThread"];
+}> = ({ orientation, isCommentPlayingThread }) => {
   const { panes, activePaneId } = useWindowPanes();
   const [first, ...rest] = panes;
   if (!first) return null;
@@ -67,6 +71,7 @@ export const SharedTabBar: React.FC<{ orientation: TabBarOrientation }> = ({ ori
         orientation={orientation}
         sectionLabel={showLabels ? getPaneLabel(0, panes.length) : undefined}
         isPaneFocused={showLabels && first.id === activePaneId}
+        isCommentPlayingThread={isCommentPlayingThread}
         footer={
           <PaneProvider paneId={activePaneId}>
             <TabBarSettings />
@@ -79,6 +84,7 @@ export const SharedTabBar: React.FC<{ orientation: TabBarOrientation }> = ({ ori
               embedded
               sectionLabel={getPaneLabel(index + 1, panes.length)}
               isPaneFocused={pane.id === activePaneId}
+              isCommentPlayingThread={isCommentPlayingThread}
             />
           </PaneProvider>
         ))}

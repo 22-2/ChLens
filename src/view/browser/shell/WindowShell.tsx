@@ -7,6 +7,8 @@ import { openArchiveReplayWindow as openArchiveReplayNativeWindow } from "src/fe
 import { ReplayScrollStatusItem } from "src/features/archive-replay/ui/ReplayScrollStatusItem";
 import { AutoScrollStateProvider } from "src/features/auto-refresh/browser/use-auto-scroll-state";
 import { AutoRefreshStatusItem } from "src/features/auto-refresh/ui/AutoRefreshStatusItem";
+import { getThreadPlayback } from "src/features/comment-overlay/application/thread-playback";
+import { useCommentOverlay } from "src/features/comment-overlay/application/use-comment-overlay";
 import { CommentOverlayStatusItem } from "src/features/comment-overlay/ui/CommentOverlayStatusItem";
 import { closeOpenMediaViewer } from "src/features/media/browser/use-media-viewer-store";
 import { useNextThreadSearch } from "src/features/next-thread/browser/use-next-thread-search";
@@ -351,6 +353,16 @@ const PaneRow: React.FC = () => {
   );
 };
 
+// タブバーに、コメント実況の状態をつなぐ。実況の状態が変わったときに窓全体を描き直さないよう分けている。
+const WindowTabBar: React.FC = () => {
+  const { snapshot } = useCommentOverlay();
+  const isCommentPlayingThread = useCallback(
+    (threadUrl: string) => getThreadPlayback(snapshot, threadUrl).isFlowing,
+    [snapshot],
+  );
+  return <SharedTabBar orientation="vertical" isCommentPlayingThread={isCommentPlayingThread} />;
+};
+
 // タイトルバーとワークスペースの枠。1ペインの垂直モードでは、左端のタブバーを
 // タイトルバーの上端まで伸ばし、タイトルバー以下を右へ押しのける。
 export const WindowShell: React.FC<{ showSidePanel?: boolean }> = ({ showSidePanel = true }) => {
@@ -387,7 +399,7 @@ export const WindowShell: React.FC<{ showSidePanel?: boolean }> = ({ showSidePan
 
   return (
     <div className="browser-shell__vertical-frame">
-      <SharedTabBar orientation="vertical" />
+      <WindowTabBar />
       <div className="browser-shell__vertical-main">{main}</div>
     </div>
   );

@@ -5,6 +5,10 @@ import {
   useArchiveReplayPositionStore,
 } from "src/features/archive-replay/browser/position-store";
 import {
+  manualPauseKey,
+  useManualPauseStore,
+} from "src/features/auto-refresh/browser/manual-pause-store";
+import {
   type AutoScrollState,
   usePaneAutoScrollState,
 } from "src/features/auto-refresh/browser/use-auto-scroll-state";
@@ -72,6 +76,14 @@ function getMoveTargetIndex(
   return groupWithoutDrag.findIndex((tab) => tab.id === lastVisibleTab.id) + 1;
 }
 
+export interface TabBarModelOptions {
+  /**
+   * 指定したスレのコメントを画面に流しているかを返す。
+   * コメント実況の機能はタブの機能に依存しているため、逆向きには import せず、組み立て層から受け取る。
+   */
+  isCommentPlayingThread?: (threadUrl: string) => boolean;
+}
+
 export interface TabBarModel {
   items: TabBarItem[];
   selectedTabId: string;
@@ -96,7 +108,7 @@ export interface TabBarModel {
  * 変更理由: 見た目と DOM の挙動を表示部品（TabBarView）へ分け、ストアに依存する部分をここへ集めることで、
  * 表示部品をストーリーや単独の描画で動かせるようにする。
  */
-export function useTabBarModel(): TabBarModel {
+export function useTabBarModel({ isCommentPlayingThread }: TabBarModelOptions = {}): TabBarModel {
   const { state, stateRef, dispatch, paneId } = useTabStore();
   const toast = useToast();
   const surface = useViewSurface();
@@ -104,6 +116,7 @@ export function useTabBarModel(): TabBarModel {
   const visibleTabs = state.tabs;
   const { canAutoScroll, isAutoScrolling, isPaused } = usePaneAutoScrollState(paneId);
   const archiveReplayPosition = useArchiveReplayPositionStore((state) => state.position);
+  const manuallyPaused = useManualPauseStore((state) => state.paused);
   const { collapsed, width, setCollapsed, setWidth } = useVerticalTabBarLayout();
 
   const items = useMemo<TabBarItem[]>(() => {
@@ -119,9 +132,24 @@ export function useTabBarModel(): TabBarModel {
         isArchiveReplayThread:
           page.type === "thread" &&
           matchesArchiveReplayThread(archiveReplayPosition, tab.id, page.threadUrl),
+        // 変更理由: 実況は別のタブを見ている間も続くため、選択中かどうかでは判定しない。
+        // 手動で一時停止したスレは新着を流さないので、従来の待機中の印に任せる。
+        isCommentPlaying:
+          page.type === "thread" &&
+          !manuallyPaused[manualPauseKey(tab.id, page.threadUrl)] &&
+          isCommentPlayingThread?.(page.threadUrl) === true,
       };
     });
-  }, [archiveReplayPosition, canAutoScroll, isAutoScrolling, isPaused, selectedTabId, visibleTabs]);
+  }, [
+    archiveReplayPosition,
+    canAutoScroll,
+    isAutoScrolling,
+    isCommentPlayingThread,
+    isPaused,
+    manuallyPaused,
+    selectedTabId,
+    visibleTabs,
+  ]);
 
   const selectedTab = visibleTabs.find((tab) => tab.id === selectedTabId) ?? visibleTabs[0] ?? null;
   const runTabCommand = useTabCommandRunner(selectedTab?.id ?? "");
