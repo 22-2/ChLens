@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { createLogger } from "src/app/logger";
+import { readThreadAutoRefreshIntervalSec } from "src/features/auto-refresh/browser/auto-refresh-config";
 import type { CommentOverlayController } from "src/features/comment-overlay/application/controller";
 import type { IRes } from "src/service-container/interfaces";
 
@@ -53,12 +54,12 @@ export function useCommentOverlaySync({
     if (!isActive) return;
 
     // 取得結果の共有だけを行い、実況中でない場合の差分計算・送信はcontroller側で止める。
-    if (ownResponseNumbers == null) {
-      controller.syncThread(threadUrl, responses);
-      return;
-    }
     // 変更理由: own判定を同じsnapshotと一緒にcontrollerへ渡し、
     // Overlayでも自分のレスを本文側と同じ黄色枠で流せるようにする。
-    controller.syncThread(threadUrl, responses, { ownResponseNumbers });
+    controller.syncThread(threadUrl, responses, {
+      ownResponseNumbers,
+      // Overlayが投稿時刻の間隔を再現できるよう、このスレの取得間隔も伝える。
+      updateIntervalMilliseconds: readThreadAutoRefreshIntervalSec(threadUrl) * 1_000,
+    });
   }, [controller, isActive, ownResponseNumbers, responses, threadUrl]);
 }

@@ -8,6 +8,10 @@ import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { useCommentOverlaySync } from "./use-comment-overlay-sync";
 
+vi.mock("src/features/auto-refresh/browser/auto-refresh-config", () => ({
+  readThreadAutoRefreshIntervalSec: () => 5,
+}));
+
 const THREAD_URL = "https://example.test/test/read.cgi/live/1/";
 
 function createController(targetThreadUrl?: string) {
@@ -52,7 +56,9 @@ describe("useCommentOverlaySync", () => {
       }),
     );
 
-    expect(controller.syncThread).toHaveBeenCalledWith(THREAD_URL, [response(1)]);
+    expect(controller.syncThread).toHaveBeenCalledWith(THREAD_URL, [response(1)], {
+      updateIntervalMilliseconds: 5_000,
+    });
   });
 
   it("無効なThreadPageからはsnapshotを共有しない", () => {
@@ -87,10 +93,12 @@ describe("useCommentOverlaySync", () => {
 
     rerender({ responses: [response(1), response(2)] });
 
-    expect(controller.syncThread).toHaveBeenLastCalledWith(THREAD_URL, [response(1), response(2)]);
+    expect(controller.syncThread).toHaveBeenLastCalledWith(THREAD_URL, [response(1), response(2)], {
+      updateIntervalMilliseconds: 5_000,
+    });
   });
 
-  it("自分のレス番号を同じsnapshotと一緒にcontrollerへ共有する", () => {
+  it("自分のレス番号と更新間隔を同じsnapshotと一緒にcontrollerへ共有する", () => {
     const controller = createController();
     const ownResponseNumbers = new Set([2]);
 
@@ -107,6 +115,7 @@ describe("useCommentOverlaySync", () => {
 
     expect(controller.syncThread).toHaveBeenCalledWith(THREAD_URL, [response(1), response(2)], {
       ownResponseNumbers,
+      updateIntervalMilliseconds: 5_000,
     });
   });
 

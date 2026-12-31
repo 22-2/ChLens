@@ -22,8 +22,8 @@ export {
 } from "./comments";
 export type { CommentOverlayEvent, CommentOverlayEventBus } from "./events";
 export { MemoryCommentOverlayEventBus } from "./events";
-export type { NaturalCommentFlowOptions } from "./flow";
-export { calculateNaturalCommentFlowCount, calculateNaturalCommentFlowInterval } from "./flow";
+export type { CommentDisplayDelayOptions } from "./flow";
+export { calculateCommentDisplayDelays, CommentClockOffsetEstimator } from "./flow";
 export type {
   CommentBacklogPolicy,
   CommentCollisionMode,

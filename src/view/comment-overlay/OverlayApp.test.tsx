@@ -95,11 +95,66 @@ describe("OverlayApp", () => {
     });
     act(() => scheduledFrame?.(0));
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(2_000);
+      await vi.advanceTimersByTimeAsync(10_000);
     });
     act(() => scheduledFrame?.(1_000));
     for (const comment of comments)
       expect(screen.getAllByText(comment.text).length).toBeGreaterThan(0);
+  });
+
+  it("まとめて届いたコメントを投稿時刻の間隔で流し、自分のレスは待たせない", async () => {
+    vi.useFakeTimers({
+      now: new Date("2026-08-30T12:00:05+09:00"),
+      toNotFake: ["requestAnimationFrame", "cancelAnimationFrame"],
+    });
+    const eventBus = new MemoryCommentOverlayEventBus();
+    render(<OverlayApp eventBus={eventBus} platform={createBrowserCommentOverlayPlatform()} />);
+    const posted = (responseNumber: number, second: string, isOwn = false): CommentCandidate => ({
+      responseNumber,
+      text: `${second}秒の投稿`,
+      author: "名無し",
+      date: `2026/08/30(日) 12:00:${second}`,
+      ...(isOwn ? { isOwn: true } : {}),
+    });
+    await act(async () => {
+      await Promise.resolve();
+      await eventBus.publish({
+        version: 1,
+        type: "batch",
+        batch: {
+          threadUrl: THREAD_URL,
+          comments: [
+            posted(1, "00.00"),
+            posted(2, "00.50"),
+            posted(3, "04.00"),
+            posted(4, "05.00", true),
+          ],
+          latestResponseNumber: 4,
+          updateIntervalMilliseconds: 5_000,
+        },
+      });
+    });
+    const shown = () =>
+      ["00.00", "00.50", "04.00", "05.00"].filter(
+        (second) => screen.queryByText(`${second}秒の投稿`) !== null,
+      );
+    let frameTime = 0;
+    const advance = async (milliseconds: number) => {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(milliseconds);
+      });
+      act(() => scheduledFrame?.((frameTime += milliseconds)));
+    };
+
+    // 5秒ぶんの投稿を3秒へ詰めるため、0.5秒後の投稿は0.3秒後、4秒後の投稿は2.4秒後に流れる。
+    await advance(0);
+    expect(shown()).toEqual(["00.00", "05.00"]);
+    await advance(300);
+    expect(shown()).toEqual(["00.00", "00.50", "05.00"]);
+    await advance(2_000);
+    expect(shown()).toEqual(["00.00", "00.50", "05.00"]);
+    await advance(100);
+    expect(shown()).toEqual(["00.00", "00.50", "04.00", "05.00"]);
   });
 
   it("表示専用の窓から配置を復元・保存せず、追従先の範囲で手動設定を上書きしない", async () => {
