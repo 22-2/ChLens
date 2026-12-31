@@ -140,6 +140,7 @@ describe("自動更新で届いた自分レスの実況Overlay判定", () => {
       syncThread: vi.fn(),
       getSnapshot: vi.fn(() => ({
         state: createIdleCommentOverlayState(),
+        handoffThreadUrl: null,
         visible: false,
         error: null,
       })),

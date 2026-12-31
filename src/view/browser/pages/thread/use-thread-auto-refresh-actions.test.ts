@@ -29,6 +29,7 @@ function getPageKey(): string {
 // 呼び出し先のメソッドを式で参照すると、this の束縛を外して渡すものとして検査されるため、モックは変数で持つ。
 const toastInfo = vi.fn();
 const publishSystemMessage = vi.fn();
+const reserveHandoff = vi.fn();
 
 function createOptions(overrides: Partial<Options> = {}) {
   publishSystemMessage.mockResolvedValue(undefined);
@@ -42,6 +43,7 @@ function createOptions(overrides: Partial<Options> = {}) {
     toast: { info: toastInfo } as unknown as Options["toast"],
     commentOverlayController: {
       publishSystemMessage,
+      reserveHandoff,
     } as unknown as Options["commentOverlayController"],
     ...overrides,
   };
@@ -134,11 +136,27 @@ describe("useThreadAutoRefreshActions", () => {
     );
   });
 
-  it("自動更新が止まっている状態で次スレへ移動すると、自動更新を引き継がない", () => {
+  it("次スレへ移動する前に、実況の引き継ぎ先として移動先を予約する", () => {
+    const dispatch = vi.fn();
+    const options = createOptions({ isNextThreadWaiting: true, dispatch });
+    const { result } = renderActions(options);
+
+    result.current.handleFollowNextThread({ title: "次のスレ", url: NEXT_URL });
+
+    expect(reserveHandoff).toHaveBeenCalledWith(THREAD_URL, NEXT_URL);
+    // 移動先の最初の描画から実況中と判定できるよう、移動より先に予約する。
+    expect(reserveHandoff.mock.invocationCallOrder[0]).toBeLessThan(
+      dispatch.mock.invocationCallOrder[0],
+    );
+  });
+
+  it("自動更新が止まっている状態で次スレへ移動すると、自動更新も実況も引き継がない", () => {
     const options = createOptions({ isAutoRefreshEnabled: false });
     const { result } = renderActions(options);
 
     result.current.handleFollowNextThread({ title: "次のスレ", url: NEXT_URL });
+
+    expect(reserveHandoff).not.toHaveBeenCalled();
 
     expect(options.dispatch).toHaveBeenCalledWith(
       tabActions.followNextThread(

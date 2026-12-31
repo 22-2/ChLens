@@ -36,6 +36,8 @@ function extractCommentImageUrls(message: string): readonly string[] {
 
 export interface CommentOverlayControllerSnapshot {
   state: CommentOverlayState;
+  /** 自動スレ移動の移動先。レスを取得し終えて実況を引き継ぐまでの間だけ入る。 */
+  handoffThreadUrl: string | null;
   visible: boolean;
   error: string | null;
 }
@@ -116,8 +118,11 @@ export class CommentOverlayController {
 
   private error: string | null = null;
 
+  private handoffThreadUrl: string | null = null;
+
   private snapshot: CommentOverlayControllerSnapshot = {
     state: this.state,
+    handoffThreadUrl: this.handoffThreadUrl,
     visible: this.visible,
     error: this.error,
   };
@@ -245,6 +250,29 @@ export class CommentOverlayController {
     }
   }
 
+  /**
+   * 自動スレ移動の移動先を、実況の引き継ぎ先として予約する。
+   *
+   * 変更理由: 移動先の画面が「選択中のタブで、直前の履歴が実況の対象か」から引き継ぎを
+   * 推測していたため、別のタブを見ている間や固定タブからの移動では実況が前のスレに残り、
+   * OFF→ONするまで新着が流れなかった。移動する側が移動先を伝え、画面の状態に頼らず引き継ぐ。
+   */
+  reserveHandoff(fromThreadUrl: string, toThreadUrl: string): void {
+    if (this.state.status !== "running") return;
+    // 引き継ぎを終える前に続けて移動した場合も、最後の移動先まで追う。
+    const isFollowingSource =
+      this.state.targetThreadUrl === fromThreadUrl || this.handoffThreadUrl === fromThreadUrl;
+    if (!isFollowingSource) return;
+
+    this.handoffThreadUrl = toThreadUrl === this.state.targetThreadUrl ? null : toThreadUrl;
+    recordDebugEvent("comment-overlay", "実況の引き継ぎ先を予約しました", {
+      targetThreadUrl: this.state.targetThreadUrl,
+      fromThreadUrl,
+      handoffThreadUrl: this.handoffThreadUrl,
+    });
+    this.notify();
+  }
+
   start(
     threadUrl: string,
     responses?: readonly IRes[],
@@ -264,6 +292,7 @@ export class CommentOverlayController {
     const snapshot = responses ?? this.getThreadResponses(threadUrl) ?? [];
     // 変更理由: 前回の一時的な送信失敗を、再試行できた開始状態へ持ち越さない。
     this.error = null;
+    this.handoffThreadUrl = null;
     this.stopMultiThreadSession();
     this.activeSourceThreadUrl = threadUrl;
     this.rememberThreadResponses(threadUrl, snapshot);
@@ -309,6 +338,7 @@ export class CommentOverlayController {
   }
 
   private async stopSession(): Promise<void> {
+    this.handoffThreadUrl = null;
     this.stopMultiThreadSession();
     this.activeSourceThreadUrl = null;
     this.unsubscribeFromSettings();
@@ -414,6 +444,7 @@ export class CommentOverlayController {
   private notify(): void {
     this.snapshot = {
       state: this.state,
+      handoffThreadUrl: this.handoffThreadUrl,
       visible: this.visible,
       error: this.error,
     };

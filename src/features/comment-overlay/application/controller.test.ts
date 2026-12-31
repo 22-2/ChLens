@@ -337,6 +337,62 @@ describe("CommentOverlayController", () => {
     expect(snapshot?.at(-1)?.num).toBe(2_001);
   });
 
+  describe("自動スレ移動の引き継ぎ先", () => {
+    const first = "https://example.test/thread/1";
+    const second = "https://example.test/thread/2";
+    const third = "https://example.test/thread/3";
+
+    async function startController(): Promise<CommentOverlayController> {
+      const controller = new CommentOverlayController({
+        eventBus: new MemoryCommentOverlayEventBus(),
+        platform: createBrowserCommentOverlayPlatform(),
+      });
+      await controller.start(first, [response(1, "既存レス")]);
+      return controller;
+    }
+
+    it("実況の対象からの移動だけを予約し、引き継いだら予約を消す", async () => {
+      const controller = await startController();
+
+      controller.reserveHandoff(third, second);
+      expect(controller.getSnapshot().handoffThreadUrl).toBeNull();
+
+      controller.reserveHandoff(first, second);
+      expect(controller.getSnapshot()).toMatchObject({
+        state: { targetThreadUrl: first },
+        handoffThreadUrl: second,
+      });
+
+      await controller.start(second, [response(1, "移動先のレス")]);
+      expect(controller.getSnapshot()).toMatchObject({
+        state: { targetThreadUrl: second },
+        handoffThreadUrl: null,
+      });
+    });
+
+    it("引き継ぐ前に続けて移動したら最後の移動先を予約し、元のスレへ戻ったら予約を消す", async () => {
+      const controller = await startController();
+
+      controller.reserveHandoff(first, second);
+      controller.reserveHandoff(second, third);
+      expect(controller.getSnapshot().handoffThreadUrl).toBe(third);
+
+      controller.reserveHandoff(third, first);
+      expect(controller.getSnapshot().handoffThreadUrl).toBeNull();
+    });
+
+    it("実況を止めたら予約を消し、停止中の移動は予約しない", async () => {
+      const controller = await startController();
+      controller.reserveHandoff(first, second);
+
+      await controller.stop();
+      expect(controller.getSnapshot().handoffThreadUrl).toBeNull();
+
+      controller.reserveHandoff(first, second);
+      expect(controller.getSnapshot().handoffThreadUrl).toBeNull();
+    });
+  });
+
   it("Overlay側の非表示通知でMain側のvisible状態を同期する", async () => {
     const eventBus = new MemoryCommentOverlayEventBus();
     const platform = createBrowserCommentOverlayPlatform();

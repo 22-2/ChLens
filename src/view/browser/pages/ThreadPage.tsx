@@ -17,6 +17,7 @@ import { shouldDeferExpiredAutoRefreshStop } from "src/features/auto-refresh/bro
 import { usePublishMainstreamCheck } from "src/features/auto-refresh/browser/mainstream-check-store";
 import { usePublishThreadFetch } from "src/features/auto-refresh/browser/thread-fetch-store";
 import { useThreadAutoRefresh } from "src/features/auto-refresh/browser/use-thread-auto-refresh";
+import { getThreadPlayback } from "src/features/comment-overlay/application/thread-playback";
 import { useCommentOverlay } from "src/features/comment-overlay/application/use-comment-overlay";
 import { useLiveChatReplyIndex } from "src/features/live-chat/browser/use-live-chat-reply-index";
 import { useLiveChatResponses } from "src/features/live-chat/browser/use-live-chat-responses";
@@ -226,12 +227,11 @@ export const ThreadPage: React.FC<ThreadPageProps> = ({
   const isLiveChat = threadDisplayMode === "live-chat";
   const compactLayout = useThreadCompactLayout();
   const isFilterEnabled = filter !== "all" || searchQuery.trim() !== "";
-  const isCommentOverlayTarget =
-    commentOverlaySnapshot.state.status === "running" &&
-    commentOverlaySnapshot.state.targetThreadUrl === page.threadUrl;
-  const isCommentOverlayVisible =
-    commentOverlaySnapshot.state.status === "running" && commentOverlaySnapshot.visible;
-  const isCommentOverlayFlowing = isCommentOverlayTarget && commentOverlaySnapshot.visible;
+  const {
+    isTarget: isCommentOverlayTarget,
+    isHandoffPending: isCommentOverlayHandoffPending,
+    isFlowing: isCommentOverlayFlowing,
+  } = getThreadPlayback(commentOverlaySnapshot, page.threadUrl);
   const isNextThreadWaiting = tab ? isNextThreadWaitingForPage(tab, page) : false;
   useCommentOverlaySync({
     controller: commentOverlayController,
@@ -249,7 +249,6 @@ export const ThreadPage: React.FC<ThreadPageProps> = ({
     loading,
     isOverlayTarget,
     isAutoRefreshEnabled,
-    isCommentOverlayVisible,
     commentOverlaySnapshot,
     navigationTab,
     commentOverlayController,
@@ -547,6 +546,7 @@ export const ThreadPage: React.FC<ThreadPageProps> = ({
     liveChatPendingCount: liveChat.pendingCount,
     liveChatIsDraining: liveChat.isDraining,
     isCommentOverlayTarget,
+    isCommentOverlayHandoffPending,
     isCommentOverlayFlowing,
     hasPendingAutoNextThreadMove: pendingAutoNextThreadMove != null,
   });

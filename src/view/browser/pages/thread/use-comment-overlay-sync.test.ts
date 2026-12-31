@@ -14,13 +14,14 @@ vi.mock("src/features/auto-refresh/browser/auto-refresh-config", () => ({
 
 const THREAD_URL = "https://example.test/test/read.cgi/live/1/";
 
-function createController(targetThreadUrl?: string) {
+function createController(targetThreadUrl?: string, handoffThreadUrl: string | null = null) {
   return {
     syncThread: vi.fn(),
     getSnapshot: vi.fn(() => ({
       state: targetThreadUrl
         ? startCommentOverlay(targetThreadUrl, [])
         : createIdleCommentOverlayState(),
+      handoffThreadUrl,
       visible: targetThreadUrl != null,
       error: null,
     })),
@@ -176,6 +177,25 @@ describe("useCommentOverlaySync", () => {
     expect(controller.stop).not.toHaveBeenCalled();
 
     rerender({ enabled: false, waiting: false });
+    expect(controller.stop).toHaveBeenCalledOnce();
+  });
+
+  it("引き継ぎを待つ移動先で自動更新をOFFにすると、前のスレに残った実況を停止する", () => {
+    const controller = createController("https://example.test/test/read.cgi/live/0/", THREAD_URL);
+    const { rerender } = renderHook(
+      ({ enabled }) =>
+        useCommentOverlaySync({
+          controller,
+          threadUrl: THREAD_URL,
+          responses: [],
+          isActive: false,
+          isAutoRefreshEnabled: enabled,
+        }),
+      { initialProps: { enabled: true } },
+    );
+
+    rerender({ enabled: false });
+
     expect(controller.stop).toHaveBeenCalledOnce();
   });
 

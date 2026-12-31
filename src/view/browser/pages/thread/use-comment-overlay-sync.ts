@@ -40,8 +40,10 @@ export function useCommentOverlaySync({
     previousRefreshRef.current = { threadUrl, enabled: isFollowingThread };
     if (previous.threadUrl !== threadUrl || !previous.enabled || isFollowingThread) return;
 
-    const { state } = controller.getSnapshot();
-    if (state.status !== "running" || state.targetThreadUrl !== threadUrl) return;
+    const { state, handoffThreadUrl } = controller.getSnapshot();
+    const isFollowedByOverlay =
+      state.targetThreadUrl === threadUrl || handoffThreadUrl === threadUrl;
+    if (state.status !== "running" || !isFollowedByOverlay) return;
 
     // 明示的な停止や探索終了では、非表示タブでも実況対象スレッドの実況を止める。
     // 初期OFFや別スレへの移動では停止しない。

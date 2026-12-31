@@ -89,6 +89,10 @@ export function useThreadAutoRefreshActions({
         .catch((error: unknown) => {
           logger.error("次スレ移動の通知コメント送信に失敗しました:", error);
         });
+      // 待機中の移動も、待機前から続いていた自動更新の引き継ぎとして扱う。
+      const keepAutoRefresh = isAutoRefreshEnabled || isNextThreadWaiting;
+      // 実況は自動更新の新着を流すため、自動更新を引き継ぐ移動だけ実況も引き継ぐ。
+      if (keepAutoRefresh) commentOverlayController.reserveHandoff(page.threadUrl, nextThread.url);
       dispatch(
         tabActions.followNextThread(
           {
@@ -96,8 +100,7 @@ export function useThreadAutoRefreshActions({
             title: nextThread.title,
             threadUrl: nextThread.url,
           },
-          // 待機中の移動も、待機前から続いていた自動更新の引き継ぎとして扱う。
-          { keepAutoRefresh: isAutoRefreshEnabled || isNextThreadWaiting },
+          { keepAutoRefresh },
         ),
       );
     },

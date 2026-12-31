@@ -29,6 +29,7 @@ const h = vi.hoisted(() => ({
   },
   nextThreadSetting: { enabled: false },
   overlaySync: { options: null as Record<string, unknown> | null },
+  overlay: { snapshot: {} as Record<string, unknown> },
   floatingActions: { props: null as Record<string, unknown> | null },
   activeTopBar: "none" as "none" | "filter",
   dispatch: vi.fn(),
@@ -71,7 +72,7 @@ vi.mock("src/features/comment-overlay/application/use-comment-overlay", () => ({
       start: vi.fn(async () => undefined),
       publishSystemMessage: vi.fn(async () => undefined),
     },
-    snapshot: { state: { status: "idle", targetThreadUrl: null }, visible: false },
+    snapshot: h.overlay.snapshot,
   }),
 }));
 
@@ -471,6 +472,11 @@ describe("ThreadPage の組み立て", () => {
     h.nextThread.pendingMove = null;
     h.nextThreadSetting.enabled = false;
     h.overlaySync.options = null;
+    h.overlay.snapshot = {
+      state: { status: "idle", targetThreadUrl: null },
+      handoffThreadUrl: null,
+      visible: false,
+    };
     useManualPauseStore.setState({ paused: {} });
   });
 
@@ -711,6 +717,32 @@ describe("ThreadPage の組み立て", () => {
       expect(h.dispatch).not.toHaveBeenCalledWith(
         expect.objectContaining({ type: "START_NEXT_THREAD_WAIT" }),
       );
+    });
+
+    it("実況の引き継ぎを待つ移動先は、裏のタブでも自動更新と次スレ探索を続ける", () => {
+      h.nextThreadSetting.enabled = true;
+      h.overlay.snapshot = {
+        state: {
+          status: "running",
+          targetThreadUrl: "https://example.com/test/read.cgi/board/1/",
+        },
+        handoffThreadUrl: THREAD_PAGE.threadUrl,
+        visible: true,
+      };
+
+      renderThreadPage({ isActive: false, isAutoRefreshEnabled: true });
+
+      expect(h.autoRefresh.props).toMatchObject({ enabled: true });
+      expect(h.nextThread.options).toMatchObject({
+        autoRefreshEnabled: true,
+        skipMoveDelay: true,
+      });
+    });
+
+    it("実況と関係のない裏のタブでは、自動更新を続けない", () => {
+      renderThreadPage({ isActive: false, isAutoRefreshEnabled: true });
+
+      expect(h.autoRefresh.props).toMatchObject({ enabled: false });
     });
 
     it("次スレ待機中は、自動読み込みの開始ボタンを出さない", () => {

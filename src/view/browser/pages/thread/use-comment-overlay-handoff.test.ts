@@ -1,4 +1,5 @@
 import { cleanup, renderHook, waitFor } from "@testing-library/react";
+import { createIdleCommentOverlayState } from "src/features/comment-overlay/domain";
 import type { IRes } from "src/service-container/interfaces";
 import { useCommentOverlayHandoff } from "src/view/browser/pages/thread/use-comment-overlay-handoff";
 import type { Tab, ThreadPage as ThreadPageType } from "src/view/browser/types";
@@ -31,6 +32,22 @@ function createNavigationTab(previousPage: Tab["history"][number]): Tab {
   } as Tab;
 }
 
+function createSnapshot(
+  overrides: Partial<Options["commentOverlaySnapshot"]> = {},
+): Options["commentOverlaySnapshot"] {
+  return {
+    state: {
+      ...createIdleCommentOverlayState(),
+      status: "running",
+      targetThreadUrl: PREVIOUS_URL,
+    },
+    handoffThreadUrl: null,
+    visible: true,
+    error: null,
+    ...overrides,
+  };
+}
+
 // 開始関数は、テストが呼び出しを検査できるよう、作成したオプションごとに保持する。
 const startByOptions = new WeakMap<Options, ReturnType<typeof vi.fn>>();
 
@@ -42,10 +59,7 @@ function createOptions(overrides: Partial<Options> = {}): Options {
     loading: false,
     isOverlayTarget: true,
     isAutoRefreshEnabled: true,
-    isCommentOverlayVisible: true,
-    commentOverlaySnapshot: {
-      state: { targetThreadUrl: PREVIOUS_URL },
-    } as Options["commentOverlaySnapshot"],
+    commentOverlaySnapshot: createSnapshot(),
     navigationTab: createNavigationTab(createThreadPage(PREVIOUS_URL)),
     commentOverlayController: { start } as unknown as Options["commentOverlayController"],
     ownResNums: OWN_RES_NUMS,
@@ -78,6 +92,42 @@ describe("useCommentOverlayHandoff", () => {
     });
   });
 
+  it("別のタブを見ている間に自動でスレを移動しても、予約した移動先へ引き継ぐ", () => {
+    const options = createOptions({
+      isOverlayTarget: false,
+      commentOverlaySnapshot: createSnapshot({ handoffThreadUrl: NEXT_URL }),
+    });
+
+    renderHook(() => useCommentOverlayHandoff(options));
+
+    expect(getStart(options)).toHaveBeenCalledWith(NEXT_URL, RESPONSES, {
+      preserveVisibleComments: true,
+      ownResponseNumbers: OWN_RES_NUMS,
+    });
+  });
+
+  it("固定タブから新しいタブへ移動しても、直前の履歴がないまま引き継ぐ", () => {
+    const options = createOptions({
+      commentOverlaySnapshot: createSnapshot({ handoffThreadUrl: NEXT_URL }),
+      navigationTab: { history: [createThreadPage(NEXT_URL)], currentIndex: 0 } as Tab,
+    });
+
+    renderHook(() => useCommentOverlayHandoff(options));
+
+    expect(getStart(options)).toHaveBeenCalledOnce();
+  });
+
+  it("別のスレが移動先に予約されているタブでは引き継がない", () => {
+    const options = createOptions({
+      isOverlayTarget: false,
+      commentOverlaySnapshot: createSnapshot({ handoffThreadUrl: OTHER_THREAD_URL }),
+    });
+
+    renderHook(() => useCommentOverlayHandoff(options));
+
+    expect(getStart(options)).not.toHaveBeenCalled();
+  });
+
   it("実況の対象になっていないタブでは引き継がない", () => {
     const options = createOptions({ isOverlayTarget: false });
 
@@ -95,7 +145,9 @@ describe("useCommentOverlayHandoff", () => {
   });
 
   it("実況が表示されていなければ引き継がない", () => {
-    const options = createOptions({ isCommentOverlayVisible: false });
+    const options = createOptions({
+      commentOverlaySnapshot: createSnapshot({ visible: false }),
+    });
 
     renderHook(() => useCommentOverlayHandoff(options));
 
