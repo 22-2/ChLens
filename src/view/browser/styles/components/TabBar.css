@@ -181,8 +181,8 @@
   }
 }
 
-/* 自動更新の動作中と同じ色と点滅にして、動いているタブだと伝わるようにする。 */
-.tab__comment-playing-indicator {
+/* 色と点滅を自動更新の印にそろえ、動作中と待機中の見分け方を同じにする。 */
+.tab__comment-playback-indicator {
   display: inline-flex;
   flex-shrink: 0;
   align-items: center;
@@ -193,12 +193,16 @@
   color: var(--sys-color-error);
 }
 
-.tab__icon .tab__comment-playing-indicator {
+.tab__comment-playback-indicator--paused {
+  color: var(--sys-color-accent);
+}
+
+.tab__icon .tab__comment-playback-indicator {
   margin: 0;
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .tab__comment-playing-indicator {
+  .tab__comment-playback-indicator:not(.tab__comment-playback-indicator--paused) {
     animation: tab-auto-refresh-blink 1.2s ease-in-out infinite;
   }
 }

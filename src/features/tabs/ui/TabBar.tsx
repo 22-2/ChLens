@@ -37,7 +37,7 @@ export const TabBar: React.FC<{
   footer?: React.ReactNode;
   /** 共通タブバーの2つ目以降のペインとして、タブ一覧だけを描く。 */
   embedded?: boolean;
-  isCommentPlayingThread?: TabBarModelOptions["isCommentPlayingThread"];
+  getCommentPlayback?: TabBarModelOptions["getCommentPlayback"];
 }> = ({
   orientation = "horizontal",
   sectionLabel,
@@ -45,10 +45,10 @@ export const TabBar: React.FC<{
   extraSections,
   footer,
   embedded,
-  isCommentPlayingThread,
+  getCommentPlayback,
 }) => {
   const isVertical = orientation === "vertical";
-  const model = useTabBarModel({ isCommentPlayingThread });
+  const model = useTabBarModel({ getCommentPlayback });
   const { setCollapsed, setWidth } = model;
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
   const [barContextMenu, setBarContextMenu] = useState<BarContextMenuState | null>(null);

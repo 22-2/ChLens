@@ -4,14 +4,17 @@ import type { Tab } from "src/view/browser/types";
 // 設定の読み書き（config-setting）やストアに依存させないため、ストーリーや表示部品からも安全に読み込める。
 export type TabBarOrientation = "horizontal" | "vertical";
 
+/** コメント実況の印。流している間は playing、タブを離れて止まっている間は paused。 */
+export type TabCommentPlayback = "playing" | "paused";
+
 /** 表示部品へ渡す、タブ1枚分の描画情報。 */
 export interface TabBarItem {
   tab: Tab;
   isActive: boolean;
   autoRefreshIndicatorState: "active" | "inactive" | null;
   isArchiveReplayThread?: boolean;
-  /** このスレのコメントを画面に流しているか。流している間は自動更新の印の代わりに実況の印を出す。 */
-  isCommentPlaying?: boolean;
+  /** このスレのコメント実況の状態。実況の対象なら、自動更新の印の代わりに実況の印を出す。 */
+  commentPlayback?: TabCommentPlayback | null;
 }
 
 export const TAB_BAR_WIDTH_DEFAULT = 184;

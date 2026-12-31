@@ -64,7 +64,8 @@ function TabBarHarness({
         // 自動更新のインジケーターも並べて確かめられるよう、一部のタブに状態を付ける。
         autoRefreshIndicatorState: index % 5 === 2 ? "active" : index % 5 === 4 ? "inactive" : null,
         // 実況の印が自動更新の印に替わることを、固定タブのストーリーでも見られるよう3枚目に付ける。
-        isCommentPlaying: index === 2,
+        // 一時停止中の印と見比べられるよう、5枚目には止まっている状態を付ける。
+        commentPlayback: index === 2 ? "playing" : index === 4 ? "paused" : null,
       })),
     [selectedTabId, tabs],
   );

@@ -58,8 +58,8 @@ function getPaneLabel(index: number, paneCount: number): string {
  */
 export const SharedTabBar: React.FC<{
   orientation: TabBarOrientation;
-  isCommentPlayingThread?: TabBarModelOptions["isCommentPlayingThread"];
-}> = ({ orientation, isCommentPlayingThread }) => {
+  getCommentPlayback?: TabBarModelOptions["getCommentPlayback"];
+}> = ({ orientation, getCommentPlayback }) => {
   const { panes, activePaneId } = useWindowPanes();
   const [first, ...rest] = panes;
   if (!first) return null;
@@ -71,7 +71,7 @@ export const SharedTabBar: React.FC<{
         orientation={orientation}
         sectionLabel={showLabels ? getPaneLabel(0, panes.length) : undefined}
         isPaneFocused={showLabels && first.id === activePaneId}
-        isCommentPlayingThread={isCommentPlayingThread}
+        getCommentPlayback={getCommentPlayback}
         footer={
           <PaneProvider paneId={activePaneId}>
             <TabBarSettings />
@@ -84,7 +84,7 @@ export const SharedTabBar: React.FC<{
               embedded
               sectionLabel={getPaneLabel(index + 1, panes.length)}
               isPaneFocused={pane.id === activePaneId}
-              isCommentPlayingThread={isCommentPlayingThread}
+              getCommentPlayback={getCommentPlayback}
             />
           </PaneProvider>
         ))}

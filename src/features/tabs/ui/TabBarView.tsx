@@ -1,7 +1,7 @@
 import { DragDropProvider, DragOverlay, KeyboardSensor } from "@dnd-kit/react";
 import { MessagesCircle, PanelLeftClose, PanelLeftOpen, Pin, Play, Plus, X } from "lucide-react";
 import React, { useCallback, useRef } from "react";
-import { type TabBarItem } from "src/features/tabs/browser/tab-bar-layout";
+import type { TabBarItem, TabCommentPlayback } from "src/features/tabs/browser/tab-bar-layout";
 import { useNewTabHighlight } from "src/features/tabs/browser/use-new-tab-highlight";
 import { useTabBarWheelSwitch } from "src/features/tabs/browser/use-tab-bar-wheel-switch";
 import { useTabBarWidthResize } from "src/features/tabs/browser/use-tab-bar-width-resize";
@@ -20,7 +20,7 @@ interface SortableTabProps {
   isHighlighted: boolean;
   autoRefreshIndicatorState: TabBarItem["autoRefreshIndicatorState"];
   isArchiveReplayThread?: boolean;
-  isCommentPlaying?: boolean;
+  commentPlayback?: TabCommentPlayback | null;
   canClose: boolean;
   isVertical: boolean;
   compact: boolean;
@@ -54,12 +54,25 @@ const AutoRefreshIndicator: React.FC<AutoRefreshIndicatorProps> = ({ state }) =>
 );
 
 /**
- * このスレのコメントを画面に流していることを示す。
- * 変更理由: 実況は別のタブを見ている間も続くのに、自動更新の印では待機中（青い四角）に見えていた。
- * ステータスバーの実況ボタンと同じアイコンにして、どのタブを実況しているかを分かるようにする。
+ * このスレを実況していることを示す。流している間（赤の点滅）と、一時停止中（青）で色を変える。
+ * 変更理由: 自動更新の印だけでは、どのタブを実況しているのかが分からなかった。
+ * ステータスバーの実況ボタンと同じアイコンにして、戻ると再開するタブも見分けられるようにする。
  */
-const CommentPlayingIndicator: React.FC<{ size: number }> = ({ size }) => (
-  <span className="tab__comment-playing-indicator" title="コメントを画面に流しています" role="img">
+const CommentPlaybackIndicator: React.FC<{ playback: TabCommentPlayback; size: number }> = ({
+  playback,
+  size,
+}) => (
+  <span
+    className={`tab__comment-playback-indicator${
+      playback === "paused" ? " tab__comment-playback-indicator--paused" : ""
+    }`}
+    title={
+      playback === "paused"
+        ? "実況を一時停止しています（このタブに戻ると再開します）"
+        : "コメントを画面に流しています"
+    }
+    role="img"
+  >
     <MessagesCircle size={size} aria-hidden="true" />
   </span>
 );
@@ -73,7 +86,7 @@ const SortableTab: React.FC<SortableTabProps> = ({
   isHighlighted,
   autoRefreshIndicatorState,
   isArchiveReplayThread = false,
-  isCommentPlaying = false,
+  commentPlayback = null,
   canClose,
   isVertical,
   compact,
@@ -170,8 +183,8 @@ const SortableTab: React.FC<SortableTabProps> = ({
           >
             {/* 変更理由: 簡易表示では自動更新の状態をページアイコンに重ねず、アイコンと置き換える。 */}
             {/* 細幅には印が1つしか収まらない。固定タブは先頭に並ぶ位置で分かるため、実況の印を優先する。 */}
-            {isCommentPlaying ? (
-              <CommentPlayingIndicator size={15} />
+            {commentPlayback != null ? (
+              <CommentPlaybackIndicator playback={commentPlayback} size={15} />
             ) : tab.pinned ? (
               <Pin size={11} />
             ) : isArchiveReplayThread ? (
@@ -201,13 +214,16 @@ const SortableTab: React.FC<SortableTabProps> = ({
             <Play size={13} fill="currentColor" aria-hidden="true" />
           </span>
         ) : null}
-        {isCommentPlaying && !compact ? <CommentPlayingIndicator size={13} /> : null}
+        {commentPlayback != null && !compact ? (
+          <CommentPlaybackIndicator playback={commentPlayback} size={13} />
+        ) : null}
         {/* 変更理由: タブが非アクティブでも自動更新設定は残るため、実行中/待機中を区別できる表示を常時出す。
             簡易表示ではアイコンの位置に出すため、ここでは広い表示だけ扱う。
-            実況中は実況の印が動作中も兼ねるため、並べて出さない。 */}
-        {autoRefreshIndicatorState != null && !isCommentPlaying && !tab.pinned && !compact && (
-          <AutoRefreshIndicator state={autoRefreshIndicatorState} />
-        )}
+            実況の印は自動更新の動作中・待機中も兼ねるため、並べて出さない。 */}
+        {autoRefreshIndicatorState != null &&
+          commentPlayback == null &&
+          !tab.pinned &&
+          !compact && <AutoRefreshIndicator state={autoRefreshIndicatorState} />}
         {/* 最後のタブを残す規則はページ種別によらず共通にする。
             変更理由: 広く開いた垂直タブでもボタンを描画し、表示はCSSでホバー時だけに限る。
             簡易表示は細幅を保つため描画しない。 */}
@@ -446,7 +462,7 @@ export const TabBarView: React.FC<TabBarViewProps> = ({
                   isActive,
                   autoRefreshIndicatorState,
                   isArchiveReplayThread,
-                  isCommentPlaying,
+                  commentPlayback,
                 },
                 index,
               ) => (
@@ -458,7 +474,7 @@ export const TabBarView: React.FC<TabBarViewProps> = ({
                   isHighlighted={highlightedTabIds.has(tab.id)}
                   autoRefreshIndicatorState={autoRefreshIndicatorState}
                   isArchiveReplayThread={isArchiveReplayThread}
-                  isCommentPlaying={isCommentPlaying}
+                  commentPlayback={commentPlayback}
                   canClose={canCloseTab}
                   isVertical={isVertical}
                   compact={isVertical && collapsed}

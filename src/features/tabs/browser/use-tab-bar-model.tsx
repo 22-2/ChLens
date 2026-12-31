@@ -13,7 +13,7 @@ import {
   usePaneAutoScrollState,
 } from "src/features/auto-refresh/browser/use-auto-scroll-state";
 import { closedTabMenuItems } from "src/features/tabs/browser/closed-tab-menu-items";
-import type { TabBarItem } from "src/features/tabs/browser/tab-bar-layout";
+import type { TabBarItem, TabCommentPlayback } from "src/features/tabs/browser/tab-bar-layout";
 import { useVerticalTabBarLayout } from "src/features/tabs/browser/use-tab-bar-orientation";
 import { useTabCommandRunner } from "src/features/tabs/browser/use-tab-command-runner";
 import { runCommandRequest } from "src/view/browser/commands/command-runtime";
@@ -78,10 +78,10 @@ function getMoveTargetIndex(
 
 export interface TabBarModelOptions {
   /**
-   * 指定したスレのコメントを画面に流しているかを返す。
+   * 指定したスレのコメント実況の状態を返す。実況の対象でなければ null。
    * コメント実況の機能はタブの機能に依存しているため、逆向きには import せず、組み立て層から受け取る。
    */
-  isCommentPlayingThread?: (threadUrl: string) => boolean;
+  getCommentPlayback?: (threadUrl: string) => TabCommentPlayback | null;
 }
 
 export interface TabBarModel {
@@ -108,7 +108,7 @@ export interface TabBarModel {
  * 変更理由: 見た目と DOM の挙動を表示部品（TabBarView）へ分け、ストアに依存する部分をここへ集めることで、
  * 表示部品をストーリーや単独の描画で動かせるようにする。
  */
-export function useTabBarModel({ isCommentPlayingThread }: TabBarModelOptions = {}): TabBarModel {
+export function useTabBarModel({ getCommentPlayback }: TabBarModelOptions = {}): TabBarModel {
   const { state, stateRef, dispatch, paneId } = useTabStore();
   const toast = useToast();
   const surface = useViewSurface();
@@ -132,19 +132,18 @@ export function useTabBarModel({ isCommentPlayingThread }: TabBarModelOptions = 
         isArchiveReplayThread:
           page.type === "thread" &&
           matchesArchiveReplayThread(archiveReplayPosition, tab.id, page.threadUrl),
-        // 変更理由: 実況は別のタブを見ている間も続くため、選択中かどうかでは判定しない。
-        // 手動で一時停止したスレは新着を流さないので、従来の待機中の印に任せる。
-        isCommentPlaying:
-          page.type === "thread" &&
-          !manuallyPaused[manualPauseKey(tab.id, page.threadUrl)] &&
-          isCommentPlayingThread?.(page.threadUrl) === true,
+        // 手動で一時停止したスレは、タブへ戻っても新着を流さないため、従来の待機中の印に任せる。
+        commentPlayback:
+          page.type === "thread" && !manuallyPaused[manualPauseKey(tab.id, page.threadUrl)]
+            ? (getCommentPlayback?.(page.threadUrl) ?? null)
+            : null,
       };
     });
   }, [
     archiveReplayPosition,
     canAutoScroll,
+    getCommentPlayback,
     isAutoScrolling,
-    isCommentPlayingThread,
     isPaused,
     manuallyPaused,
     selectedTabId,

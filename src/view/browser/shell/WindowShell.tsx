@@ -362,11 +362,15 @@ const PaneRow: React.FC = () => {
 // タブバーに、コメント実況の状態をつなぐ。実況の状態が変わったときに窓全体を描き直さないよう分けている。
 const WindowTabBar: React.FC = () => {
   const { snapshot } = useCommentOverlay();
-  const isCommentPlayingThread = useCallback(
-    (threadUrl: string) => getThreadPlayback(snapshot, threadUrl).isFlowing,
+  const getCommentPlayback = useCallback(
+    (threadUrl: string) => {
+      const { isFlowing, isPaused } = getThreadPlayback(snapshot, threadUrl);
+      if (isFlowing) return "playing";
+      return isPaused ? "paused" : null;
+    },
     [snapshot],
   );
-  return <SharedTabBar orientation="vertical" isCommentPlayingThread={isCommentPlayingThread} />;
+  return <SharedTabBar orientation="vertical" getCommentPlayback={getCommentPlayback} />;
 };
 
 // タイトルバーとワークスペースの枠。1ペインの垂直モードでは、左端のタブバーを

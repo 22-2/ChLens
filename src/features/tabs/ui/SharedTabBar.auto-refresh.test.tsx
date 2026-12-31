@@ -110,7 +110,7 @@ afterEach(() => {
 
 describe("共通タブバーの実況表示", () => {
   const PLAYING_URL = "https://example.com/test/read.cgi/second/1/";
-  const isCommentPlayingThread = (threadUrl: string) => threadUrl === PLAYING_URL;
+  const getCommentPlayback = (threadUrl: string) => (threadUrl === PLAYING_URL ? "playing" : null);
   const getTab = (title: string) => screen.getByRole("tab", { name: new RegExp(title) });
   const queryPlayingMark = (title: string) =>
     within(getTab(title)).queryByRole("img", { name: "コメントを画面に流しています" });
@@ -123,7 +123,7 @@ describe("共通タブバーの実況表示", () => {
     // どちらのペインも追従していないため、従来は両方が待機中の印になる。
     render(
       <AutoScrollPaneStatesProvider>
-        <SharedTabBar orientation="vertical" isCommentPlayingThread={isCommentPlayingThread} />
+        <SharedTabBar orientation="vertical" getCommentPlayback={getCommentPlayback} />
       </AutoScrollPaneStatesProvider>,
     );
 
@@ -133,10 +133,27 @@ describe("共通タブバーの実況表示", () => {
     expect(within(getTab("first")).getByTitle("自動更新: 待機中")).toBeInTheDocument();
   });
 
+  it("タブを離れて止まっている実況は、流している間とは別の印にする", () => {
+    render(
+      <AutoScrollPaneStatesProvider>
+        <SharedTabBar
+          orientation="vertical"
+          getCommentPlayback={(threadUrl) => (threadUrl === PLAYING_URL ? "paused" : null)}
+        />
+      </AutoScrollPaneStatesProvider>,
+    );
+
+    expect(queryPlayingMark("second")).not.toBeInTheDocument();
+    expect(
+      within(getTab("second")).getByRole("img", { name: /^実況を一時停止しています/ }),
+    ).toBeInTheDocument();
+    expect(within(getTab("second")).queryByTitle(/^自動更新/)).not.toBeInTheDocument();
+  });
+
   it("実況中のスレを手動で一時停止すると、待機中の印へ戻す", () => {
     render(
       <AutoScrollPaneStatesProvider>
-        <SharedTabBar orientation="vertical" isCommentPlayingThread={isCommentPlayingThread} />
+        <SharedTabBar orientation="vertical" getCommentPlayback={getCommentPlayback} />
       </AutoScrollPaneStatesProvider>,
     );
 
