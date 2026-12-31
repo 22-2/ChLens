@@ -5,8 +5,12 @@ import { StrictMode } from "react";
 import { MemoryArchiveReplayOverlayEventBus } from "src/features/archive-replay/platform";
 import type { CommentCandidate } from "src/features/comment-overlay/domain";
 import { MemoryCommentOverlayEventBus } from "src/features/comment-overlay/domain";
+import { DEFAULT_COMMENT_OVERLAY_GEOMETRY } from "src/features/comment-overlay/platform";
 import { createBrowserCommentOverlayPlatform } from "src/features/comment-overlay/platform/browser";
-import { COMMENT_OVERLAY_FONT_SIZE } from "src/features/comment-overlay/ui/OverlayStage";
+import {
+  calculateCommentLaneHeight,
+  COMMENT_OVERLAY_FONT_SIZE,
+} from "src/features/comment-overlay/ui/OverlayStage";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { OverlayApp } from "./OverlayApp";
@@ -567,6 +571,39 @@ describe("OverlayApp", () => {
       fontSize: `${COMMENT_OVERLAY_FONT_SIZE}px`,
       opacity: "0.4",
     });
+  });
+
+  it("画像用の余白を空けず、画面の下端までコメントのレーンに使う", async () => {
+    const eventBus = new MemoryCommentOverlayEventBus();
+    const platform = createBrowserCommentOverlayPlatform();
+    render(<OverlayApp eventBus={eventBus} platform={platform} />);
+
+    const laneHeight = calculateCommentLaneHeight(COMMENT_OVERLAY_FONT_SIZE);
+    const laneCount = Math.floor(DEFAULT_COMMENT_OVERLAY_GEOMETRY.height / laneHeight);
+    await act(async () => {
+      await Promise.resolve();
+      // 即時表示の通知を同時に流し、全レーンを1件ずつ埋める。
+      for (let index = 1; index <= laneCount; index += 1) {
+        await eventBus.publish({
+          version: 1,
+          type: "system",
+          threadUrl: THREAD_URL,
+          comment: {
+            responseNumber: -index,
+            text: `通知${index}`,
+            author: "システム",
+            isSystem: true,
+          },
+        });
+      }
+    });
+    act(() => {
+      scheduledFrame?.(0);
+    });
+
+    const lastComment = screen.getByText(`通知${laneCount}`).closest("[data-lane-index]");
+    expect(lastComment).toHaveAttribute("data-lane-index", String(laneCount - 1));
+    expect(lastComment).toHaveStyle({ top: `${(laneCount - 1) * laneHeight}px` });
   });
 
   it("本流確定時は未表示の候補コメントだけをqueueから除外する", async () => {

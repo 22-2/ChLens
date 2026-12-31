@@ -25,13 +25,6 @@ import {
 } from "src/features/comment-overlay/platform";
 import { publishCommentOverlayJump } from "src/features/comment-overlay/platform/jump-events";
 import {
-  COMMENT_OVERLAY_IMAGE_BOTTOM_PADDING,
-  COMMENT_OVERLAY_IMAGE_HEIGHT,
-  COMMENT_OVERLAY_IMAGE_REFERENCE_HEIGHT,
-  COMMENT_OVERLAY_IMAGE_REFERENCE_WIDTH,
-} from "src/features/comment-overlay/ui/OverlayImageLane";
-import {
-  calculateOverlayDisplayScale,
   DEFAULT_COMMENT_HISTORY_LIMIT,
   OverlayStage,
 } from "src/features/comment-overlay/ui/OverlayStage";
@@ -75,15 +68,6 @@ export function OverlayApp({
   const [placementGuideActive, setPlacementGuideActive] = useState(false);
   const overlayRootRef = useRef<HTMLElement>(null);
   useOverlayPointerCapture(overlayRootRef);
-  const imageLaneBottomPadding = Math.round(
-    (COMMENT_OVERLAY_IMAGE_HEIGHT + COMMENT_OVERLAY_IMAGE_BOTTOM_PADDING) *
-      calculateOverlayDisplayScale(
-        overlayGeometry.width,
-        overlayGeometry.height,
-        COMMENT_OVERLAY_IMAGE_REFERENCE_WIDTH,
-        COMMENT_OVERLAY_IMAGE_REFERENCE_HEIGHT,
-      ),
-  );
   useEffect(() => {
     let disposed = false;
     let unsubscribe: (() => void) | null = null;
@@ -425,7 +409,8 @@ export function OverlayApp({
         stageHeight={DEFAULT_COMMENT_OVERLAY_GEOMETRY.height}
         containerWidth={overlayGeometry.width}
         containerHeight={overlayGeometry.height}
-        bottomPadding={imageLaneBottomPadding}
+        // 変更理由: 画像用に下端を空けると、画像がない間もレーンが約4割減って混雑時に詰まる。
+        // EdgeLiveViewerと同じく画面全体へ流し、画像とは重ねて文字を手前に描く。
         durationSeconds={settings.durationSeconds}
         // 変更理由: コメントと画像の透明度を別々に調整できるよう、Overlay全体ではなく各要素へ適用する。
         commentOpacity={settings.commentOpacity}
