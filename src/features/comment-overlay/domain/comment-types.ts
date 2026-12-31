@@ -37,6 +37,8 @@ export interface CommentBatch {
   threadUrl: string;
   comments: readonly CommentCandidate[];
   latestResponseNumber: number;
+  /** 取得元の更新間隔。Overlayが投稿時刻の間隔を再現する時間幅に使う。 */
+  updateIntervalMilliseconds?: number;
 }
 
 export interface CommentCursor {

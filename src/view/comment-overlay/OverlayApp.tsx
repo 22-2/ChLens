@@ -1,14 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import { createLogger } from "src/app/logger";
+import { parseArchiveReplayTimestamp } from "src/features/archive-replay/domain";
 import {
   type ArchiveReplayOverlayEvent,
   type ArchiveReplayOverlayEventBus,
   createArchiveReplayOverlayEventBus,
 } from "src/features/archive-replay/platform";
 import {
-  calculateNaturalCommentFlowCount,
-  calculateNaturalCommentFlowInterval,
+  calculateCommentDisplayDelays,
   type CommentCandidate,
+  CommentClockOffsetEstimator,
   commentIdentity,
   type CommentOverlaySettings,
   DEFAULT_COMMENT_OVERLAY_SETTINGS,
@@ -25,13 +26,6 @@ import {
 } from "src/features/comment-overlay/platform";
 import { publishCommentOverlayJump } from "src/features/comment-overlay/platform/jump-events";
 import {
-  COMMENT_OVERLAY_IMAGE_BOTTOM_PADDING,
-  COMMENT_OVERLAY_IMAGE_HEIGHT,
-  COMMENT_OVERLAY_IMAGE_REFERENCE_HEIGHT,
-  COMMENT_OVERLAY_IMAGE_REFERENCE_WIDTH,
-} from "src/features/comment-overlay/ui/OverlayImageLane";
-import {
-  calculateOverlayDisplayScale,
   DEFAULT_COMMENT_HISTORY_LIMIT,
   OverlayStage,
 } from "src/features/comment-overlay/ui/OverlayStage";
@@ -75,21 +69,13 @@ export function OverlayApp({
   const [placementGuideActive, setPlacementGuideActive] = useState(false);
   const overlayRootRef = useRef<HTMLElement>(null);
   useOverlayPointerCapture(overlayRootRef);
-  const imageLaneBottomPadding = Math.round(
-    (COMMENT_OVERLAY_IMAGE_HEIGHT + COMMENT_OVERLAY_IMAGE_BOTTOM_PADDING) *
-      calculateOverlayDisplayScale(
-        overlayGeometry.width,
-        overlayGeometry.height,
-        COMMENT_OVERLAY_IMAGE_REFERENCE_WIDTH,
-        COMMENT_OVERLAY_IMAGE_REFERENCE_HEIGHT,
-      ),
-  );
   useEffect(() => {
     let disposed = false;
     let unsubscribe: (() => void) | null = null;
     let flowTimer: ReturnType<typeof setTimeout> | null = null;
-    const commentQueue: CommentCandidate[] = [];
-    let currentBatchSize = 0;
+    // 流す予定時刻の早い順に並べる。候補スレの取得が重なっても投稿の順序で混ぜて流す。
+    const commentQueue: { comment: CommentCandidate; displayAt: number }[] = [];
+    const clockOffsetEstimator = new CommentClockOffsetEstimator();
 
     const handleEvent = (event: CommentOverlayEvent): void => {
       if (event.type === "settings") {
@@ -106,7 +92,7 @@ export function OverlayApp({
         // まだ待機中の非本流コメントだけを捨てる。EdgeLiveViewerの
         // 「表示中は継続・queueだけ整理」という切り替えを維持するための境界。
         for (let index = commentQueue.length - 1; index >= 0; index -= 1) {
-          const comment = commentQueue[index];
+          const comment = commentQueue[index]?.comment;
           if (comment?.sourceThreadUrl && comment.sourceThreadUrl !== event.keepSourceThreadUrl) {
             commentQueue.splice(index, 1);
           }
@@ -191,28 +177,46 @@ export function OverlayApp({
         }
       }
 
-      const queueWasEmpty = commentQueue.length === 0;
-      currentBatchSize = additions.length;
-      commentQueue.push(...additions);
-      if (queueWasEmpty && commentQueue.length > 0) {
-        // 変更理由: 最初の新着だけは即時に反映し、残りは取得バッチを人為的な
-        // 等間隔に見せない揺らぎ付きで投入して実況らしい流れを保つ。
-        const firstComments = commentQueue.splice(0, 1);
+      const receivedAt = Date.now();
+      const postedTimes = additions.map((comment) =>
+        comment.date ? parseArchiveReplayTimestamp(comment.date) : null,
+      );
+      const delays = calculateCommentDisplayDelays({
+        postedTimes,
+        receivedAt,
+        updateIntervalMilliseconds: batch.updateIntervalMilliseconds,
+        clockOffsetMilliseconds: clockOffsetEstimator.observe(postedTimes, receivedAt),
+      });
+      for (const [index, comment] of additions.entries()) {
+        // 自分のレスは書き込みが届いたことをすぐ確かめたいため、投稿の間隔より優先する。
+        const displayAt = comment.isOwn ? receivedAt : receivedAt + (delays[index] ?? 0);
+        commentQueue.push({ comment, displayAt });
+      }
+      commentQueue.sort((left, right) => left.displayAt - right.displayAt);
+      releaseDueComments();
+    };
+
+    const releaseDueComments = (): void => {
+      if (flowTimer) clearTimeout(flowTimer);
+      flowTimer = null;
+      const now = Date.now();
+      const nextIndex = commentQueue.findIndex(({ displayAt }) => displayAt > now);
+      // Reactはstate更新関数を再実行できるため、待機列の消費はその外で一度だけ行う。
+      const dueComments = commentQueue
+        .splice(0, nextIndex < 0 ? commentQueue.length : nextIndex)
+        .map(({ comment }) => comment);
+      if (dueComments.length > 0) {
         setComments((current) => {
-          const next = [...current, ...firstComments];
+          const next = [...current, ...dueComments];
           return next.length > MAX_COMMENT_HISTORY ? next.slice(-MAX_COMMENT_HISTORY) : next;
         });
       }
 
+      const upcoming = commentQueue[0];
+      if (!upcoming) return;
       const queueEpoch = liveQueueEpochRef.current;
-      const scheduleNextComment = (): void => {
-        if (commentQueue.length === 0 || flowTimer) return;
-        const interval = calculateNaturalCommentFlowInterval({
-          queueSize: commentQueue.length,
-          batchSize: currentBatchSize,
-          updateIntervalMilliseconds: 10_000,
-        });
-        flowTimer = setTimeout(() => {
+      flowTimer = setTimeout(
+        () => {
           flowTimer = null;
           if (
             queueEpoch !== liveQueueEpochRef.current ||
@@ -221,17 +225,10 @@ export function OverlayApp({
             commentQueue.length = 0;
             return;
           }
-          const count = calculateNaturalCommentFlowCount(commentQueue.length);
-          // Reactはstate更新関数を再実行できるため、待機列の消費はその外で一度だけ行う。
-          const nextComments = commentQueue.splice(0, count);
-          setComments((current) => {
-            const next = [...current, ...nextComments];
-            return next.length > MAX_COMMENT_HISTORY ? next.slice(-MAX_COMMENT_HISTORY) : next;
-          });
-          scheduleNextComment();
-        }, interval);
-      };
-      scheduleNextComment();
+          releaseDueComments();
+        },
+        Math.ceil(upcoming.displayAt - now),
+      );
     };
 
     void eventBus
@@ -425,7 +422,8 @@ export function OverlayApp({
         stageHeight={DEFAULT_COMMENT_OVERLAY_GEOMETRY.height}
         containerWidth={overlayGeometry.width}
         containerHeight={overlayGeometry.height}
-        bottomPadding={imageLaneBottomPadding}
+        // 変更理由: 画像用に下端を空けると、画像がない間もレーンが約4割減って混雑時に詰まる。
+        // EdgeLiveViewerと同じく画面全体へ流し、画像とは重ねて文字を手前に描く。
         durationSeconds={settings.durationSeconds}
         // 変更理由: コメントと画像の透明度を別々に調整できるよう、Overlay全体ではなく各要素へ適用する。
         commentOpacity={settings.commentOpacity}

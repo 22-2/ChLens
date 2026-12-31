@@ -5,8 +5,12 @@ import { StrictMode } from "react";
 import { MemoryArchiveReplayOverlayEventBus } from "src/features/archive-replay/platform";
 import type { CommentCandidate } from "src/features/comment-overlay/domain";
 import { MemoryCommentOverlayEventBus } from "src/features/comment-overlay/domain";
+import { DEFAULT_COMMENT_OVERLAY_GEOMETRY } from "src/features/comment-overlay/platform";
 import { createBrowserCommentOverlayPlatform } from "src/features/comment-overlay/platform/browser";
-import { COMMENT_OVERLAY_FONT_SIZE } from "src/features/comment-overlay/ui/OverlayStage";
+import {
+  calculateCommentLaneHeight,
+  COMMENT_OVERLAY_FONT_SIZE,
+} from "src/features/comment-overlay/ui/OverlayStage";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { OverlayApp } from "./OverlayApp";
@@ -91,11 +95,66 @@ describe("OverlayApp", () => {
     });
     act(() => scheduledFrame?.(0));
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(2_000);
+      await vi.advanceTimersByTimeAsync(10_000);
     });
     act(() => scheduledFrame?.(1_000));
     for (const comment of comments)
       expect(screen.getAllByText(comment.text).length).toBeGreaterThan(0);
+  });
+
+  it("まとめて届いたコメントを投稿時刻の間隔で流し、自分のレスは待たせない", async () => {
+    vi.useFakeTimers({
+      now: new Date("2026-08-30T12:00:05+09:00"),
+      toNotFake: ["requestAnimationFrame", "cancelAnimationFrame"],
+    });
+    const eventBus = new MemoryCommentOverlayEventBus();
+    render(<OverlayApp eventBus={eventBus} platform={createBrowserCommentOverlayPlatform()} />);
+    const posted = (responseNumber: number, second: string, isOwn = false): CommentCandidate => ({
+      responseNumber,
+      text: `${second}秒の投稿`,
+      author: "名無し",
+      date: `2026/08/30(日) 12:00:${second}`,
+      ...(isOwn ? { isOwn: true } : {}),
+    });
+    await act(async () => {
+      await Promise.resolve();
+      await eventBus.publish({
+        version: 1,
+        type: "batch",
+        batch: {
+          threadUrl: THREAD_URL,
+          comments: [
+            posted(1, "00.00"),
+            posted(2, "00.50"),
+            posted(3, "04.00"),
+            posted(4, "05.00", true),
+          ],
+          latestResponseNumber: 4,
+          updateIntervalMilliseconds: 5_000,
+        },
+      });
+    });
+    const shown = () =>
+      ["00.00", "00.50", "04.00", "05.00"].filter(
+        (second) => screen.queryByText(`${second}秒の投稿`) !== null,
+      );
+    let frameTime = 0;
+    const advance = async (milliseconds: number) => {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(milliseconds);
+      });
+      act(() => scheduledFrame?.((frameTime += milliseconds)));
+    };
+
+    // 5秒ぶんの投稿を3秒へ詰めるため、0.5秒後の投稿は0.3秒後、4秒後の投稿は2.4秒後に流れる。
+    await advance(0);
+    expect(shown()).toEqual(["00.00", "05.00"]);
+    await advance(300);
+    expect(shown()).toEqual(["00.00", "00.50", "05.00"]);
+    await advance(2_000);
+    expect(shown()).toEqual(["00.00", "00.50", "05.00"]);
+    await advance(100);
+    expect(shown()).toEqual(["00.00", "00.50", "04.00", "05.00"]);
   });
 
   it("表示専用の窓から配置を復元・保存せず、追従先の範囲で手動設定を上書きしない", async () => {
@@ -567,6 +626,39 @@ describe("OverlayApp", () => {
       fontSize: `${COMMENT_OVERLAY_FONT_SIZE}px`,
       opacity: "0.4",
     });
+  });
+
+  it("画像用の余白を空けず、画面の下端までコメントのレーンに使う", async () => {
+    const eventBus = new MemoryCommentOverlayEventBus();
+    const platform = createBrowserCommentOverlayPlatform();
+    render(<OverlayApp eventBus={eventBus} platform={platform} />);
+
+    const laneHeight = calculateCommentLaneHeight(COMMENT_OVERLAY_FONT_SIZE);
+    const laneCount = Math.floor(DEFAULT_COMMENT_OVERLAY_GEOMETRY.height / laneHeight);
+    await act(async () => {
+      await Promise.resolve();
+      // 即時表示の通知を同時に流し、全レーンを1件ずつ埋める。
+      for (let index = 1; index <= laneCount; index += 1) {
+        await eventBus.publish({
+          version: 1,
+          type: "system",
+          threadUrl: THREAD_URL,
+          comment: {
+            responseNumber: -index,
+            text: `通知${index}`,
+            author: "システム",
+            isSystem: true,
+          },
+        });
+      }
+    });
+    act(() => {
+      scheduledFrame?.(0);
+    });
+
+    const lastComment = screen.getByText(`通知${laneCount}`).closest("[data-lane-index]");
+    expect(lastComment).toHaveAttribute("data-lane-index", String(laneCount - 1));
+    expect(lastComment).toHaveStyle({ top: `${(laneCount - 1) * laneHeight}px` });
   });
 
   it("本流確定時は未表示の候補コメントだけをqueueから除外する", async () => {

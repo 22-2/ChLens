@@ -20,6 +20,7 @@ import {
 import type { CommentOverlayEventBus } from "../domain/events";
 import type { CommentOverlayWindowPlatform } from "../platform/types";
 import {
+  CANDIDATE_POLL_INTERVAL_MS,
   CommentOverlayMultiThreadSession,
   type CommentOverlayMultiThreadSource,
 } from "./multi-thread-session";
@@ -186,7 +187,10 @@ export class CommentOverlayController {
   syncThread(
     threadUrl: string,
     responses: readonly IRes[],
-    options: { ownResponseNumbers?: ReadonlySet<number> } = {},
+    options: {
+      ownResponseNumbers?: ReadonlySet<number>;
+      updateIntervalMilliseconds?: number;
+    } = {},
   ): void {
     this.rememberThreadResponses(threadUrl, responses);
     if (this.state.status !== "running" || this.state.targetThreadUrl !== threadUrl) {
@@ -231,6 +235,9 @@ export class CommentOverlayController {
           ...comment,
           sourceThreadUrl: threadUrl,
         })),
+        ...(options.updateIntervalMilliseconds !== undefined
+          ? { updateIntervalMilliseconds: options.updateIntervalMilliseconds }
+          : {}),
       };
       void this.publish({ version: 1, type: "batch", batch }).catch((error: unknown) => {
         this.reportError("[ChLens] コメントOverlay eventの送信に失敗しました:", error);
@@ -530,6 +537,7 @@ export class CommentOverlayController {
         threadUrl,
         comments,
         latestResponseNumber,
+        updateIntervalMilliseconds: CANDIDATE_POLL_INTERVAL_MS,
       },
     }).catch((error: unknown) => {
       this.reportError("[ChLens] 候補スレのコメント送信に失敗しました:", error);

@@ -166,13 +166,17 @@ describe("CommentOverlayController", () => {
     await controller.start(threadUrl, [response(1, "既存レス")]);
     controller.syncThread(threadUrl, [response(1, "既存レス"), response(2, "自分のレス")], {
       ownResponseNumbers: new Set([2]),
+      updateIntervalMilliseconds: 5_000,
     });
     await controller.publishSystemMessage(threadUrl, "次のスレッドへ移動します");
     await waitForPublishedEvents();
 
     expect(eventBus.events[1]).toMatchObject({
       type: "batch",
-      batch: { comments: [{ responseNumber: 2, isOwn: true }] },
+      batch: {
+        comments: [{ responseNumber: 2, isOwn: true }],
+        updateIntervalMilliseconds: 5_000,
+      },
     });
     expect(eventBus.events[2]).toMatchObject({
       type: "system",

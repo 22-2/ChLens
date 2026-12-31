@@ -16,7 +16,7 @@ import { getBoardUrlFromThreadUrl } from "src/view/browser/utils/link-routing";
 const logger = createLogger("comment-overlay");
 
 const CANDIDATE_MIN_SIMILARITY = 0.3;
-const CANDIDATE_POLL_INTERVAL_MS = 10_000;
+export const CANDIDATE_POLL_INTERVAL_MS = 10_000;
 const MAINSTREAM_GRACE_PERIOD_MS = 15_000;
 const MAINSTREAM_WATCH_DURATION_MS = 60_000;
 const INITIAL_CANDIDATE_COMMENT_COUNT = 5;
