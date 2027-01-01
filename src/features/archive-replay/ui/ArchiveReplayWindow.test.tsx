@@ -496,8 +496,11 @@ describe("過去実況再生ウィンドウ", () => {
     fireEvent.click(screen.getByRole("button", { name: "スレ一覧を読み込む" }));
     expect(await screen.findByText("スレ2: 架空の実況B")).toBeInTheDocument();
 
-    expect(mainThreadSyncPublisher).toHaveBeenLastCalledWith(
-      expect.objectContaining({ threadUrl: "https://example.com/thread-a/" }),
+    // 同期の通知は描画後のeffectで送るため、表示だけを待つと通知前に判定することがある。
+    await waitFor(() =>
+      expect(mainThreadSyncPublisher).toHaveBeenLastCalledWith(
+        expect.objectContaining({ threadUrl: "https://example.com/thread-a/" }),
+      ),
     );
 
     fireEvent.click(screen.getByRole("button", { name: "5秒進める" }));
@@ -636,8 +639,11 @@ describe("過去実況再生ウィンドウ", () => {
     loadUrls("https://example.com/thread-a/");
     await screen.findByText("スレ1: 架空の実況");
     expect(toggle).toBeChecked();
-    expect(mainThreadSyncPublisher).toHaveBeenLastCalledWith(
-      expect.objectContaining({ autoScroll: true }),
+    // 同期の通知は描画後のeffectで送るため、表示だけを待つと通知前に判定することがある。
+    await waitFor(() =>
+      expect(mainThreadSyncPublisher).toHaveBeenLastCalledWith(
+        expect.objectContaining({ autoScroll: true }),
+      ),
     );
     fireEvent.click(toggle);
     expect(mainThreadSyncPublisher).toHaveBeenLastCalledWith(
