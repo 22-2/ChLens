@@ -7,7 +7,7 @@ interface UseThreadDisplayPauseParams {
   isActive: boolean;
   isAutoRefreshEnabled: boolean;
   popupCount: number;
-  /** スレ本文で文字を選んでいるか（長押しでの選択を含む）。 */
+  /** スレ本文で文字を選んでいるか（長押しでの選択を含み、ポップアップ内の選択は含まない）。 */
   isTextSelecting: boolean;
 }
 

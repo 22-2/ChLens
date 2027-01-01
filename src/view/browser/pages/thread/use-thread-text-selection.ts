@@ -1,10 +1,25 @@
 import { type RefObject, useEffect, useState } from "react";
 import { useViewSurface } from "src/view/browser/hooks/use-view-surface";
+import { getEventTargetElement } from "src/view/browser/utils/dom";
 
-/** 選択範囲の端がスレ本文の中にあり、文字を選んでいるか。 */
-function hasTextSelectionInside(root: HTMLElement | null, selection: Selection | null): boolean {
+/** ポップアップの描画先（PopupPortalLayer）の中のノードか。 */
+function isInsidePopupLayer(node: Node | null, viewWindow: Window): boolean {
+  const element = getEventTargetElement(node, viewWindow);
+  return element?.closest("[data-popup-portal-layer]") != null;
+}
+
+/**
+ * 選択範囲の端がスレ本文の中にあり、文字を選んでいるか。
+ *
+ * 変更理由: ポップアップの描画先はスレ本文と同じルートの中にあるため、ルートに含まれるかだけでは
+ * ポップアップ内の選択でも自動更新が止まる。ポップアップは新着の描画で動かないので対象から外す。
+ * ポップアップから外へはみ出したドラッグでも止まらないよう、選択を始めた側（anchor）で見分ける。
+ */
+function hasTextSelectionInside(root: HTMLElement | null, viewWindow: Window): boolean {
+  const selection = viewWindow.getSelection();
   if (root == null || selection == null || selection.isCollapsed) return false;
   const { anchorNode, focusNode } = selection;
+  if (isInsidePopupLayer(anchorNode, viewWindow)) return false;
   return (
     (anchorNode != null && root.contains(anchorNode)) ||
     (focusNode != null && root.contains(focusNode))
@@ -24,7 +39,7 @@ export function useThreadTextSelection(rootRef: RefObject<HTMLElement | null>): 
 
   useEffect(() => {
     const update = () => {
-      setIsSelecting(hasTextSelectionInside(rootRef.current, viewWindow.getSelection()));
+      setIsSelecting(hasTextSelectionInside(rootRef.current, viewWindow));
     };
     update();
     viewDocument.addEventListener("selectionchange", update);

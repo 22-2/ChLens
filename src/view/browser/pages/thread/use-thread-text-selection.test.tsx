@@ -12,6 +12,9 @@ function SelectionHarness() {
     <>
       <div ref={rootRef}>
         <p data-testid="inside">スレ本文のレス</p>
+        <div data-popup-portal-layer="true">
+          <p data-testid="popup">ポップアップのレス</p>
+        </div>
       </div>
       <p data-testid="outside">本文の外</p>
       <output data-testid="state">{String(isSelecting)}</output>
@@ -26,6 +29,13 @@ function selectText(element: HTMLElement) {
     const selection = window.getSelection();
     selection?.removeAllRanges();
     selection?.addRange(range);
+    document.dispatchEvent(new Event("selectionchange"));
+  });
+}
+
+function selectBetween(anchor: HTMLElement, focus: HTMLElement) {
+  act(() => {
+    window.getSelection()?.setBaseAndExtent(anchor.firstChild!, 1, focus.firstChild!, 1);
     document.dispatchEvent(new Event("selectionchange"));
   });
 }
@@ -54,5 +64,23 @@ describe("useThreadTextSelection", () => {
     render(<SelectionHarness />);
     selectText(screen.getByTestId("outside"));
     expect(screen.getByTestId("state")).toHaveTextContent("false");
+  });
+
+  it("ポップアップの文字を選んでいるときは止めない", () => {
+    render(<SelectionHarness />);
+    selectText(screen.getByTestId("popup"));
+    expect(screen.getByTestId("state")).toHaveTextContent("false");
+  });
+
+  it("ポップアップから始めた選択が本文へはみ出しても止めない", () => {
+    render(<SelectionHarness />);
+    selectBetween(screen.getByTestId("popup"), screen.getByTestId("inside"));
+    expect(screen.getByTestId("state")).toHaveTextContent("false");
+  });
+
+  it("本文から始めた選択がポップアップへ及んでいるときは止める", () => {
+    render(<SelectionHarness />);
+    selectBetween(screen.getByTestId("inside"), screen.getByTestId("popup"));
+    expect(screen.getByTestId("state")).toHaveTextContent("true");
   });
 });
