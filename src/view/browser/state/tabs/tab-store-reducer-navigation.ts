@@ -302,10 +302,12 @@ export function reload(state: TabStoreState, action: ScopedTabActionOf<"RELOAD">
   // 履歴を変えずにreloadKeyをインクリメントする。
   // ContentAreaがこれをkeyに使うことでページコンポーネントが再マウントされ、データ再取得が走る。
   const paneId = resolvePaneId(state, action.paneId);
-  return updateTargetTab(state, paneId, action.tabId, (tab) => ({
-    ...tab,
-    reloadKey: tab.reloadKey + 1,
-  }));
+  const { onlyPageType } = action;
+  return updateTargetTab(state, paneId, action.tabId, (tab) =>
+    onlyPageType !== undefined && getCurrentPage(tab).type !== onlyPageType
+      ? tab
+      : { ...tab, reloadKey: tab.reloadKey + 1 },
+  );
 }
 
 export function followNextThread(

@@ -1,6 +1,6 @@
 import type { Dispatch, RefObject } from "react";
 import type { WorkspaceWindow } from "src/view/browser/state/tabs/window-model";
-import type { Page, Pane, Tab, TabViewState } from "src/view/browser/types";
+import type { Page, PageType, Pane, Tab, TabViewState } from "src/view/browser/types";
 
 /** タブをドロップして新しいペインを作る位置。left/right は左右、top/bottom は上下に分割する。 */
 export type PaneSplitSide = "left" | "right" | "top" | "bottom";
@@ -123,7 +123,11 @@ export type TabAction =
       title: string;
       boardUrl?: string;
     }
-  | { type: typeof TAB_ACTION_TYPES.RELOAD }
+  | {
+      type: typeof TAB_ACTION_TYPES.RELOAD;
+      /** 指定すると、対象タブがこの種類のページを表示しているときだけ再読み込みする。 */
+      onlyPageType?: PageType;
+    }
   | {
       type: typeof TAB_ACTION_TYPES.FOLLOW_NEXT_THREAD;
       page: Extract<Page, { type: "thread" }>;

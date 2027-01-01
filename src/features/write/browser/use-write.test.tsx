@@ -228,7 +228,10 @@ describe("useWrite", () => {
     );
     expect(dispatchMock).not.toHaveBeenCalled();
     await act(async () => vi.advanceTimersByTimeAsync(5000));
-    expect(dispatchMock).toHaveBeenCalledExactlyOnceWith({ type: "RELOAD" });
+    expect(dispatchMock).toHaveBeenCalledExactlyOnceWith({
+      type: "RELOAD",
+      onlyPageType: "thread",
+    });
     expect(notifyThreadWriteCompleted).toHaveBeenCalledTimes(1);
   });
 

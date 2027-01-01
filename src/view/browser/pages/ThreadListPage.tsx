@@ -1,4 +1,5 @@
 import React, { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { recordDebugEvent } from "src/app/debug/debug-log";
 import { createLogger } from "src/app/logger";
 import { isTauriAndroidBuild } from "src/app/platform/runtime";
 import {
@@ -74,6 +75,14 @@ import { ThreadListView } from "src/view/shared/ThreadListView";
 
 const logger = createLogger("view/browser");
 
+// 変更理由: 列見出しは並べ替えで続けて押すため、2回目の押下がダブルクリックの更新を兼ねていた。
+// 見出しは文字を選択できず、選択中かどうかの判定でも防げない。メニューとダイアログは
+// 画面上は一覧の外でもReactの子要素としてイベントが届くため、同じく除く。
+const DOUBLE_CLICK_REFRESH_EXCLUDED_SELECTOR =
+  "a, button, input, textarea, select, label, thead, .context-menu, [role='dialog']";
+
+type RefreshTrigger = "doubleClick" | "wheel" | "pull" | "contextMenu";
+
 // 既存のページ用ユーティリティの公開位置を維持しつつ、パネル側と同じ定義を共有する。
 export {
   calcHeat,
@@ -129,8 +138,17 @@ export const ThreadListPage: React.FC<Props> = ({
   const runTabCommand = useTabCommandRunner(tabId);
   const manualRefreshScopeKey = getManualRefreshScopeKey(tabId, page);
   const requestManualRefresh = useCallback(
-    () => runManualRefresh(manualRefreshScopeKey, () => runTabCommand(TAB_COMMAND_IDS.RELOAD)),
+    (trigger: RefreshTrigger) =>
+      runManualRefresh(manualRefreshScopeKey, () => {
+        // ボタン以外の操作は利用者が更新と気付きにくいため、どの操作で始まったかを残す。
+        recordDebugEvent("thread-list", "一覧上の操作で更新を始めます", { trigger });
+        runTabCommand(TAB_COMMAND_IDS.RELOAD);
+      }),
     [manualRefreshScopeKey, runTabCommand],
+  );
+  const refreshFromContextMenu = useCallback(
+    () => void requestManualRefresh("contextMenu"),
+    [requestManualRefresh],
   );
   // 既存の直接利用者との互換性のため渡されたtabを残し、通常の描画経路ではそれを優先する。
   const navigationTab = tab ?? viewTab;
@@ -217,7 +235,8 @@ export const ThreadListPage: React.FC<Props> = ({
     cooldownScopeKey: manualRefreshScopeKey,
     containerRef: effectiveScrollContainerRef,
     edge: "top",
-    onRefresh: requestManualRefresh,
+    ignoreScrollMomentum: true,
+    onRefresh: () => requestManualRefresh("wheel"),
   });
   // 変更理由: スレ一覧ではフィルタバーを常設するため、開閉の状態は持たない。
   // 通知の上端位置を合わせ、タイトルバーの開閉ボタンを隠せるよう、開いている・常時表示として共有する。
@@ -243,7 +262,7 @@ export const ThreadListPage: React.FC<Props> = ({
     toast,
     bookmarkRevision,
     runTabCommand,
-    requestManualRefresh,
+    requestManualRefresh: refreshFromContextMenu,
   });
   const { column: sortColumn, direction: sortDirection } = sortPreference;
 
@@ -296,8 +315,7 @@ export const ThreadListPage: React.FC<Props> = ({
       if (isTauriAndroidBuild()) return;
       const target = e.target as HTMLElement;
 
-      // リンク、ボタン、入力系要素などは除外
-      if (target.closest("a, button, input, textarea")) {
+      if (target.closest(DOUBLE_CLICK_REFRESH_EXCLUDED_SELECTOR)) {
         return;
       }
 
@@ -306,7 +324,7 @@ export const ThreadListPage: React.FC<Props> = ({
         return;
       }
 
-      requestManualRefresh();
+      requestManualRefresh("doubleClick");
     },
     [requestManualRefresh, viewWindow],
   );
@@ -426,7 +444,7 @@ export const ThreadListPage: React.FC<Props> = ({
         loading={loading}
         error={error}
         scopeKey={manualRefreshScopeKey}
-        onRefresh={requestManualRefresh}
+        onRefresh={() => requestManualRefresh("pull")}
       />
       <WheelScrollIndicator
         {...wheelPagination}

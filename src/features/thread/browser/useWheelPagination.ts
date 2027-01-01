@@ -8,6 +8,8 @@ import {
 
 export const WHEEL_THRESHOLD = 7;
 const COUNTER_RESET_DELAY_MS = 800;
+// ホイール入力がこの時間途切れたら、端までのスクロールが終わったとみなす。
+const SCROLL_MOMENTUM_QUIET_GAP_MS = 400;
 type WheelDirection = "up" | "down";
 
 interface UseWheelPaginationOptions {
@@ -16,6 +18,8 @@ interface UseWheelPaginationOptions {
   cooldownScopeKey: string;
   containerRef: RefObject<HTMLElement | null>;
   edge: "top" | "bottom";
+  /** 端まで来たスクロールの勢いを数えず、いったん止まってから回し直した分だけを更新操作にする。 */
+  ignoreScrollMomentum?: boolean;
   onRefresh: () => boolean | void;
 }
 
@@ -34,6 +38,7 @@ export function useWheelPagination({
   cooldownScopeKey,
   containerRef,
   edge,
+  ignoreScrollMomentum = false,
   onRefresh,
 }: UseWheelPaginationOptions): WheelPaginationState & {
   isCoolingDown: boolean;
@@ -44,6 +49,8 @@ export function useWheelPagination({
   const [refreshDirection, setRefreshDirection] = useState<WheelDirection | null>(null);
   const stateRef = useRef<WheelPaginationState>({ count: 0, direction: null });
   const resetTimerRef = useRef<number | null>(null);
+  // 端の外から続いている一続きのスクロールで、最後に届いた入力の発生時刻（Event.timeStamp）。
+  const lastScrollMomentumAtRef = useRef(Number.NEGATIVE_INFINITY);
   const previousLoadingRef = useRef(isLoading);
   const onRefreshRef = useRef(onRefresh);
   useLayoutEffect(() => {
@@ -108,12 +115,8 @@ export function useWheelPagination({
         return;
       }
 
-      if (isManualRefreshCoolingDown(cooldownScopeKey)) {
-        event.preventDefault();
-        return;
-      }
-
-      if (isLoading) return;
+      // Ctrl+ホイールは拡大縮小なので、更新操作として数えず既定の動作も止めない。
+      if (event.ctrlKey) return;
 
       const isAtTop = container.scrollTop <= 1;
       const isAtBottom = container.scrollTop + container.clientHeight >= container.scrollHeight - 1;
@@ -121,7 +124,22 @@ export function useWheelPagination({
       const isAtEdge =
         edge === "top" ? direction === "up" && isAtTop : direction === "down" && isAtBottom;
 
-      if (!isAtEdge) {
+      // 変更理由: フリースピン式のホイールやタッチパッドでは、端に着いた後も惰性の入力が
+      // 短い間隔で届き続ける。そのまま数えると、上へ戻しただけで更新が始まってしまう。
+      // 読み込み中や待ち時間中に始まった勢いも見分けるため、受付の判定より前に記録する。
+      const isScrollMomentum =
+        !isAtEdge ||
+        event.timeStamp - lastScrollMomentumAtRef.current < SCROLL_MOMENTUM_QUIET_GAP_MS;
+      if (isScrollMomentum) lastScrollMomentumAtRef.current = event.timeStamp;
+
+      if (isManualRefreshCoolingDown(cooldownScopeKey)) {
+        event.preventDefault();
+        return;
+      }
+
+      if (isLoading) return;
+
+      if (!isAtEdge || (ignoreScrollMomentum && isScrollMomentum)) {
         if (stateRef.current.count > 0) reset();
         return;
       }
@@ -154,7 +172,16 @@ export function useWheelPagination({
       container.removeEventListener("wheel", handleWheel);
       if (resetTimerRef.current !== null) viewWindow.clearTimeout(resetTimerRef.current);
     };
-  }, [containerRef, cooldownScopeKey, edge, isEnabled, isLoading, reset, viewWindow]);
+  }, [
+    containerRef,
+    cooldownScopeKey,
+    edge,
+    ignoreScrollMomentum,
+    isEnabled,
+    isLoading,
+    reset,
+    viewWindow,
+  ]);
 
   const isCoolingDown = isEnabled && manualRefreshCoolingDown;
   // 変更理由: 自動更新などのホイール操作以外が起点の読み込み中は、残っていたホイール方向や

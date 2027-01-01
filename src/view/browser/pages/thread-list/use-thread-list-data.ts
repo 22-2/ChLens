@@ -1,5 +1,6 @@
 import type { MutableRefObject } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { recordDebugEvent } from "src/app/debug/debug-log";
 import { createLogger } from "src/app/logger";
 import {
   getThreadListCache,
@@ -75,6 +76,11 @@ export function useThreadListData({
       autoRequest.refreshKey === previousRefreshKeyRef.current;
     autoRefreshRequestRef.current = null;
     previousRefreshKeyRef.current = refreshKey;
+    if (isRefresh) {
+      // 「押していないのに更新された」という報告を後から追えるよう、再取得の起点を残す。
+      const source = wasManual ? "manual" : isAutoRefresh ? "auto" : "other";
+      recordDebugEvent("thread-list", "スレ一覧を再取得します", { boardUrl, source });
+    }
     setLoading(true);
     setIsAutoRefreshing(isAutoRefresh);
     setShowRefreshOverlay(isRefresh && !isAutoRefresh);

@@ -3,7 +3,7 @@ import {
   type TabAction,
   type TabStoreState,
 } from "src/view/browser/state/tabs/tab-store-types";
-import type { Page, TabViewState } from "src/view/browser/types";
+import type { Page, PageType, TabViewState } from "src/view/browser/types";
 
 type ActionOf<Type extends TabAction["type"]> = Extract<TabAction, { type: Type }>;
 type PayloadOf<Type extends TabAction["type"]> = Omit<ActionOf<Type>, "type">;
@@ -50,7 +50,7 @@ export interface TabActionCreators {
     title: string,
     boardUrl?: string,
   ): ActionOf<"UPDATE_TITLE_FOR_TAB">;
-  reload(): ActionOf<"RELOAD">;
+  reload(onlyPageType?: PageType): ActionOf<"RELOAD">;
   followNextThread(
     page: Extract<Page, { type: "thread" }>,
     options?: Omit<PayloadOf<"FOLLOW_NEXT_THREAD">, "page">,
@@ -123,7 +123,10 @@ export const tabActions: TabActionCreators = {
     title,
     ...(boardUrl === undefined ? {} : { boardUrl }),
   }),
-  reload: () => ({ type: TAB_ACTION_TYPES.RELOAD }),
+  reload: (onlyPageType) => ({
+    type: TAB_ACTION_TYPES.RELOAD,
+    ...(onlyPageType === undefined ? {} : { onlyPageType }),
+  }),
   followNextThread: (page, options = {}) => ({
     type: TAB_ACTION_TYPES.FOLLOW_NEXT_THREAD,
     page,

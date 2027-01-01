@@ -114,6 +114,19 @@ describe("useWheelPagination", () => {
     expect(threadRefresh).toHaveBeenCalledTimes(1);
   });
 
+  it("Ctrl+ホイールの拡大縮小を更新操作として数えない", () => {
+    const onRefresh = vi.fn();
+    render(<WheelProbe id="list" edge="top" onRefresh={onRefresh} />);
+    const list = screen.getByTestId("list");
+    setScrollableMetrics(list);
+
+    for (let index = 0; index < WHEEL_THRESHOLD; index += 1) {
+      // 既定の動作（拡大縮小）も止めない。
+      expect(fireEvent.wheel(list, { deltaY: -1, ctrlKey: true })).toBe(true);
+    }
+    expect(onRefresh).not.toHaveBeenCalled();
+  });
+
   it("ボタン更新後はwheel受付を拒否し期限を延長しない", async () => {
     const scope = "tab-1\u0000thread:https://example.com/thread/button-first";
     const buttonRefresh = vi.fn();

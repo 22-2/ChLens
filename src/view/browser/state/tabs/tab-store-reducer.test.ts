@@ -63,6 +63,32 @@ describe("閉じたタブの履歴", () => {
   });
 });
 
+describe("種類を限定した再読み込み", () => {
+  const board = createBoardPage(BOARD_URL, "テスト板");
+
+  it("スレだけを対象にした再読み込みは、一覧へ戻ったタブを更新しない", () => {
+    const tab = createTabWithHistory([board, thread(1)], 0);
+    const state = createState([tab]);
+
+    const scoped = tabReducer(state, { ...tabActions.reload("thread"), tabId: tab.id });
+    expect(activeTabOf(scoped).reloadKey).toBe(tab.reloadKey);
+    // 対象タブを指定しない場合も、表示中の一覧を巻き込まない。
+    expect(activeTabOf(tabReducer(state, tabActions.reload("thread"))).reloadKey).toBe(
+      tab.reloadKey,
+    );
+  });
+
+  it("種類が一致するタブと、種類を指定しない再読み込みは従来どおり更新する", () => {
+    const tab = createTabWithHistory([board, thread(1)]);
+    const state = createState([tab]);
+
+    expect(activeTabOf(tabReducer(state, tabActions.reload("thread"))).reloadKey).toBe(
+      tab.reloadKey + 1,
+    );
+    expect(activeTabOf(tabReducer(state, tabActions.reload())).reloadKey).toBe(tab.reloadKey + 1);
+  });
+});
+
 describe("窓ごとのペイン", () => {
   function twoWindows(): TabStoreState {
     const main = { ...createPane(createHomeTab("main-tab")), id: "main-pane" };

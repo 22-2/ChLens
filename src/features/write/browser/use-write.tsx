@@ -331,7 +331,8 @@ export function useWrite(threadUrl: string, options: UseWriteOptions = {}): UseW
               );
               onThreadCreatedRef.current?.(createdThread);
               // 立てたスレを一覧にも出すため、板のタブを取り直す。
-              dispatch(tabId ? { ...tabActions.reload(), tabId } : tabActions.reload());
+              const reloadList = tabActions.reload("threadList");
+              dispatch(tabId ? { ...reloadList, tabId } : reloadList);
               return;
             }
             const pendingSubmittedWrite = pendingSubmittedWriteRef.current;
@@ -357,7 +358,9 @@ export function useWrite(threadUrl: string, options: UseWriteOptions = {}): UseW
 
             // 変更理由: 投稿後の強制再取得も通常の RELOAD 経路へ寄せ、
             // manual reload / auto refresh と同じ forceUpdate 振る舞いを保つ。
-            dispatch(tabId ? { ...tabActions.reload(), tabId } : tabActions.reload());
+            // 待っている間に一覧へ戻ることがあるため、スレを表示しているときだけ更新する。
+            const reloadThread = tabActions.reload("thread");
+            dispatch(tabId ? { ...reloadThread, tabId } : reloadThread);
           })();
           break;
         case "confirm":

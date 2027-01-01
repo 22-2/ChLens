@@ -432,6 +432,81 @@ describe("ThreadListPage", () => {
     expect(screen.getByRole("textbox")).toBeVisible();
   });
 
+  describe("意図しない更新の防止", () => {
+    // 更新の待ち時間は板ごとに共有されるため、前のテストの更新で受付が塞がらないよう板を分ける。
+    async function renderList(boardName: string): Promise<HTMLDivElement> {
+      vi.useRealTimers();
+      const scrollContainerRef = createRef<HTMLDivElement>();
+      render(
+        <div ref={scrollContainerRef} className="content-area__tab-panel" data-tab-panel-id="tab-1">
+          <ThreadListPage
+            tabId="tab-1"
+            page={{
+              type: "threadList",
+              title: "テスト板",
+              boardUrl: `https://example.com/${boardName}/`,
+              boardTitle: "テスト板",
+            }}
+            refreshKey={0}
+            isActive
+            scrollContainerRef={scrollContainerRef}
+          />
+        </div>,
+      );
+      await waitFor(() => expect(getRenderedThreadTitles()).toHaveLength(3));
+      dispatchMock.mockClear();
+      return scrollContainerRef.current!;
+    }
+
+    const reloadAction = { type: "RELOAD", tabId: "tab-1" };
+
+    it("列見出しを続けて押して並べ替えても、ダブルクリックの更新を始めない", async () => {
+      await renderList("header-double-click");
+      fireEvent.doubleClick(screen.getByRole("columnheader", { name: /勢い/ }));
+      expect(dispatchMock).not.toHaveBeenCalledWith(reloadAction);
+    });
+
+    it("右クリックメニューやNG登録ダイアログの余白をダブルクリックしても更新しない", async () => {
+      await renderList("overlay-double-click");
+      fireEvent.contextMenu(screen.getByText("B Thread").closest("tr")!);
+      const ngItem = await screen.findByRole("button", { name: /NG/ });
+      fireEvent.doubleClick(ngItem.closest(".context-menu")!);
+      expect(dispatchMock).not.toHaveBeenCalledWith(reloadAction);
+
+      fireEvent.click(ngItem);
+      fireEvent.doubleClick(await screen.findByRole("dialog"));
+      expect(dispatchMock).not.toHaveBeenCalledWith(reloadAction);
+    });
+
+    it("一覧の空白部分のダブルクリックでは従来どおり更新する", async () => {
+      await renderList("blank-double-click");
+      fireEvent.doubleClick(screen.getByRole("region", { name: "スレ一覧" }));
+      expect(dispatchMock).toHaveBeenCalledWith(reloadAction);
+    });
+
+    it("上へスクロールした勢いで上端に着いても更新せず、止まってから回し直すと更新する", async () => {
+      const panel = await renderList("wheel-momentum");
+      let timeStamp = 10_000;
+      const wheelUp = (elapsedMs: number) => {
+        timeStamp += elapsedMs;
+        const event = new WheelEvent("wheel", { deltaY: -48, bubbles: true, cancelable: true });
+        Object.defineProperty(event, "timeStamp", { value: timeStamp });
+        fireEvent(panel, event);
+      };
+
+      panel.scrollTop = 120;
+      wheelUp(0);
+      panel.scrollTop = 0;
+      // 惰性で回り続けるホイールは、上端に着いた後も短い間隔で入力が届く。
+      for (let index = 0; index < WHEEL_THRESHOLD * 3; index += 1) wheelUp(50);
+      expect(dispatchMock).not.toHaveBeenCalledWith(reloadAction);
+
+      wheelUp(1_000);
+      for (let index = 1; index < WHEEL_THRESHOLD; index += 1) wheelUp(50);
+      expect(dispatchMock).toHaveBeenCalledWith(reloadAction);
+    });
+  });
+
   it("フィルタバーは常設され、閉じるボタンやホイールでは閉じない", async () => {
     // 変更理由: スレ一覧ではフィルタを常に表示するため、開閉の操作が残っていないことを確かめる。
     vi.useRealTimers();
