@@ -208,6 +208,51 @@ test("別窓のタブでも、コピーのサブメニューをその窓に表�
     .toBe(`[ローカルテストスレッド](${localBoard.threadUrl})`);
 });
 
+test("別窓のタブで次スレを検索すると、その窓で候補を選んで移動できる", async ({
+  page,
+  extensionId,
+  localBoard,
+}) => {
+  localBoard.setThreads([
+    {
+      id: "1000000001",
+      title: "ローカル実況 Part.1",
+      posts: [
+        "名無し<>sage<>2026/10/02(金) 12:00:00 ID:local001<>前スレのレス<>ローカル実況 Part.1",
+      ],
+    },
+    {
+      id: "1000000002",
+      title: "ローカル実況 Part.2",
+      posts: [
+        "名無し<>sage<>2026/10/02(金) 12:01:00 ID:local002<>次スレのレス<>ローカル実況 Part.2",
+      ],
+    },
+  ]);
+  await page.goto(`chrome-extension://${extensionId}/view/index.html`);
+  await page.getByTestId("title-bar-title").click();
+  await page.getByPlaceholder("URLを入力").fill(localBoard.threadUrl);
+  await page.getByPlaceholder("URLを入力").press("Enter");
+  await expect(page.locator('[data-res-num="1"]')).toBeVisible();
+  await page.getByTestId("title-bar-title").click({ button: "right" });
+  const [popup] = await Promise.all([
+    page.context().waitForEvent("page"),
+    page.getByRole("button", { name: "別窓で開く", exact: true }).click(),
+  ]);
+  await expect(popup.locator('[data-res-num="1"]')).toBeVisible();
+
+  await popup.getByRole("tab").first().click({ button: "right" });
+  await popup.getByRole("button", { name: "次スレ候補を検索", exact: true }).click();
+  const candidate = popup
+    .getByRole("dialog")
+    .getByRole("button", { name: "ローカル実況 Part.2へ移動" });
+  await expect(candidate).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await candidate.click();
+  await expect(popup.getByTestId("title-bar-title")).toHaveText("ローカル実況 Part.2");
+  await expect(popup.getByRole("dialog")).toHaveCount(0);
+});
+
 test("タブを窓の外までドラッグすると新しい窓へ移る", async ({ page, extensionId, localBoard }) => {
   await page.goto(`chrome-extension://${extensionId}/view/index.html`);
   await page.getByTestId("title-bar-title").click();

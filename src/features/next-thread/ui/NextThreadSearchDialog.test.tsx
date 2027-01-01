@@ -3,6 +3,7 @@ import "@testing-library/jest-dom/vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { NextThreadSearchState } from "src/features/next-thread/browser/use-next-thread-search";
 import { NextThreadSearchDialog } from "src/features/next-thread/ui/NextThreadSearchDialog";
+import { ViewSurfaceProvider } from "src/view/browser/hooks/use-view-surface";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 const mocks = vi.hoisted(() => ({ dispatch: vi.fn() }));
@@ -115,6 +116,38 @@ describe("NextThreadSearchDialog", () => {
       expect(shell.querySelector(".browser-dialog-content")).not.toBeNull();
     });
     expect(document.body.querySelector(":scope > .browser-dialog-content")).toBeNull();
+  });
+
+  it("別窓のタブで検索したときは、その窓のshellへダイアログを描画する", async () => {
+    const mainShell = document.createElement("div");
+    mainShell.className = "browser-shell";
+    document.body.appendChild(mainShell);
+    const frame = document.createElement("iframe");
+    document.body.appendChild(frame);
+    const viewDocument = frame.contentDocument!;
+    const shell = viewDocument.body.appendChild(viewDocument.createElement("div"));
+    shell.className = "browser-shell";
+    const root = shell.appendChild(viewDocument.createElement("div"));
+
+    try {
+      render(
+        <ViewSurfaceProvider surface={{ window: frame.contentWindow!, document: viewDocument }}>
+          <NextThreadSearchDialog
+            state={READY_STATE_WITH_SCORE}
+            onClose={() => {}}
+            onSelect={() => {}}
+          />
+        </ViewSurfaceProvider>,
+        { container: root, baseElement: viewDocument.body },
+      );
+      await waitFor(() => {
+        expect(shell.querySelector(".browser-dialog-content")).not.toBeNull();
+      });
+      expect(document.querySelector(".browser-dialog-content")).toBeNull();
+    } finally {
+      cleanup();
+      frame.remove();
+    }
   });
 
   it("本流スレへの移動前は、次スレとは別の案内と残り秒数を表示する", () => {

@@ -103,8 +103,10 @@ export const NextThreadSearchDialog: React.FC<NextThreadSearchDialogProps> = ({
   useEffect(() => {
     // テーマトークンは `.browser-shell[data-theme]` にスコープされるため、
     // body直下のPortalではダークテーマのsurface/textを継承できない。
-    setPortalContainer(document.querySelector<HTMLElement>(".browser-shell"));
-  }, []);
+    // 変更理由: 本窓のdocumentから探すと、別窓のタブで検索してもダイアログが本窓に開くため、
+    // 表示中の窓のshellを使う。
+    setPortalContainer(surface.document.querySelector<HTMLElement>(".browser-shell"));
+  }, [surface.document]);
 
   useEffect(() => {
     if (isOpen && isReady && state.candidates.length > 0) {
@@ -122,7 +124,7 @@ export const NextThreadSearchDialog: React.FC<NextThreadSearchDialogProps> = ({
         }
       }}
     >
-      <Dialog.Portal container={portalContainer ?? undefined}>
+      <Dialog.Portal container={portalContainer ?? surface.document.body}>
         <Dialog.Overlay className="browser-dialog-overlay" />
         <Dialog.Content
           ref={contentRef}
