@@ -2,9 +2,17 @@ const TITLE_DECORATION_PATTERN =
   / ?(?:\[(?:無断)?転載禁止\]|(?:\(c\)|©|�|&copy;|&#169;)(?:2ch\.net|@?bbspink\.com)) ?/g;
 const KATAKANA_PATTERN = /[\u30a1-\u30f6]/g;
 const NEWS_BADGE_PATTERN = /^(?:【[^】\s]{1,4}報】\s*)+/u;
-// 番号後の放送情報などは連番の一部ではないため、括弧書きを残して番号だけを取り出す。
-export const EXPLICIT_SEQUENCE_PATTERN =
-  /(★|Part\.?)\s*(\d+)((?:\s*(?:【[^】]*】|\[[^\]]*\]|\([^)]*\)))*\s*)$/i;
+const BRACKETED_NOTES = String.raw`(?:\s*(?:【[^】]*】|\[[^\]]*\]|\([^)]*\)))*`;
+// 変更理由: 「★10 一言」のように、立てた人が括弧なしの一言を添えることがある。番号が末尾にないだけで
+// 連番と見なさないと、次の「★11」を別系列として外してしまう。
+// 映画の「PART3」や「★3つの店」は作品名の一部なので、★の番号の後を空白で区切った一言だけを許す。
+// 一言の中にさらに番号があれば、そちらをスレの番号とみなす。
+const BARE_NOTE = String.raw`(?<=★\s*\d+${BRACKETED_NOTES})\s+(?!.*(?:★|Part\.?)\s*\d).+`;
+// 番号後の放送情報などは連番の一部ではないため、注記を残して番号だけを取り出す。
+export const EXPLICIT_SEQUENCE_PATTERN = new RegExp(
+  String.raw`(★|Part\.?)\s*(\d+)(${BRACKETED_NOTES}(?:\s*|${BARE_NOTE}))$`,
+  "i",
+);
 
 export function stripTitleDecoration(title: string): string {
   const withoutDecoration = title.replace(TITLE_DECORATION_PATTERN, "");

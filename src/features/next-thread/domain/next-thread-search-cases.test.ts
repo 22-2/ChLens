@@ -103,6 +103,44 @@ describe("番号後に括弧書きがある連番", () => {
   });
 });
 
+describe("番号後に括弧のない一言がある連番", () => {
+  it.each([
+    ["【架空局】月面探検隊2027★10　月が逝く", 10],
+    ["【架空局】月面探検隊2027★１０ 第3回", 10],
+    ["【架空局】月面探検隊2027★10【字幕】 月が逝く", 10],
+    ["【架空局】★3 の月面探検隊 ★10 月が逝く", 10],
+  ])("%sの連番を読み取る", (title, number) => {
+    expect(extractThreadSequenceNumber(title)).toEqual({
+      value: number,
+      hasNumber: true,
+      isStar: true,
+      isExplicitSequence: true,
+    });
+  });
+
+  it.each(MODES)("%sでは一言が付いても消えても次の番号へ移動し、逆行しない", (mode) => {
+    const source = thread("【架空局】月面探検隊2027★10　月が逝く", 1);
+    const previous = thread("【架空局】月面探検隊2027★9", 0);
+    const next = thread("【架空局】月面探検隊2027★11　", 2);
+    const stale = thread("【架空局】月面探検隊2027★9", 3);
+
+    expect(findNextThreadMatch([source], previous, { mode })?.thread.url).toBe(source.url);
+    expect(findNextThreadMatch([stale, next], source, { mode })?.thread.url).toBe(next.url);
+    expect(
+      findNextThreadCandidates([stale, next], source, { mode }).map((c) => c.thread.url),
+    ).toEqual([next.url]);
+    expect(findNextThreadMatch([stale], source, { mode })).toBeNull();
+  });
+
+  it.each(MODES)("%sでは作品名のPart番号や星の数を連番と取り違えず、★2へ移動する", (mode) => {
+    for (const title of ["架空の月面探検隊 PART3 地上波初", "架空の★3つの月面食堂を巡る"]) {
+      const source = thread(title, 0);
+      const next = thread(`${title} ★2`, 1);
+      expect(findNextThreadMatch([next], source, { mode })?.thread.url).toBe(next.url);
+    }
+  });
+});
+
 describe.each(MODES)("番号なしへの題名短縮（%s）", (mode) => {
   const source = thread("【架空局】月面探検隊SHOW！星の冒険星の冒険★15【新放送】", 0);
 
