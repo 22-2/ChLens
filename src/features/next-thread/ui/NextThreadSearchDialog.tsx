@@ -282,6 +282,8 @@ export const NextThreadSearchDialog: React.FC<NextThreadSearchDialogProps> = ({
               onClose={() => setMenu(null)}
               portal
               portalContainer={portalContainer}
+              // 通常のメニューはダイアログより奥の層なので、同じ層へ上げて後から描画される分だけ手前に出す。
+              zIndex="var(--sys-z-dialog)"
             />
           )}
           <ThreadTitleNgDialog controller={titleNgDialog} />

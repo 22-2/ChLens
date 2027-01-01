@@ -46,7 +46,7 @@ interface Props {
   zIndex?: number | string;
   enableKeyboardNavigation?: boolean;
   /**
-   * trueのとき、メニューをPortalでbody（または`portalContainer`）直下へ描画する。
+   * trueのとき、メニューをPortalで表示中の窓のshell（または`portalContainer`）直下へ描画する。
    * transformやoverflowを持つDialog内ではposition:fixedが祖先基準になり、メニューが
    * Dialogの内側で切れて潜るため、Dialog内から開くときに指定する。
    */
@@ -56,11 +56,11 @@ interface Props {
 
 const MenuPortal: React.FC<{
   enabled: boolean;
-  container?: HTMLElement | null;
+  container: HTMLElement;
   children: ReactNode;
 }> = ({ enabled, container, children }) =>
   enabled ? (
-    <RadixContextMenu.Portal container={container ?? undefined}>{children}</RadixContextMenu.Portal>
+    <RadixContextMenu.Portal container={container}>{children}</RadixContextMenu.Portal>
   ) : (
     <>{children}</>
   );
@@ -93,6 +93,12 @@ const DesktopContextMenu: React.FC<Props> = ({
   portalContainer,
 }) => {
   const { window: viewWindow, document: viewDocument } = useViewSurface();
+  // 変更理由: Radixの既定の描画先は本窓のbodyなので、別窓で開いたサブメニューが本窓側へ出てしまう。
+  // 別窓のテーマは `.browser-shell` の内側だけに効くため、表示中の窓のshellを既定にする。
+  const menuContainer =
+    portalContainer ??
+    viewDocument.querySelector<HTMLElement>(".browser-shell") ??
+    viewDocument.body;
   const menuId = useId();
   const [openSubmenus, setOpenSubmenus] = useState<string[]>([]);
   const [childMenu, setChildMenu] = useState<{
@@ -192,13 +198,15 @@ const DesktopContextMenu: React.FC<Props> = ({
             <RadixContextMenu.SubTrigger asChild disabled={item.disabled}>
               {button}
             </RadixContextMenu.SubTrigger>
-            <RadixContextMenu.Portal>
+            <RadixContextMenu.Portal container={menuContainer}>
               <RadixContextMenu.SubContent asChild avoidCollisions collisionPadding={8}>
                 <div
                   className="context-menu context-menu--submenu"
                   data-popup="true"
                   data-popup-id={popupId}
                   data-parent-context-menu={menuId}
+                  // ダイアログやポップアップより手前に開いた親の裏へ隠れないよう、重なり順を引き継ぐ。
+                  style={zIndex != null ? { zIndex } : undefined}
                 >
                   {renderItems(item.submenu, item.id)}
                 </div>
@@ -333,7 +341,7 @@ const DesktopContextMenu: React.FC<Props> = ({
             }}
           />
         </RadixContextMenu.Trigger>
-        <MenuPortal enabled={portal} container={portalContainer}>
+        <MenuPortal enabled={portal} container={menuContainer}>
           <RadixContextMenu.Content
             asChild
             // 右端・下端で開いた場合も viewport 内へ押し戻し、共通メニュー全体で同じ挙動にする。
@@ -402,6 +410,8 @@ const DesktopContextMenu: React.FC<Props> = ({
           items={childMenu.items}
           onClose={() => setChildMenu(null)}
           portal
+          portalContainer={portalContainer}
+          zIndex={zIndex}
         />
       )}
     </>
