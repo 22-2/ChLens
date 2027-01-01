@@ -137,6 +137,24 @@ describe("CommentScheduler", () => {
     expect(scheduler.advance(6).active).toHaveLength(0);
   });
 
+  it("手前のlaneが空いた状態でリサイズしても、流れ続けて空いたlaneを使う", () => {
+    const layout = { stageWidth: 600, stageHeight: 96, laneHeight: 32, durationSeconds: 6 };
+    const scheduler = createScheduler(layout);
+    for (const startAt of [0, 1, 2]) {
+      scheduler.enqueue(createInput(startAt + 1, 500));
+      scheduler.advance(startAt);
+    }
+    // 先に流れ終えた2本のlaneが空き、3本目だけにコメントが残る。
+    expect(scheduler.advance(7.5).active.map((comment) => comment.laneIndex)).toEqual([2]);
+
+    const resized = scheduler.resizeLayout({ ...layout, stageWidth: 800 }, 7.5, () => 500);
+
+    expect(resized.active.map((comment) => comment.laneIndex)).toEqual([2]);
+    scheduler.enqueue(createInput(4, 500));
+    expect(scheduler.advance(7.6).active.map((comment) => comment.laneIndex)).toEqual([0, 2]);
+    expect(scheduler.advance(8.1).active.map((comment) => comment.laneIndex)).toEqual([0]);
+  });
+
   it("必要なときだけlaneを増やし、ステージ高さの容量で止める", () => {
     const scheduler = createScheduler({ stageHeight: 96 });
     scheduler.enqueue(createInput(1, 120));

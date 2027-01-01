@@ -14,6 +14,21 @@ export interface SubscribeConfigKeysOptions {
   label?: string;
 }
 
+const reportedFailures = new Set<string>();
+
+/**
+ * 同じ失敗は最初の1回だけ記録する。
+ *
+ * 変更理由: コメントOverlayの窓は設定サービスを持たず、画像を流すたびに読み込みと購読が失敗する。
+ * 毎回記録すると、ログファイルからほかの記録を押し流してしまう。
+ */
+function reportOnce(message: string, error: unknown): void {
+  const failure = `${message} ${String(error)}`;
+  if (reportedFailures.has(failure)) return;
+  reportedFailures.add(failure);
+  logger.error(message, error);
+}
+
 /**
  * 設定サービスへの読み書きと変更通知購読を一つの境界へ集約する。
  *
@@ -24,7 +39,7 @@ export function readConfigValue(key: string): string | null {
   try {
     return container.config.get(key);
   } catch (error) {
-    logger.error("設定の読み込みに失敗しました: " + key, error);
+    reportOnce("設定の読み込みに失敗しました: " + key, error);
     return null;
   }
 }
@@ -62,7 +77,7 @@ export function subscribeConfigKeys(
     subscribed = true;
   } catch (error) {
     // 設定サービスが未登録のhostでも画面を壊さず、初期値で表示を継続する。
-    logger.error("[" + label + "] 設定変更通知の購読に失敗しました", error);
+    reportOnce("[" + label + "] 設定変更通知の購読に失敗しました", error);
   }
 
   return () => {

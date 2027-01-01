@@ -290,7 +290,10 @@ export class LaneAllocator {
       comment.endAt = comment.startAt + nextDuration + comment.pausedDuration;
       comment.initialProgress = progress;
       comment.layoutRevision += 1;
-      (nextLanes[nextLaneIndex] ??= []).push(comment);
+      // 変更理由: 番号を指定して代入すると、手前の空いたlaneが配列の穴になり、次の解放で例外が出て
+      // Overlayの画面全体が消えた。空いたlaneも空の配列で埋める。
+      while (nextLanes.length <= nextLaneIndex) nextLanes.push([]);
+      nextLanes[nextLaneIndex].push(comment);
     }
 
     this.stageWidth = layout.stageWidth;

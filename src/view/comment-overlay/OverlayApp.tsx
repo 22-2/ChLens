@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from "react";
+import { registerDebugStateProvider } from "src/app/debug/debug-api";
+import { recordDebugEvent } from "src/app/debug/debug-log";
 import { createLogger } from "src/app/logger";
 import { parseArchiveReplayTimestamp } from "src/features/archive-replay/domain";
 import {
@@ -31,6 +33,8 @@ import {
 } from "src/features/comment-overlay/ui/OverlayStage";
 import { useOverlayPointerCapture } from "src/features/comment-overlay/ui/use-overlay-pointer-capture";
 
+import { OverlayStageBoundary } from "./OverlayStageBoundary";
+
 const logger = createLogger("view/comment-overlay");
 
 const MAX_COMMENT_HISTORY = DEFAULT_COMMENT_HISTORY_LIMIT;
@@ -39,6 +43,10 @@ export interface OverlayAppProps {
   archiveReplayEventBus?: ArchiveReplayOverlayEventBus;
   eventBus?: CommentOverlayEventBus;
   platform?: CommentOverlayWindowPlatform;
+}
+
+function formatSize({ width, height }: CommentOverlayGeometry): string {
+  return `${width}x${height}`;
 }
 
 /** Tauriのnative windowと、Storybookでも検証できるOverlayStageを接続する。 */
@@ -69,6 +77,27 @@ export function OverlayApp({
   const [placementGuideActive, setPlacementGuideActive] = useState(false);
   const overlayRootRef = useRef<HTMLElement>(null);
   useOverlayPointerCapture(overlayRootRef);
+
+  // 大きさの変化は追従先の窓をドラッグする間に続けて届くため、1件ずつ記録せず直近だけを覚える。
+  const lastSizeChangeRef = useRef<{ from: string; to: string; time: number } | null>(null);
+  const describeStage = () => ({
+    commentCount: comments.length,
+    geometry: overlayGeometry,
+    lastSizeChange: lastSizeChangeRef.current && {
+      from: lastSizeChangeRef.current.from,
+      to: lastSizeChangeRef.current.to,
+      agoMs: Date.now() - lastSizeChangeRef.current.time,
+    },
+    settings,
+    isArchiveReplay,
+    isStageMounted: overlayRootRef.current?.querySelector(".comment-overlay-stage") != null,
+  });
+  const describeStageRef = useRef(describeStage);
+  useEffect(() => {
+    describeStageRef.current = describeStage;
+  });
+  useEffect(() => registerDebugStateProvider("overlayStage", () => describeStageRef.current()), []);
+
   useEffect(() => {
     let disposed = false;
     let unsubscribe: (() => void) | null = null;
@@ -76,6 +105,18 @@ export function OverlayApp({
     // 流す予定時刻の早い順に並べる。候補スレの取得が重なっても投稿の順序で混ぜて流す。
     const commentQueue: { comment: CommentCandidate; displayAt: number }[] = [];
     const clockOffsetEstimator = new CommentClockOffsetEstimator();
+    let lastBatch: { commentCount: number; additionCount: number; time: number } | null = null;
+    // 「送ったのに流れない」とき、届いていないのか、待機中なのか、描画で止まったのかを見分ける。
+    const unregisterDebugState = registerDebugStateProvider("overlayQueue", () => ({
+      activeThreadUrl: activeThreadUrlRef.current,
+      waitingCount: commentQueue.length,
+      nextDisplayInMs: commentQueue[0] ? commentQueue[0].displayAt - Date.now() : null,
+      lastBatch: lastBatch && {
+        commentCount: lastBatch.commentCount,
+        additionCount: lastBatch.additionCount,
+        agoMs: Date.now() - lastBatch.time,
+      },
+    }));
 
     const handleEvent = (event: CommentOverlayEvent): void => {
       if (event.type === "settings") {
@@ -156,6 +197,12 @@ export function OverlayApp({
           setStageKey((current) => current + 1);
         }
         if (event.type === "reset") {
+          recordDebugEvent(
+            "comment-overlay",
+            "Overlayが実況の開始を受け取りました",
+            { threadUrl: batch.threadUrl, preserveVisibleComments },
+            { withStack: false },
+          );
           // 設定は実況開始時にだけ反映し、表示中のコメントを毎batch再配置しない。
           setSettings(normalizeCommentOverlaySettings(event.settings));
         }
@@ -168,6 +215,11 @@ export function OverlayApp({
         seenResponseOrderRef.current.push(identity);
         return true;
       });
+      lastBatch = {
+        commentCount: batch.comments.length,
+        additionCount: additions.length,
+        time: Date.now(),
+      };
       if (additions.length === 0) return;
 
       while (seenResponseOrderRef.current.length > MAX_COMMENT_HISTORY) {
@@ -246,6 +298,7 @@ export function OverlayApp({
 
     return () => {
       disposed = true;
+      unregisterDebugState();
       if (flowTimer) clearTimeout(flowTimer);
       flowTimer = null;
       commentQueue.length = 0;
@@ -345,6 +398,9 @@ export function OverlayApp({
     void platform
       .watchGeometry((geometry: CommentOverlayGeometry) => {
         if (disposed) return;
+        const from = formatSize(describeStageRef.current().geometry);
+        const to = formatSize(geometry);
+        if (from !== to) lastSizeChangeRef.current = { from, to, time: Date.now() };
         // 位置変更だけではStageを再描画せず、コメントのCSSアニメーションを維持する。
         setOverlayGeometry((current) =>
           current.width === geometry.width && current.height === geometry.height
@@ -414,43 +470,49 @@ export function OverlayApp({
           data-testid="comment-overlay-placement-guide"
         />
       )}
-      <OverlayStage
+      <OverlayStageBoundary
         key={stageKey}
-        className="comment-overlay-window__comment-layer"
-        comments={comments}
-        stageWidth={DEFAULT_COMMENT_OVERLAY_GEOMETRY.width}
-        stageHeight={DEFAULT_COMMENT_OVERLAY_GEOMETRY.height}
-        containerWidth={overlayGeometry.width}
-        containerHeight={overlayGeometry.height}
-        // 変更理由: 画像用に下端を空けると、画像がない間もレーンが約4割減って混雑時に詰まる。
-        // EdgeLiveViewerと同じく画面全体へ流し、画像とは重ねて文字を手前に描く。
-        durationSeconds={settings.durationSeconds}
-        // 変更理由: コメントと画像の透明度を別々に調整できるよう、Overlay全体ではなく各要素へ適用する。
-        commentOpacity={settings.commentOpacity}
-        imageOpacity={settings.imageOpacity}
-        maxQueueSize={settings.maxQueueSize}
-        // 過去実況は投稿時刻に合わせて流すため、laneが埋まってもqueueへ積み残さない。
-        // 通常実況は重なりより衝突防止を優先し、空きlaneができるまで待たせる。
-        collisionMode={isArchiveReplay ? "adaptive" : "strict"}
-        backlogPolicy={isArchiveReplay ? "drop" : settings.maxQueueSize > 0 ? "queue" : "drop"}
-        scaleToContainer
-        scaleReferenceWidth={DEFAULT_COMMENT_OVERLAY_GEOMETRY.width}
-        scaleReferenceHeight={DEFAULT_COMMENT_OVERLAY_GEOMETRY.height}
-        playing={isArchiveReplay ? archiveReplayPlaying : true}
-        interactive
-        // 変更理由: 過去ログだけでなく通常実況のコメントからも、元レスへ移動できるようにする。
-        onCommentJump={(comment) => {
-          if (!comment.sourceThreadUrl || comment.responseNumber <= 0) return;
-          void publishCommentOverlayJump({
-            threadUrl: comment.sourceThreadUrl,
-            responseNumber: comment.responseNumber,
-          }).catch((error: unknown) => {
-            logger.error("コメントOverlayからのレスジャンプ要求に失敗しました:", error);
-          });
-        }}
-        showCommentInfo={false}
-        backgroundColor="transparent"
-      />
+        describeContext={describeStage}
+        // 原因になったコメントを残すと、作り直しても同じところで落ちる。
+        onFailed={() => setComments([])}
+      >
+        <OverlayStage
+          className="comment-overlay-window__comment-layer"
+          comments={comments}
+          stageWidth={DEFAULT_COMMENT_OVERLAY_GEOMETRY.width}
+          stageHeight={DEFAULT_COMMENT_OVERLAY_GEOMETRY.height}
+          containerWidth={overlayGeometry.width}
+          containerHeight={overlayGeometry.height}
+          // 変更理由: 画像用に下端を空けると、画像がない間もレーンが約4割減って混雑時に詰まる。
+          // EdgeLiveViewerと同じく画面全体へ流し、画像とは重ねて文字を手前に描く。
+          durationSeconds={settings.durationSeconds}
+          // 変更理由: コメントと画像の透明度を別々に調整できるよう、Overlay全体ではなく各要素へ適用する。
+          commentOpacity={settings.commentOpacity}
+          imageOpacity={settings.imageOpacity}
+          maxQueueSize={settings.maxQueueSize}
+          // 過去実況は投稿時刻に合わせて流すため、laneが埋まってもqueueへ積み残さない。
+          // 通常実況は重なりより衝突防止を優先し、空きlaneができるまで待たせる。
+          collisionMode={isArchiveReplay ? "adaptive" : "strict"}
+          backlogPolicy={isArchiveReplay ? "drop" : settings.maxQueueSize > 0 ? "queue" : "drop"}
+          scaleToContainer
+          scaleReferenceWidth={DEFAULT_COMMENT_OVERLAY_GEOMETRY.width}
+          scaleReferenceHeight={DEFAULT_COMMENT_OVERLAY_GEOMETRY.height}
+          playing={isArchiveReplay ? archiveReplayPlaying : true}
+          interactive
+          // 変更理由: 過去ログだけでなく通常実況のコメントからも、元レスへ移動できるようにする。
+          onCommentJump={(comment) => {
+            if (!comment.sourceThreadUrl || comment.responseNumber <= 0) return;
+            void publishCommentOverlayJump({
+              threadUrl: comment.sourceThreadUrl,
+              responseNumber: comment.responseNumber,
+            }).catch((error: unknown) => {
+              logger.error("コメントOverlayからのレスジャンプ要求に失敗しました:", error);
+            });
+          }}
+          showCommentInfo={false}
+          backgroundColor="transparent"
+        />
+      </OverlayStageBoundary>
     </main>
   );
 }

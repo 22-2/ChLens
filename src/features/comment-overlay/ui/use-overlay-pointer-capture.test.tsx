@@ -15,6 +15,10 @@ vi.mock("@tauri-apps/api/window", () => ({
 
 vi.mock("src/app/platform/runtime", () => ({ isTauriRuntime: () => true }));
 
+const { logError } = vi.hoisted(() => ({ logError: vi.fn() }));
+
+vi.mock("src/app/logger", () => ({ createLogger: () => ({ error: logError }) }));
+
 import { useOverlayPointerCapture } from "./use-overlay-pointer-capture";
 
 describe("useOverlayPointerCapture", () => {
@@ -30,6 +34,7 @@ describe("useOverlayPointerCapture", () => {
     cursorPositionMock.mockResolvedValue({ x: 15, y: 25 });
     getCurrentWindowMock.mockReturnValue(currentWindow as unknown as TauriWindow);
     setIgnoreCursorEvents.mockClear();
+    logError.mockClear();
   });
 
   afterEach(() => {
@@ -65,5 +70,23 @@ describe("useOverlayPointerCapture", () => {
     });
 
     unmount();
+  });
+
+  it("カーソル位置を取れない間は、同じ失敗を1回だけ記録する", async () => {
+    vi.useFakeTimers();
+    try {
+      cursorPositionMock.mockRejectedValue(new Error("アクセスが拒否されました"));
+      const rootRef = { current: document.createElement("main") };
+      const { unmount } = renderHook(() => useOverlayPointerCapture(rootRef));
+
+      const callsBefore = cursorPositionMock.mock.calls.length;
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(cursorPositionMock.mock.calls.length).toBeGreaterThan(callsBefore + 3);
+      expect(logError).toHaveBeenCalledOnce();
+
+      unmount();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

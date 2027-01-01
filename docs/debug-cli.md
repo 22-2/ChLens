@@ -31,9 +31,10 @@ pnpm debug:tauri logs --level error --limit 50
 pnpm debug:tauri logs --persisted --since 2h --until 1h --grep 自動更新
 pnpm debug:tauri clear-logs
 pnpm debug:tauri eval "document.title"
+pnpm debug:tauri state --target overlay  # コメントOverlayの画面側の状態
 ```
 
-共通オプションは `--port <number>`（既定は環境変数 `CHLENS_CDP_PORT` か `9222`）と `--target main|overlay|replay`（既定は `main`）です。デバッグAPIはメイン画面だけに組み込んでいるため、`overlay` と `replay` で使えるのは `eval` だけです。
+共通オプションは `--port <number>`（既定は環境変数 `CHLENS_CDP_PORT` か `9222`）と `--target main|overlay|replay`（既定は `main`）です。デバッグAPIはメイン画面とコメントOverlay（`overlay`）に組み込んでいます。`replay` で使えるのは `eval` だけです。
 
 ## 取得できる内容
 
@@ -42,6 +43,11 @@ pnpm debug:tauri eval "document.title"
 - `tabs`: ペイン・タブ構成と、各タブの `autoRefreshEnabled`・`autoRefreshPageKey`・`autoRefreshStoppedPageKey`
 - `thread:<tabId>`: 表示中スレッドの停止判定の入力値（`expired`、`missingFromSubject`、レス数、停止記録、実況の対象かどうか、ライブチャット風表示の未表示件数など）
 - `commentOverlay`: コメント実況の対象スレッドと表示状態
+
+コメントOverlayの画面（`--target overlay`）では、次の値を返します。メイン側の `commentOverlay` が `running` なのにコメントが流れないとき、どこで止まっているかを見分けられます。
+
+- `overlayQueue`: 受け取っている実況のスレッド、表示を待つコメントの件数、直近に届いた件数と時刻
+- `overlayStage`: 保持しているコメントの件数、表示領域の大きさと直近の変化、設定。`isStageMounted` が `false` なら、描画が例外で止まっています
 
 `logs` は直近1000件のリングバッファです。画面を読み込み直すと消えます。`--persisted` を付けると、IndexedDBに保存した直近約5000件を読みます。再起動前の記録と、同じ画面を使う別窓の記録も含みます。
 
@@ -54,6 +60,7 @@ pnpm debug:tauri eval "document.title"
 - `console.error` / `warn` / `info` / `log` の出力（`category: "console"`）
 - `recordDebugEvent` で記録した出来事（`level: "event"`）。呼び出し元のスタックトレースが付きます
   - `auto-refresh`: タブの自動更新状態の変化と原因のaction、画面に示した停止理由、停止記録による開始拒否、停止記録を付けた根拠
+  - `comment-overlay`: コメント実況の開始・停止・一時停止・引き継ぎと、Overlayが開始を受け取ったこと
   - `list-loading`: 閲覧履歴・書き込み履歴・ログの一覧の読み込みにかかった時間（`durationMs`）と読んだ行数
 
 Cookie・トークン・パスワードなどのキー名を持つ値は `[redacted]` に置き換えます。
@@ -62,7 +69,7 @@ Cookie・トークン・パスワードなどのキー名を持つ値は `[redac
 
 デバッグ接続を有効にせずに起動していても、次のファイルは後から読めます。場所はWindowsでは `%LOCALAPPDATA%\com.chlens.app\logs` です。
 
-- `debug-events.jsonl`: 画面側の警告・エラーと、`auto-refresh`（自動更新）・`comment-overlay`（コメント実況）の出来事。1行1件のJSONです。2MBを超えると `debug-events.old.jsonl` へ移し、1世代だけ残します
+- `debug-events.jsonl`: 画面側（メインとコメントOverlay。`page` で見分けます）の警告・エラーと、`auto-refresh`（自動更新）・`comment-overlay`（コメント実況）の出来事。1行1件のJSONです。2MBを超えると `debug-events.old.jsonl` へ移し、1世代だけ残します
 - `chlens.log`: Rust側の警告・エラー。429を受けたホストと待ち時間もここに残ります
 
 ```powershell

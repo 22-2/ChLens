@@ -4,8 +4,14 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { StrictMode } from "react";
 import { MemoryArchiveReplayOverlayEventBus } from "src/features/archive-replay/platform";
 import type { CommentCandidate } from "src/features/comment-overlay/domain";
-import { MemoryCommentOverlayEventBus } from "src/features/comment-overlay/domain";
-import { DEFAULT_COMMENT_OVERLAY_GEOMETRY } from "src/features/comment-overlay/platform";
+import {
+  CommentScheduler,
+  MemoryCommentOverlayEventBus,
+} from "src/features/comment-overlay/domain";
+import {
+  type CommentOverlayGeometry,
+  DEFAULT_COMMENT_OVERLAY_GEOMETRY,
+} from "src/features/comment-overlay/platform";
 import { createBrowserCommentOverlayPlatform } from "src/features/comment-overlay/platform/browser";
 import {
   calculateCommentLaneHeight,
@@ -14,6 +20,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { OverlayApp } from "./OverlayApp";
+import { OVERLAY_STAGE_RECOVERY_DELAY_MS } from "./OverlayStageBoundary";
 
 const { publishJump } = vi.hoisted(() => ({
   publishJump: vi.fn<() => Promise<void>>(),
@@ -659,6 +666,51 @@ describe("OverlayApp", () => {
     const lastComment = screen.getByText(`通知${laneCount}`).closest("[data-lane-index]");
     expect(lastComment).toHaveAttribute("data-lane-index", String(laneCount - 1));
     expect(lastComment).toHaveStyle({ top: `${(laneCount - 1) * laneHeight}px` });
+  });
+
+  it("大きさの変化で描画が落ちても、実況を入れ直さずに次のコメントから流す", async () => {
+    vi.useFakeTimers({ toNotFake: ["requestAnimationFrame", "cancelAnimationFrame"] });
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const eventBus = new MemoryCommentOverlayEventBus();
+    let changeGeometry: (geometry: CommentOverlayGeometry) => void = () => {};
+    const platform = {
+      ...createBrowserCommentOverlayPlatform(),
+      watchGeometry: async (listener: (geometry: CommentOverlayGeometry) => void) => {
+        changeGeometry = listener;
+        return () => {};
+      },
+    };
+    const publish = (comment: CommentCandidate) =>
+      act(async () => {
+        await Promise.resolve();
+        await eventBus.publish({
+          version: 1,
+          type: "batch",
+          batch: {
+            threadUrl: THREAD_URL,
+            comments: [comment],
+            latestResponseNumber: comment.responseNumber,
+          },
+        });
+      });
+    render(<OverlayApp eventBus={eventBus} platform={platform} />);
+    await publish(oldComment);
+    act(() => scheduledFrame?.(0));
+    expect(screen.getByText("前回の実況")).toBeVisible();
+
+    vi.spyOn(CommentScheduler.prototype, "resizeLayout").mockImplementationOnce(() => {
+      throw new TypeError("描画の失敗");
+    });
+    act(() => changeGeometry({ ...DEFAULT_COMMENT_OVERLAY_GEOMETRY, width: 640, height: 360 }));
+    expect(screen.queryByTestId("comment-overlay-stage")).not.toBeInTheDocument();
+
+    act(() => {
+      vi.advanceTimersByTime(OVERLAY_STAGE_RECOVERY_DELAY_MS);
+    });
+    await publish({ ...restartedComment, responseNumber: 2 });
+    act(() => scheduledFrame?.(0));
+    expect(screen.getByText("再開後の実況")).toBeVisible();
+    expect(screen.queryByText("前回の実況")).not.toBeInTheDocument();
   });
 
   it("本流確定時は未表示の候補コメントだけをqueueから除外する", async () => {

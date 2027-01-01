@@ -13,6 +13,7 @@ export function useOverlayPointerCapture(rootRef: RefObject<HTMLElement | null>)
     let disposed = false;
     let timer: ReturnType<typeof setTimeout> | null = null;
     let capturing = false;
+    let lastFailure: string | null = null;
 
     const sample = async (): Promise<void> => {
       try {
@@ -47,11 +48,18 @@ export function useOverlayPointerCapture(rootRef: RefObject<HTMLElement | null>)
           await overlay.setIgnoreCursorEvents(!shouldCapture);
           capturing = shouldCapture;
         }
+        lastFailure = null;
         if (!disposed) {
           timer = setTimeout(() => void sample(), 16);
         }
       } catch (error: unknown) {
-        logger.error("コメントOverlayのカーソル判定に失敗しました:", error);
+        // 変更理由: 画面のロック中などはOSがカーソル位置を返さず、1秒ごとに失敗し続ける。
+        // 同じ失敗でログファイルを埋め、ほかの記録を押し流さないよう、内容が変わったときだけ残す。
+        const failure = String(error);
+        if (failure !== lastFailure) {
+          logger.error("コメントOverlayのカーソル判定に失敗しました:", error);
+        }
+        lastFailure = failure;
         if (!disposed) timer = setTimeout(() => void sample(), 1000);
       }
     };
