@@ -71,6 +71,15 @@ test("dat落ち通知は関連スレ検索に次スレも含め、コマンド�
   await expect(nextResults.getByRole("button", { name: "ローカル実況 Part.5へ移動" })).toHaveCount(
     0,
   );
+  // モーダルの外側へ描画されるサブメニューも、ダイアログを閉じずに操作できることを確かめる。
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await nextCandidate.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "コピー", exact: true }).hover();
+  await page.getByRole("button", { name: "Markdownリンク", exact: true }).click();
+  await expect
+    .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+    .toMatch(/^\[ローカル実況 Part\.2\]\(.+\)$/u);
+  await expect(nextDialog).toBeVisible();
   await nextCandidate.click();
   await expect(page.getByTestId("title-bar-title")).toHaveText("ローカル実況 Part.2");
   await expect(

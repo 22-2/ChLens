@@ -436,8 +436,8 @@ describe("ThreadListPage", () => {
       expect(menu?.querySelector('[aria-label="進む"]')).not.toBeNull();
       expect(menu?.querySelector('[aria-label="更新"]')).not.toBeNull();
       expect(menu?.querySelector(".context-menu__header-actions")).not.toBeNull();
-      // NG・ブックマーク・ログ/履歴削除と3種類のコピーにアイコンを表示する。
-      expect(menu?.querySelectorAll(".context-menu__item .context-menu__icon")).toHaveLength(6);
+      // NG・ブックマーク・コピー・ログ/履歴削除にアイコンを表示する。
+      expect(menu?.querySelectorAll(".context-menu__item .context-menu__icon")).toHaveLength(4);
     });
   });
 

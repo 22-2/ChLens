@@ -1,6 +1,6 @@
 import "@testing-library/jest-dom/vitest";
 
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { TabContextMenu } from "src/features/tabs/ui/TabContextMenu";
 import { container } from "src/service-container";
 import { getCurrentPage, type Tab } from "src/view/browser/types";
@@ -71,6 +71,24 @@ vi.mock("src/view/browser/state/tabs/use-tab-store", () => ({
   }),
 }));
 
+/** サブメニューの親はRadixがmenuitemとして公開し、ポインター種別を見て開く。 */
+async function openSubmenu(name: string): Promise<HTMLElement> {
+  fireEvent.pointerMove(screen.getByRole("menuitem", { name }), { pointerType: "mouse" });
+  return waitFor(() => {
+    const submenu = document.querySelector<HTMLElement>(".context-menu--submenu");
+    if (!submenu) throw new Error(`サブメニューが開いていません: ${name}`);
+    return submenu;
+  });
+}
+
+/** 区切り線を「---」として、メニュー直下の並びを読む。 */
+function readMenuRows(): string[] {
+  const menu = document.querySelector(".context-menu:not(.context-menu--submenu)");
+  return Array.from(menu?.children ?? []).map((row) =>
+    row.classList.contains("context-menu__separator") ? "---" : (row.textContent ?? ""),
+  );
+}
+
 describe("TabContextMenu", () => {
   beforeEach(() => {
     // コピー後の通知まで実行されるため、テストでも通知サービスを登録する。
@@ -137,10 +155,48 @@ describe("TabContextMenu", () => {
     window.removeEventListener("chlens:tab-thread-search", listener);
   });
 
-  it("分割中のタブからペインの統合を指示できる", () => {
+  it("スレッドのタブでは、操作をまとまりごとに並べ、削除を最下部に離す", () => {
+    render(<TabContextMenu tab={threadTab} position={{ x: 10, y: 10 }} onClose={vi.fn()} />);
+    expect(readMenuRows()).toEqual([
+      "タブを閉じる",
+      "まとめて閉じる",
+      "---",
+      "ブックマークに追加",
+      "コピー",
+      "次スレ候補を検索",
+      "関連スレを検索",
+      "板を開く",
+      "ブラウザで開く",
+      "---",
+      "タブを固定",
+      "別窓で開く",
+      "ペイン",
+      "---",
+      "閉じたタブを開く",
+      "---",
+      "スレログと閲覧履歴を削除してタブを閉じる",
+    ]);
+  });
+
+  it("スレッド以外のタブで使えるペイン操作がなければ、空のまとまりと余分な区切り線を出さない", () => {
+    // 直下にタブがなく分割もしていないので、ペインの項目は出ない。
+    render(<TabContextMenu tab={secondTab} position={{ x: 10, y: 10 }} onClose={vi.fn()} />);
+    expect(readMenuRows()).toEqual([
+      "タブを閉じる",
+      "まとめて閉じる",
+      "---",
+      "タブを固定",
+      "別窓で開く",
+      "---",
+      "閉じたタブを開く",
+    ]);
+  });
+
+  it("分割中のタブからペインの統合を指示できる", async () => {
     extraPanes.push({ id: "pane-2", tabs: [], activeTabId: "" });
     render(<TabContextMenu tab={threadTab} position={{ x: 10, y: 10 }} onClose={vi.fn()} />);
-    fireEvent.click(screen.getByRole("button", { name: "ペインの分割を解除" }));
+    const submenu = await openSubmenu("ペイン");
+    fireEvent.click(within(submenu).getByRole("button", { name: "分割を解除" }));
     expect(dispatchMock).toHaveBeenCalledWith({ type: "CLOSE_PANE", paneId: "pane-1" });
   });
 
@@ -149,37 +205,28 @@ describe("TabContextMenu", () => {
 
     expect(screen.queryByRole("button", { name: "すべて閉じる" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "右のペインで開く" })).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: "スレタイ&URLをMarkdownでコピー" }),
-    ).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "datのURLをコピー" })).not.toBeInTheDocument();
   });
 
   it.each([
-    ["他のタブを閉じる", "CLOSE_OTHER_TABS"],
-    ["下のタブを閉じる", "CLOSE_RIGHT_TABS"],
-  ])("%sを対象ペインに実行する", (label, type) => {
+    ["他のタブ", "CLOSE_OTHER_TABS"],
+    ["下のタブ", "CLOSE_RIGHT_TABS"],
+  ])("「まとめて閉じる」の%sを対象ペインに実行する", async (label, type) => {
     render(<TabContextMenu tab={threadTab} position={{ x: 10, y: 10 }} onClose={vi.fn()} />);
-    fireEvent.click(screen.getByRole("button", { name: label }));
+    const submenu = await openSubmenu("まとめて閉じる");
+    fireEvent.click(within(submenu).getByRole("button", { name: label }));
     expect(dispatchMock).toHaveBeenCalledWith({ type, tabId: threadTab.id, paneId: "pane-1" });
   });
 
-  it("スレッドのコピー項目を統一された順序とアイコンで表示する", () => {
+  it.each([
+    ["スレタイ＆URL", "Current Thread\nhttps://example.com/test/read.cgi/software/123/"],
+    ["Markdownリンク", "[Current Thread](https://example.com/test/read.cgi/software/123/)"],
+  ])("「コピー」の%sで対象スレの情報をコピーする", async (label, text) => {
     render(<TabContextMenu tab={threadTab} position={{ x: 10, y: 10 }} onClose={vi.fn()} />);
-
-    const copyLabels = ["スレタイをコピー", "URLをコピー", "スレタイ＆URLをコピー"];
-    const copyButtons = Array.from(
-      document.querySelectorAll<HTMLButtonElement>(".context-menu__item"),
-    ).filter((button) => copyLabels.includes(button.textContent?.trim() ?? ""));
-    expect(copyButtons).toHaveLength(copyLabels.length);
-    expect(copyButtons.map((button) => button.textContent?.trim())).toEqual(copyLabels);
-    for (const button of copyButtons) {
-      expect(button.querySelector("svg")).toHaveClass("lucide-clipboard");
-    }
-
-    fireEvent.click(copyButtons[2]!);
+    const submenu = await openSubmenu("コピー");
+    fireEvent.click(within(submenu).getByRole("button", { name: label }));
     expect(copyTextMock).toHaveBeenLastCalledWith(
-      "Current Thread\nhttps://example.com/test/read.cgi/software/123/",
+      text,
       expect.objectContaining({
         window: expect.any(Object),
         document: expect.any(Object),

@@ -2,7 +2,6 @@ import {
   Columns2,
   ExternalLink,
   List,
-  MoveRight,
   Pin,
   PinOff,
   RotateCcw,
@@ -20,7 +19,7 @@ import { useDetachedTabController } from "src/features/tabs/browser/use-detached
 import { useTabCommandRunner } from "src/features/tabs/browser/use-tab-command-runner";
 import {
   createThreadBookmarkMenuItem,
-  createThreadCopyMenuItems,
+  createThreadCopyMenuItem,
 } from "src/features/thread/ui/thread-context-menu-items";
 import { clearCachedThreadReadState } from "src/features/thread-list/ui/thread-list-cache";
 import type { CommandRequest } from "src/view/browser/commands/command-runtime";
@@ -56,6 +55,15 @@ interface Props {
   tab: Tab;
   position: MenuPosition;
   onClose: () => void;
+}
+
+/** 空のまとまりを除き、まとまりの間にだけ区切り線を入れる。 */
+function joinMenuSections(sections: readonly ContextMenuItem[][]): ContextMenuItem[] {
+  return sections
+    .filter((section) => section.length > 0)
+    .flatMap((section, index) =>
+      index === 0 ? section : [{ id: `sep-${index}`, separator: true }, ...section],
+    );
 }
 
 export const TabContextMenu: React.FC<Props> = ({ tab, position, onClose }) => {
@@ -95,7 +103,14 @@ export const TabContextMenu: React.FC<Props> = ({ tab, position, onClose }) => {
       tabIsDetached && mainDestinations.length === 1
         ? allDestinations.filter((destination) => destination.windowId !== MAIN_WINDOW_ID)
         : allDestinations;
-    const result: ContextMenuItem[] = [
+    const owner = stateRef?.current.panes.find((pane) =>
+      pane.tabs.some((item) => item.id === tab.id),
+    );
+    const ownerWindowId = owner?.windowId ?? MAIN_WINDOW_ID;
+
+    const canCloseOthers = hasClosableOtherTabs(state.tabs, tab.id);
+    const canCloseBelow = hasClosableRightTabs(state.tabs, tab.id);
+    const closeItems: ContextMenuItem[] = [
       {
         id: "close",
         label: "タブを閉じる",
@@ -105,68 +120,29 @@ export const TabContextMenu: React.FC<Props> = ({ tab, position, onClose }) => {
         onSelect: () => runTabCommand(TAB_COMMAND_IDS.CLOSE),
       },
       {
-        id: "close-other",
-        label: "他のタブを閉じる",
-        disabled: !hasClosableOtherTabs(state.tabs, tab.id),
+        // 一括終了も対象タブの所有ペインに限定し、固定タブは既存コマンドの規則で残す。
+        id: "close-multiple",
+        label: "まとめて閉じる",
+        disabled: !canCloseOthers && !canCloseBelow,
         icon: <X />,
-        onSelect: () => runTabCommand(TAB_COMMAND_IDS.CLOSE_OTHER),
+        submenu: [
+          {
+            id: "close-other",
+            label: "他のタブ",
+            disabled: !canCloseOthers,
+            onSelect: () => runTabCommand(TAB_COMMAND_IDS.CLOSE_OTHER),
+          },
+          {
+            id: "close-below",
+            label: "下のタブ",
+            disabled: !canCloseBelow,
+            onSelect: () => runTabCommand(TAB_COMMAND_IDS.CLOSE_RIGHT),
+          },
+        ],
       },
-      {
-        id: "close-below",
-        label: "下のタブを閉じる",
-        disabled: !hasClosableRightTabs(state.tabs, tab.id),
-        icon: <X />,
-        onSelect: () => runTabCommand(TAB_COMMAND_IDS.CLOSE_RIGHT),
-      },
-      { id: "sep-1", separator: true },
     ];
 
-    // 一括終了も対象タブの所有ペインに限定し、固定タブは既存コマンドの規則で残す。
-
-    // 変更理由: ページ種別で別窓可否を分けず、どのタブも同じメニューで切り離せるようにする。
-    result.push({
-      id: "detach-tab",
-      label: tabIsDetached ? "メイン画面へ戻す" : "別窓で開く",
-      // 固定タブは移動しない。
-      disabled: tab.pinned,
-      icon: <ExternalLink />,
-      onSelect: () => {
-        if (tabIsDetached) {
-          reattachTab(tab.id);
-          return;
-        }
-
-        const opened = detachTab(tab.id);
-        // 窓の生成に成功した時だけ同じペインの下部パネルを閉じ、
-        // ポップアップブロック時は入力中のパネルを残す。
-        if (opened) {
-          bottomPanel?.closePanel();
-        } else {
-          // ログだけでは操作結果が分からないため、利用者へも失敗理由を伝える。
-          toast.error("別窓を開けませんでした。ポップアップ設定を確認してください");
-        }
-      },
-    });
-    result.push({ id: "sep-detach", separator: true });
-
-    const owner = stateRef?.current.panes.find((pane) =>
-      pane.tabs.some((item) => item.id === tab.id),
-    );
-    const ownerWindowId = owner?.windowId ?? MAIN_WINDOW_ID;
-    if (
-      owner &&
-      stateRef.current.panes.filter((pane) => (pane.windowId ?? MAIN_WINDOW_ID) === ownerWindowId)
-        .length > 1
-    ) {
-      // タブを閉じずに分割を解除できるよう、対象タブの窓を明示する。
-      result.push({
-        id: "close-pane",
-        label: "ペインの分割を解除",
-        onSelect: () => dispatch({ ...tabActions.closePane(), paneId: owner.id }),
-      });
-      result.push({ id: "sep-close-pane", separator: true });
-    }
-
+    const paneItems: ContextMenuItem[] = [];
     // 変更理由: ドラッグしなくても、対象タブと直下のタブを左右に並べて見比べられるようにする。
     // 分割できる余地があり、直下にタブがあるときだけ表示する。
     const ownerIndex = owner?.tabs.findIndex((item) => item.id === tab.id) ?? -1;
@@ -177,10 +153,9 @@ export const TabContextMenu: React.FC<Props> = ({ tab, position, onClose }) => {
       stateRef?.current &&
       getWindowPanes(stateRef.current, ownerWindowId).length < MAX_PANES
     ) {
-      result.push({
+      paneItems.push({
         id: "split-with-below",
         label: "下のタブと2ペイン表示",
-        icon: <Columns2 />,
         onSelect: () => {
           // 左ペインに対象タブを表示してから、直下のタブを右の新しいペインへ移す。
           dispatch(tabActions.selectTab(tab.id));
@@ -196,49 +171,92 @@ export const TabContextMenu: React.FC<Props> = ({ tab, position, onClose }) => {
           });
         },
       });
-      result.push({ id: "sep-split-below", separator: true });
     }
-
+    if (
+      owner &&
+      stateRef.current.panes.filter((pane) => (pane.windowId ?? MAIN_WINDOW_ID) === ownerWindowId)
+        .length > 1
+    ) {
+      // タブを閉じずに分割を解除できるよう、対象タブの窓を明示する。
+      paneItems.push({
+        id: "close-pane",
+        label: "分割を解除",
+        onSelect: () => dispatch({ ...tabActions.closePane(), paneId: owner.id }),
+      });
+    }
     for (const destination of moveDestinations) {
-      result.push({
+      paneItems.push({
         id: `move-to-${destination.paneId}`,
         label: destination.label,
-        icon: <MoveRight />,
         onSelect: () =>
           runTabCommand(TAB_COMMAND_IDS.MOVE, {
             destination: { windowId: destination.windowId, paneId: destination.paneId },
           }),
       });
     }
-    if (moveDestinations.length > 0) {
-      result.push({ id: "sep-move", separator: true });
+
+    const tabItems: ContextMenuItem[] = [
+      {
+        id: "pin",
+        label: tab.pinned ? "タブの固定を解除" : "タブを固定",
+        icon: tab.pinned ? <PinOff /> : <Pin />,
+        onSelect: () =>
+          runTabCommand(TAB_COMMAND_IDS.PIN_SET, {
+            pinned: !tab.pinned,
+          }),
+      },
+      // 変更理由: ページ種別で別窓可否を分けず、どのタブも同じメニューで切り離せるようにする。
+      {
+        id: "detach-tab",
+        label: tabIsDetached ? "メイン画面へ戻す" : "別窓で開く",
+        // 固定タブは移動しない。
+        disabled: tab.pinned,
+        icon: <ExternalLink />,
+        onSelect: () => {
+          if (tabIsDetached) {
+            reattachTab(tab.id);
+            return;
+          }
+
+          const opened = detachTab(tab.id);
+          // 窓の生成に成功した時だけ同じペインの下部パネルを閉じ、
+          // ポップアップブロック時は入力中のパネルを残す。
+          if (opened) {
+            bottomPanel?.closePanel();
+          } else {
+            // ログだけでは操作結果が分からないため、利用者へも失敗理由を伝える。
+            toast.error("別窓を開けませんでした。ポップアップ設定を確認してください");
+          }
+        },
+      },
+    ];
+    // 変更理由: ペインと窓が増えるほど移動先の行も増えるため、使える操作があるときだけ1行にまとめて出す。
+    if (paneItems.length > 0) {
+      tabItems.push({ id: "pane", label: "ペイン", icon: <Columns2 />, submenu: paneItems });
     }
 
+    const threadItems: ContextMenuItem[] = [];
+    const deleteItems: ContextMenuItem[] = [];
     if (isThread) {
       const threadPage = currentPage as { threadUrl: string; title: string };
       const boardUrl = deriveBoardUrl(threadPage.threadUrl);
+      const target = { title: threadPage.title, url: threadPage.threadUrl };
       // ブックマーク更新通知だけでもメニューのラベルを再生成するため、revisionを参照する。
       void bookmarkRevision;
-      result.push(
+      threadItems.push(
         createThreadBookmarkMenuItem({
-          target: { title: threadPage.title, url: threadPage.threadUrl },
+          target,
           isBookmarked: readBookmarkStatus(threadPage.threadUrl),
           runCommand: runTargetCommand,
         }),
+        createThreadCopyMenuItem(target, runTargetCommand),
       );
-      result.push(
-        ...createThreadCopyMenuItems(
-          { title: threadPage.title, url: threadPage.threadUrl },
-          runTargetCommand,
-        ),
-      );
-      result.push({ id: "sep-copy", separator: true });
       // 対象が非選択タブでも、そのタブを選んでから同じペインの検索画面を開く。
       for (const [searchType, label] of [
         ["next", "次スレ候補を検索"],
         ["related", "関連スレを検索"],
       ] as const) {
-        result.push({
+        threadItems.push({
           id: `search-${searchType}-thread`,
           label,
           icon: <Search />,
@@ -252,26 +270,28 @@ export const TabContextMenu: React.FC<Props> = ({ tab, position, onClose }) => {
           },
         });
       }
-      result.push({
-        id: "to-board",
-        label: "板を開く",
-        icon: <List />,
-        onSelect: () => {
-          // 元スレの履歴を残したまま板を見比べられるように、新しいタブで開く。
-          // 既存の同一板タブがあっても比較用の新規タブを作るため、重複排除を無効にする。
-          dispatch(tabActions.openInNewTabForce(createBoardPage(boardUrl), { focus: true }));
+      threadItems.push(
+        {
+          id: "to-board",
+          label: "板を開く",
+          icon: <List />,
+          onSelect: () => {
+            // 元スレの履歴を残したまま板を見比べられるように、新しいタブで開く。
+            // 既存の同一板タブがあっても比較用の新規タブを作るため、重複排除を無効にする。
+            dispatch(tabActions.openInNewTabForce(createBoardPage(boardUrl), { focus: true }));
+          },
         },
-      });
-      result.push({
-        id: "open-in-browser",
-        label: "ブラウザで開く",
-        icon: <ExternalLink />,
-        onSelect: () => {
-          // 別窓のタブから実行しても、その窓を起点に外部ページを開く。
-          viewWindow.open(threadPage.threadUrl, "_blank", "noopener,noreferrer");
+        {
+          id: "open-in-browser",
+          label: "ブラウザで開く",
+          icon: <ExternalLink />,
+          onSelect: () => {
+            // 別窓のタブから実行しても、その窓を起点に外部ページを開く。
+            viewWindow.open(threadPage.threadUrl, "_blank", "noopener,noreferrer");
+          },
         },
-      });
-      result.push({
+      );
+      deleteItems.push({
         id: "delete-thread-log",
         label: "スレログと閲覧履歴を削除してタブを閉じる",
         icon: <Trash2 />,
@@ -286,32 +306,26 @@ export const TabContextMenu: React.FC<Props> = ({ tab, position, onClose }) => {
           });
         },
       });
-      result.push({ id: "sep-2", separator: true });
     }
 
-    result.push({
-      id: "pin",
-      label: tab.pinned ? "タブの固定を解除" : "タブを固定",
-      icon: tab.pinned ? <PinOff /> : <Pin />,
-      onSelect: () =>
-        runTabCommand(TAB_COMMAND_IDS.PIN_SET, {
-          pinned: !tab.pinned,
-        }),
-    });
     // 変更理由: 閉じたタブの復元は使用頻度が低く、閉じる操作の近くに履歴が並ぶと誤操作しやすいため、
-    // 「閉じたタブを開く」とその履歴はメニューの最下部へまとめる。
-    result.push({ id: "sep-reopen", separator: true });
-    result.push({
-      id: "reopen",
-      label: "閉じたタブを開く",
-      disabled: !hasClosedTabs,
-      submenu: closedTabMenuItems(state.closedTabs, dispatch, (text) =>
-        runTargetCommand({ id: "clipboard.copy-text", args: { text } }),
-      ),
-      // 変更理由: 外部ブラウザで開く操作と混同しないよう、タブ復元らしい巻き戻しアイコンにする。
-      icon: <RotateCcw />,
-    });
-    return result;
+    // 「閉じたタブを開く」とその履歴は下部へまとめる。
+    const reopenItems: ContextMenuItem[] = [
+      {
+        id: "reopen",
+        label: "閉じたタブを開く",
+        disabled: !hasClosedTabs,
+        submenu: closedTabMenuItems(state.closedTabs, dispatch, (text) =>
+          runTargetCommand({ id: "clipboard.copy-text", args: { text } }),
+        ),
+        // 変更理由: 外部ブラウザで開く操作と混同しないよう、タブ復元らしい巻き戻しアイコンにする。
+        icon: <RotateCcw />,
+      },
+    ];
+
+    // 変更理由: 操作を追加順に並べると目的の項目を探しにくいため、閉じる・スレ・タブ・復元の順にまとめる。
+    // ログの削除は取り消せないので、ほかの操作と押し間違えないよう最下部へ離す。
+    return joinMenuSections([closeItems, threadItems, tabItems, reopenItems, deleteItems]);
   }, [
     currentPage,
     dispatch,

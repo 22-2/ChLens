@@ -167,6 +167,7 @@ test("タブのメニューとコマンドパレットで本窓と別窓の間�
 
   // 本窓に残ったホームのタブを、メニューから別窓へ移す。
   await page.getByRole("tab").first().click({ button: "right" });
+  await page.getByRole("menuitem", { name: "ペイン", exact: true }).hover();
   await page.getByRole("button", { name: "別窓1へ移動", exact: true }).click();
   await expect(popup.getByRole("tab")).toHaveCount(2);
 
@@ -176,6 +177,35 @@ test("タブのメニューとコマンドパレットで本窓と別窓の間�
   await popup.getByText("次のペイン・窓へ移動", { exact: true }).click();
   await expect(popup.getByRole("tab")).toHaveCount(1);
   await expect(page.getByRole("tab")).toHaveCount(2);
+});
+
+test("別窓のタブでも、コピーのサブメニューをその窓に表示してMarkdownリンクをコピーできる", async ({
+  page,
+  extensionId,
+  localBoard,
+}) => {
+  await page.goto(`chrome-extension://${extensionId}/view/index.html`);
+  await page.getByTestId("title-bar-title").click();
+  await page.getByPlaceholder("URLを入力").fill(localBoard.threadUrl);
+  await page.getByPlaceholder("URLを入力").press("Enter");
+  await expect(page.locator('[data-res-num="2"]')).toBeVisible();
+  await page.getByTestId("title-bar-title").click({ button: "right" });
+  const [popup] = await Promise.all([
+    page.context().waitForEvent("page"),
+    page.getByRole("button", { name: "別窓で開く", exact: true }).click(),
+  ]);
+  await expect(popup.locator('[data-res-num="2"]')).toBeVisible();
+
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await popup.getByRole("tab").first().click({ button: "right" });
+  await popup.getByRole("menuitem", { name: "コピー", exact: true }).hover();
+  const markdownItem = popup.getByRole("button", { name: "Markdownリンク", exact: true });
+  await expect(markdownItem).toBeVisible();
+  await expect(page.locator(".context-menu--submenu")).toHaveCount(0);
+  await markdownItem.click();
+  await expect
+    .poll(() => popup.evaluate(() => navigator.clipboard.readText()))
+    .toBe(`[ローカルテストスレッド](${localBoard.threadUrl})`);
 });
 
 test("タブを窓の外までドラッグすると新しい窓へ移る", async ({ page, extensionId, localBoard }) => {

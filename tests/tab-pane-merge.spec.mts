@@ -67,7 +67,8 @@ test("ペインの最後のタブを反対側へドラッグして分割を解�
   await page.mouse.up();
   await expect(page.locator("[data-workspace-pane-id]")).toHaveCount(2);
   await page.getByRole("tab").last().click({ button: "right" });
-  await page.getByRole("button", { name: "ペインの分割を解除" }).click();
+  await page.getByRole("menuitem", { name: "ペイン", exact: true }).hover();
+  await page.getByRole("button", { name: "分割を解除", exact: true }).click();
   await expect(page.locator("[data-workspace-pane-id]")).toHaveCount(1);
   await expect(page.getByRole("tab")).toHaveCount(2);
 });

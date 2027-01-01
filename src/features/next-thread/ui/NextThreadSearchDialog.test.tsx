@@ -95,7 +95,7 @@ describe("NextThreadSearchDialog", () => {
         clientX: 30,
         clientY: 40,
       });
-      expect(await screen.findByRole("button", { name: "スレタイをコピー" })).toBeInTheDocument();
+      expect(await screen.findByRole("menuitem", { name: "コピー" })).toBeInTheDocument();
       expect(screen.getByRole("button", { name: "スレタイをNG登録" })).toBeInTheDocument();
       expect(onSelect).not.toHaveBeenCalled();
       fireEvent.click(screen.getByRole("button", { name: "スレタイをNG登録" }));
