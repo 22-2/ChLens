@@ -148,6 +148,28 @@ browser.tabs.onRemoved.addListener((tabId: number) => {
   }
 });
 
+const VIEWER_READY_TIMEOUT_MS = 10_000;
+const VIEWER_READY_RETRY_MS = 100;
+
+const isReceiverMissing = (error: unknown): boolean =>
+  error instanceof Error && error.message.includes("Receiving end does not exist");
+
+// 変更理由: 外部から続けてスレッドを開くと、1件目で開いたビューアーの起動中に2件目が届く。
+// 受信の準備ができるまで送り直し、2件目だけブラウザのページに残るのを防ぐ。
+// 受信側がいない場合以外の失敗は、待っても直らないためそのまま返す。
+const sendToViewer = async (tabId: number, message: unknown): Promise<void> => {
+  const deadline = Date.now() + VIEWER_READY_TIMEOUT_MS;
+  for (;;) {
+    try {
+      await browser.tabs.sendMessage(tabId, message);
+      return;
+    } catch (error: unknown) {
+      if (!isReceiverMissing(error) || Date.now() >= deadline) throw error;
+    }
+    await new Promise((resolve) => setTimeout(resolve, VIEWER_READY_RETRY_MS));
+  }
+};
+
 // 既存ビューアータブへ新しい専ブラタブで開くよう指示する。タブがなければ新規作成する。
 const openInNewViewerTab = async (currentUrl: string): Promise<void> => {
   const existingTab = await findNewUiTab();
@@ -156,7 +178,7 @@ const openInNewViewerTab = async (currentUrl: string): Promise<void> => {
   if (existingTab?.id != null) {
     // 変更理由: タブのURLを上書きするとビューアーがリロードされ既存の専ブラタブが消えるため、
     // sendMessage でビューアー側に新タブ追加を委譲する。
-    await browser.tabs.sendMessage(existingTab.id, {
+    await sendToViewer(existingTab.id, {
       type: "open-tab-in-viewer",
       url: currentUrl,
     });

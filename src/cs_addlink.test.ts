@@ -26,6 +26,43 @@ describe("cs_addlink", () => {
     document.title = "";
     document.head.querySelector('meta[name="error_code"]')?.remove();
     document.body.innerHTML = "";
+    window.history.replaceState(null, "", "/test/bbs.cgi");
+    sendMessageMock.mockReset();
+  });
+
+  it("目印付きで開かれたページは、目印を外したURLで一度だけChLensへ引き渡す", async () => {
+    const { handOffToViewer } = await import("src/cs_addlink");
+    window.history.replaceState(null, "", "/test/read.cgi/board/1000000006/#chlens");
+
+    // 複数のcontent_scripts指定で、同じページに2回注入される場合を再現する。
+    handOffToViewer();
+    handOffToViewer();
+
+    expect(sendMessageMock).toHaveBeenCalledExactlyOnceWith({
+      type: "open-in-new-viewer-tab",
+      url: "https://example.com/test/read.cgi/board/1000000006/",
+    });
+    expect(window.location.hash).toBe("");
+  });
+
+  it("目印のないページは引き渡さない", async () => {
+    const { handOffToViewer } = await import("src/cs_addlink");
+    window.history.replaceState(null, "", "/test/read.cgi/board/1000000006/#10");
+
+    handOffToViewer();
+
+    expect(sendMessageMock).not.toHaveBeenCalled();
+    expect(window.location.hash).toBe("#10");
+  });
+
+  it("埋め込みフレームでは、親ページのタブを閉じないよう引き渡さない", async () => {
+    const { handOffToViewer } = await import("src/cs_addlink");
+    window.history.replaceState(null, "", "/test/read.cgi/board/1000000006/#chlens");
+    vi.stubGlobal("parent", { postMessage: vi.fn() });
+
+    handOffToViewer();
+
+    expect(sendMessageMock).not.toHaveBeenCalled();
   });
 
   it("認証エラーの種別とコードを親ウィンドウへ通知する", async () => {

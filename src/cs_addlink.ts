@@ -44,6 +44,9 @@ const STYLES = {
 
 const WRITE_RESULT_CONFIRM_DELAY_MS = 6_000;
 
+/** 外部のアプリが「ChLensで開く」と示すためにスレッドURLの末尾へ付ける目印。 */
+const HANDOFF_HASH = "#chlens";
+
 type ViewerTargets = {
   targetUrl: string;
   viewerUrl: string;
@@ -162,6 +165,24 @@ function openViewerInNewTab(targetUrl: string): void {
   });
 }
 
+/**
+ * 目印付きで開かれたページをChLensへ引き渡す。
+ *
+ * 変更理由: 通常のWebページは拡張機能の画面を直接開けないため、掲示板のページを経由して受け取る。
+ */
+export function handOffToViewer(): void {
+  if (window.location.hash !== HANDOFF_HASH) return;
+  // 引き渡し後は送信元のタブを閉じる。埋め込みフレームから受けると、無関係な親ページごと閉じてしまう。
+  if (window.parent !== window) return;
+
+  const url = new URL(window.location.href);
+  url.hash = "";
+  // manifestの複数の指定で同じページに2回注入されても、二重に開かないよう先に目印を消す。
+  // 開けずにページが残った場合も、再読み込みで引き渡しを繰り返さず普通のページとして読める。
+  window.history.replaceState(window.history.state, "", url.href);
+  openViewerInNewTab(normalizeContentScriptTargetUrl(url.href));
+}
+
 function createButton(id: string, text: string, additionalStyles = ""): HTMLSpanElement {
   const button = document.createElement("span");
   button.id = id;
@@ -224,6 +245,9 @@ function init(): void {
   if (!isTargetContentScriptUrl(currentUrl)) {
     return;
   }
+
+  // 引き渡しに失敗したときに手で開き直せるよう、ボタンは引き渡した場合も表示する。
+  handOffToViewer();
 
   // 同一フレームに複数回インジェクトされた場合にボタンとリスナーが重複するのを防ぐ
   if (document.getElementById(BUTTON_IDS.open)) {

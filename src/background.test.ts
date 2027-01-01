@@ -95,6 +95,21 @@ describe("background", () => {
     expect(backgroundMocks.tabs.update).toHaveBeenCalledWith(900, { active: true });
   });
 
+  it("ビューアーが起動中で受け取れない間は送り直し、届いてから元タブを閉じる", async () => {
+    if (!messageListener) throw new Error("背景メッセージリスナーが登録されていません");
+    backgroundMocks.tabs.sendMessage.mockRejectedValueOnce(
+      new Error("Could not establish connection. Receiving end does not exist."),
+    );
+
+    messageListener(
+      { type: "open-in-new-viewer-tab", url: "https://example.com/test/read.cgi/board/1/" },
+      { tab: { id: 323 } },
+    );
+
+    await vi.waitFor(() => expect(backgroundMocks.tabs.remove).toHaveBeenCalledWith(323));
+    expect(backgroundMocks.tabs.sendMessage).toHaveBeenCalledTimes(2);
+  });
+
   it("ChLens側の処理に失敗した場合は元タブを閉じない", async () => {
     if (!messageListener) throw new Error("背景メッセージリスナーが登録されていません");
     backgroundMocks.tabs.sendMessage.mockRejectedValueOnce(new Error("ビューアーに接続できません"));
