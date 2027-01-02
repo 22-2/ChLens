@@ -7,11 +7,7 @@ import {
   OPEN_URL_IN_NEW_TAB_COMMAND_ID,
   parseOpenUrlInput,
 } from "src/view/browser/commands/open-url-command";
-import {
-  createResponseJumpCommand,
-  parseResponseJumpResNum,
-  RESPONSE_JUMP_COMMAND_ID,
-} from "src/view/browser/commands/response-jump-command";
+import { findResponseJumpCommand } from "src/view/browser/commands/response-jump-command";
 
 interface RankedCommand {
   command: ResolvedBrowserCommand;
@@ -81,12 +77,7 @@ export function filterAndSortBrowserCommands(
       .map(({ command }) => command);
   }
 
-  const baseResponseJumpCommand = commands.find(({ id }) => id === RESPONSE_JUMP_COMMAND_ID);
-  const responseJumpResNum = baseResponseJumpCommand ? parseResponseJumpResNum(query) : null;
-  const responseJumpCommand =
-    baseResponseJumpCommand && responseJumpResNum !== null
-      ? createResponseJumpCommand(baseResponseJumpCommand, responseJumpResNum)
-      : null;
+  const responseJumpCommand = findResponseJumpCommand(commands, query);
 
   // 変更理由: 「>URL」入力でもURLへ飛ぶ提案を出すため、レス番号ジャンプと
   // 同じく動的候補を合成する。URLは数字のみと重ならないため両立できる。

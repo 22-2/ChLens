@@ -22,7 +22,7 @@ export function getResponseJumpCommandId(resNum: number): string {
   return `${RESPONSE_JUMP_COMMAND_ID_PREFIX}${resNum}`;
 }
 
-export function createResponseJumpCommand(
+function createResponseJumpCommand(
   baseCommand: ResolvedBrowserCommand,
   resNum: number,
 ): ResolvedBrowserCommand {
@@ -33,6 +33,16 @@ export function createResponseJumpCommand(
     englishLabel: `Jump to Response ${resNum}`,
     description: `現在のスレッドのレス${resNum}へ直接ジャンプします`,
   };
+}
+
+/** 入力がレス番号なら、そのレスへ直接飛ぶコマンドを作る。スレッド以外では基のコマンドがなくnullになる。 */
+export function findResponseJumpCommand(
+  commands: readonly ResolvedBrowserCommand[],
+  query: string,
+): ResolvedBrowserCommand | null {
+  const baseCommand = commands.find(({ id }) => id === RESPONSE_JUMP_COMMAND_ID);
+  const resNum = baseCommand ? parseResponseJumpResNum(query) : null;
+  return baseCommand && resNum !== null ? createResponseJumpCommand(baseCommand, resNum) : null;
 }
 
 export function getResponseJumpResNumFromCommandId(commandId: string): number | null {

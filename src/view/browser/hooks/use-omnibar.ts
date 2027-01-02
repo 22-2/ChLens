@@ -12,6 +12,7 @@ import {
 import { createLogger } from "src/app/logger";
 import type { ResolvedBrowserCommand } from "src/view/browser/commands/command-definition";
 import { filterAndSortBrowserCommands } from "src/view/browser/commands/command-search";
+import { findResponseJumpCommand } from "src/view/browser/commands/response-jump-command";
 import {
   buildOmnibarSuggestions,
   type OmnibarMergedEntry,
@@ -305,28 +306,32 @@ export function useOmnibar({
     [allSuggestions, maxSuggestions],
   );
 
-  const allCommandSuggestions = useMemo(
-    () =>
-      mode === "command"
-        ? filterAndSortBrowserCommands(commands, searchQuery, recentCommandIds)
-        : [],
-    [commands, searchQuery, mode, recentCommandIds],
-  );
+  const allCommandSuggestions = useMemo(() => {
+    if (mode === "command") {
+      return filterAndSortBrowserCommands(commands, searchQuery, recentCommandIds);
+    }
+    if (mode !== "navigation") return [];
+    // 変更理由: コマンドモードへ入らなくても、ホームで数字を打つだけでレスへ飛べるようにする。
+    const responseJumpCommand = findResponseJumpCommand(commands, searchQuery);
+    return responseJumpCommand?.enabled ? [responseJumpCommand] : [];
+  }, [commands, searchQuery, mode, recentCommandIds]);
 
   const commandSuggestions = useMemo(
     () => allCommandSuggestions.slice(0, maxSuggestions),
     [allCommandSuggestions, maxSuggestions],
   );
+  // ホームではクリップボードとレスジャンプの候補を、モードの一覧より前に並べる。
+  const leadingCount = clipboardCount + commandSuggestions.length;
   // 全件数は表示上限を適用する前に数え、実際に並ぶモードと直入力も含める。
   const totalSuggestionCount =
     mode === "command"
       ? allCommandSuggestions.length
-      : allSuggestions.length + availableModes.length + clipboardCount;
+      : allSuggestions.length + availableModes.length + leadingCount;
 
   const activeSuggestionCount =
     mode === "command"
       ? commandSuggestions.length
-      : suggestions.length + availableModes.length + clipboardCount;
+      : suggestions.length + availableModes.length + leadingCount;
 
   // 候補が減ったときや無効なコマンドを選んでいるときは、描画中に有効な候補へ寄せる。
   // 結果が現在値と同じなら更新しないため、描画中の更新は繰り返されない。
@@ -454,13 +459,18 @@ export function useOmnibar({
           handleSelectSuggestion(clipboardSuggestion);
           return;
         }
-        if (activeSuggestionIndex < availableModes.length + clipboardCount) {
+        if (activeSuggestionIndex < leadingCount) {
           e.preventDefault();
-          enterMode(availableModes[activeSuggestionIndex - clipboardCount].id);
+          handleSelectCommand(commandSuggestions[activeSuggestionIndex - clipboardCount]);
+          return;
+        }
+        if (activeSuggestionIndex < availableModes.length + leadingCount) {
+          e.preventDefault();
+          enterMode(availableModes[activeSuggestionIndex - leadingCount].id);
           return;
         }
         const selected =
-          suggestions[activeSuggestionIndex - availableModes.length - clipboardCount] ??
+          suggestions[activeSuggestionIndex - availableModes.length - leadingCount] ??
           suggestions[0];
         if (selected) {
           e.preventDefault();
@@ -510,6 +520,7 @@ export function useOmnibar({
       hasMovedSelection,
       inputValue,
       isInputPristine,
+      leadingCount,
       mode,
       moveSelection,
       onSubmitInput,

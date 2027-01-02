@@ -137,11 +137,12 @@ export const Omnibar: React.FC<OmnibarProps> = ({
     else if (selectedRect.bottom > visibleBottom)
       list.scrollTop += selectedRect.bottom - visibleBottom;
   }, [activeSuggestionIndex, isOpen, mode]);
+  const clipboardCount = clipboardSuggestion ? 1 : 0;
+  const leadingCount = clipboardCount + commandSuggestions.length;
   const visibleCount =
     mode === "command"
       ? commandSuggestions.length
-      : suggestions.length + availableModes.length + (clipboardSuggestion ? 1 : 0);
-  const clipboardCount = clipboardSuggestion ? 1 : 0;
+      : suggestions.length + availableModes.length + leadingCount;
   return (
     <div
       className={`nav-bar__url${trailingAction ? " nav-bar__url--has-action" : ""}`}
@@ -202,6 +203,43 @@ export const Omnibar: React.FC<OmnibarProps> = ({
                 <span className="nav-bar__omnibar-url">{clipboardSuggestion.url}</span>
               </button>
             ) : null}
+            {/* ホームではレスジャンプだけが入り、モードや履歴候補より前に並ぶ。 */}
+            {commandSuggestions.length > 0
+              ? commandSuggestions.map((command, index) => {
+                  const Icon = command.icon;
+                  return (
+                    <button
+                      key={command.id}
+                      type="button"
+                      className={`nav-bar__omnibar-item nav-bar__omnibar-item--command${
+                        index + clipboardCount === activeSuggestionIndex
+                          ? " nav-bar__omnibar-item--active"
+                          : ""
+                      }`}
+                      role="option"
+                      aria-selected={index + clipboardCount === activeSuggestionIndex}
+                      aria-label={`${command.label} (${command.englishLabel})`}
+                      disabled={!command.enabled}
+                      onMouseDown={(e) => {
+                        // blur が先に発火してコマンドクリックが失われるのを防ぐ。
+                        e.preventDefault();
+                      }}
+                      onMouseEnter={() => {
+                        keyboardScrollRef.current = false;
+                        onSuggestionHover(index + clipboardCount);
+                      }}
+                      onClick={() => onCommandSelect(command)}
+                      title={command.description ?? `${command.label} (${command.englishLabel})`}
+                    >
+                      <span className="nav-bar__omnibar-command-icon" aria-hidden="true">
+                        <Icon size={15} />
+                      </span>
+                      <span className="nav-bar__omnibar-title">{command.label}</span>
+                      <span className="nav-bar__omnibar-url">{command.englishLabel}</span>
+                    </button>
+                  );
+                })
+              : null}
             {availableModes.length > 0 ? (
               <div className="nav-bar__omnibar-section" role="presentation">
                 モード
@@ -213,14 +251,14 @@ export const Omnibar: React.FC<OmnibarProps> = ({
                 <button
                   key={item.id}
                   type="button"
-                  className={`nav-bar__omnibar-item nav-bar__omnibar-item--command${activeSuggestionIndex === index + clipboardCount ? " nav-bar__omnibar-item--active" : ""}`}
+                  className={`nav-bar__omnibar-item nav-bar__omnibar-item--command${activeSuggestionIndex === index + leadingCount ? " nav-bar__omnibar-item--active" : ""}`}
                   role="option"
-                  aria-selected={activeSuggestionIndex === index + clipboardCount}
+                  aria-selected={activeSuggestionIndex === index + leadingCount}
                   aria-label={`${item.label} モード`}
                   onMouseDown={(event) => event.preventDefault()}
                   onMouseEnter={() => {
                     keyboardScrollRef.current = false;
-                    onSuggestionHover(index + clipboardCount);
+                    onSuggestionHover(index + leadingCount);
                   }}
                   onClick={() => onEnterMode(item.id)}
                 >
@@ -246,13 +284,13 @@ export const Omnibar: React.FC<OmnibarProps> = ({
                     }::${suggestion.writtenRes ?? ""}::${index}`}
                     type="button"
                     className={`nav-bar__omnibar-item nav-bar__omnibar-item--navigation${
-                      index + availableModes.length + clipboardCount === activeSuggestionIndex
+                      index + availableModes.length + leadingCount === activeSuggestionIndex
                         ? " nav-bar__omnibar-item--active"
                         : ""
                     }`}
                     role="option"
                     aria-selected={
-                      index + availableModes.length + clipboardCount === activeSuggestionIndex
+                      index + availableModes.length + leadingCount === activeSuggestionIndex
                     }
                     onMouseDown={(e) => {
                       // blur が先に発火して候補クリックが失われるのを防ぐ。
@@ -260,7 +298,7 @@ export const Omnibar: React.FC<OmnibarProps> = ({
                     }}
                     onMouseEnter={() => {
                       keyboardScrollRef.current = false;
-                      onSuggestionHover(index + availableModes.length + clipboardCount);
+                      onSuggestionHover(index + availableModes.length + leadingCount);
                     }}
                     onClick={() => onSuggestionSelect(suggestion)}
                     onContextMenu={(event) => {
@@ -280,41 +318,6 @@ export const Omnibar: React.FC<OmnibarProps> = ({
                     </span>
                   </button>
                 ))
-              : null}
-
-            {mode === "command" && commandSuggestions.length > 0
-              ? commandSuggestions.map((command, index) => {
-                  const Icon = command.icon;
-                  return (
-                    <button
-                      key={command.id}
-                      type="button"
-                      className={`nav-bar__omnibar-item nav-bar__omnibar-item--command${
-                        index === activeSuggestionIndex ? " nav-bar__omnibar-item--active" : ""
-                      }`}
-                      role="option"
-                      aria-selected={index === activeSuggestionIndex}
-                      aria-label={`${command.label} (${command.englishLabel})`}
-                      disabled={!command.enabled}
-                      onMouseDown={(e) => {
-                        // blur が先に発火してコマンドクリックが失われるのを防ぐ。
-                        e.preventDefault();
-                      }}
-                      onMouseEnter={() => {
-                        keyboardScrollRef.current = false;
-                        onSuggestionHover(index);
-                      }}
-                      onClick={() => onCommandSelect(command)}
-                      title={command.description ?? `${command.label} (${command.englishLabel})`}
-                    >
-                      <span className="nav-bar__omnibar-command-icon" aria-hidden="true">
-                        <Icon size={15} />
-                      </span>
-                      <span className="nav-bar__omnibar-title">{command.label}</span>
-                      <span className="nav-bar__omnibar-url">{command.englishLabel}</span>
-                    </button>
-                  );
-                })
               : null}
 
             {shouldShowNoMatch ? (

@@ -652,6 +652,26 @@ describe("NavigationBar", () => {
     expect(screen.queryByLabelText("レス番号")).not.toBeInTheDocument();
   });
 
+  it("ホームの数字入力でもレス番号ジャンプを先頭に出し、Enterで実行する", async () => {
+    render(<NavigationBar />);
+    openUrlBar();
+    const input = await screen.findByPlaceholderText("URLを入力");
+    fireEvent.change(input, { target: { value: "42" } });
+
+    const jumpOption = await screen.findByRole("option", { name: /レス42へジャンプ/ });
+    expect(screen.getAllByRole("option")[0]).toBe(jumpOption);
+    expect(jumpOption).toHaveAttribute("aria-selected", "true");
+    fireEvent.keyDown(input, { key: "Enter" });
+
+    await waitFor(() => {
+      expect(requestThreadResJumpMock).toHaveBeenCalledWith(
+        "https://egg.5ch.net/test/read.cgi/software/1/",
+        42,
+      );
+    });
+    expect(dispatchMock).not.toHaveBeenCalledWith(expect.objectContaining({ type: "NAVIGATE" }));
+  });
+
   it("コマンドモードのURL入力を最上位の開く候補から直接実行する", async () => {
     render(<NavigationBar />);
 
