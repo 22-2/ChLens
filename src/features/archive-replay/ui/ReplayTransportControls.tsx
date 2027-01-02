@@ -2,6 +2,7 @@ import { Pause, Play, RotateCcw, SkipBack, SkipForward, Undo2 } from "lucide-rea
 import { Button } from "src/view/browser/ui/Button";
 
 import type { CmSegment } from "../domain/cm-estimation/types";
+import type { ReplayProgramMarker } from "../domain/program-markers";
 import { formatReplayDuration } from "./archive-replay-window-helpers";
 import { ReplaySeekTrack } from "./ReplaySeekTrack";
 
@@ -15,6 +16,7 @@ interface ReplayTransportControlsProps {
   onTogglePlaying: () => void;
   activityCounts: readonly number[];
   segments: readonly CmSegment[];
+  markers: readonly ReplayProgramMarker[];
   /** 選んだ場所へ移動する。continued は、同じドラッグの続きかどうか。 */
   onMove: (seconds: number, continued?: boolean) => void;
   /** 動画とのずれを秒単位で直す。 */
@@ -32,6 +34,7 @@ export function ReplayTransportControls({
   onTogglePlaying,
   activityCounts,
   segments,
+  markers,
   onMove,
   onNudge,
   canUndoMove,
@@ -90,6 +93,7 @@ export function ReplayTransportControls({
           position={position}
           activityCounts={activityCounts}
           segments={segments}
+          markers={markers}
           onSeek={onMove}
         />
         <Button

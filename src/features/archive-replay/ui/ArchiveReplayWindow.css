@@ -59,6 +59,7 @@
 }
 
 .archive-replay-window__field textarea,
+.archive-replay-window__field select,
 .archive-replay-window__field input {
   width: 100%;
   min-width: 0;
@@ -75,12 +76,14 @@
   padding: var(--sys-space-2) var(--sys-space-3);
 }
 
+.archive-replay-window__field select,
 .archive-replay-window__field input {
   min-height: var(--sys-space-8);
   padding: var(--sys-space-2) var(--sys-space-3);
 }
 
 .archive-replay-window__field textarea:focus-visible,
+.archive-replay-window__field select:focus-visible,
 .archive-replay-window__field input:focus-visible,
 .archive-replay-window__seek-row input:focus-visible {
   outline: 2px solid var(--sys-color-focus-ring);
@@ -269,6 +272,30 @@
 
 .archive-replay-window__activity-bar {
   fill: color-mix(in srgb, var(--sys-color-text-muted) 45%, transparent);
+}
+
+.archive-replay-window__markers {
+  display: grid;
+  min-width: 0;
+  gap: var(--sys-space-2);
+}
+
+/* 勢いの帯と同じだけ内側に置き、区切りの時刻をシークバーとそろえる。 */
+.archive-replay-window__marker-track {
+  padding-inline: var(--sys-size-range-thumb-inset);
+  color: var(--sys-color-accent-text);
+  font-size: var(--sys-font-size-xs);
+  line-height: 1.5;
+}
+
+.archive-replay-window__marker-scale {
+  position: relative;
+  height: 1.5em;
+}
+
+.archive-replay-window__marker {
+  position: absolute;
+  transform: translateX(-50%);
 }
 
 .archive-replay-window__activity-cm--candidate {

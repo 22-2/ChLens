@@ -10,6 +10,7 @@ import { publishOverlaySeek } from "src/features/archive-replay/browser/seek-ove
 import { useCmDictionary } from "src/features/archive-replay/browser/use-cm-dictionary";
 import { useCmSegments } from "src/features/archive-replay/browser/use-cm-segments";
 import { useMainThreadPublisher } from "src/features/archive-replay/browser/use-main-thread-publisher";
+import { useProgramMarkers } from "src/features/archive-replay/browser/use-program-markers";
 import { useReplayMoveHistory } from "src/features/archive-replay/browser/use-replay-move-history";
 import { useReplaySyncAnchors } from "src/features/archive-replay/browser/use-replay-sync-anchors";
 import { useSyncConstraints } from "src/features/archive-replay/browser/use-sync-constraints";
@@ -58,6 +59,7 @@ import {
 } from "../platform";
 import { CmPlaybackControls } from "./CmPlaybackControls";
 import { MainThreadControls } from "./MainThreadControls";
+import { ProgramMarkerControls } from "./ProgramMarkerControls";
 import { ReplayLoadStatus, ReplayLoadSummary } from "./ReplayLoadSummary";
 import { formatCollectionInput, ReplayPreparationDialog } from "./ReplayPreparationDialog";
 import { ReplayTransportControls } from "./ReplayTransportControls";
@@ -147,6 +149,7 @@ export function ArchiveReplayWindow({
     knowledge: cmDictionary.dictionary.knowledge,
   });
   const { segments: cmSegments, activityCounts } = cm;
+  const programMarkers = useProgramMarkers(loadedReplay?.timeline, loadedReplay?.titles);
   const [playing, setPlaying] = useState(false);
   const playingRef = useRef(false);
   const [loading, setLoading] = useState(false);
@@ -905,11 +908,14 @@ export function ArchiveReplayWindow({
         onTogglePlaying={() => setPlaying((current) => !current)}
         activityCounts={activityCounts}
         segments={cmSegments}
+        markers={programMarkers.markers}
         onMove={move}
         onNudge={nudge}
         canUndoMove={canUndoMove}
         onUndoMove={undoMove}
       />
+
+      {loadedReplay ? <ProgramMarkerControls controller={programMarkers} onMove={move} /> : null}
 
       {loadedReplay ? (
         <CmPlaybackControls

@@ -1,6 +1,7 @@
 import { useRef } from "react";
 
 import { type CmSegment, DEFAULT_CM_ESTIMATION_PARAMS } from "../domain/cm-estimation/types";
+import type { ReplayProgramMarker } from "../domain/program-markers";
 
 interface ReplayActivityTrackProps {
   durationSeconds: number;
@@ -60,11 +61,41 @@ export function ReplayActivityTrack({
   );
 }
 
+interface ReplayMarkerTrackProps {
+  durationSeconds: number;
+  markers: readonly ReplayProgramMarker[];
+}
+
+/** 番組の区切りの位置。同じ内容を移動ボタンで読み上げられるため、支援技術から隠す。 */
+export function ReplayMarkerTrack({ durationSeconds, markers }: ReplayMarkerTrackProps) {
+  return (
+    <div
+      className="archive-replay-window__marker-track"
+      aria-hidden="true"
+      data-testid="replay-marker-track"
+    >
+      <div className="archive-replay-window__marker-scale">
+        {markers.map(({ symbol, seconds }) => (
+          <span
+            key={`${symbol}-${seconds}`}
+            className="archive-replay-window__marker"
+            style={{ left: `${(seconds / durationSeconds) * 100}%` }}
+          >
+            {symbol}
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 interface ReplaySeekTrackProps {
   durationSeconds: number | undefined;
   position: number;
   activityCounts: readonly number[];
   segments: readonly CmSegment[];
+  /** ニコニコ実況から求めた番組の区切り。 */
+  markers: readonly ReplayProgramMarker[];
   /** continued は、直前の変更と同じ1回のドラッグ（またはキーの長押し）の続きかどうか。 */
   onSeek: (seconds: number, continued: boolean) => void;
 }
@@ -75,6 +106,7 @@ export function ReplaySeekTrack({
   position,
   activityCounts,
   segments,
+  markers,
   onSeek,
 }: ReplaySeekTrackProps) {
   // 変更理由: ドラッグ中は通過した位置ごとに変更が届く。1回の操作を1回の移動として扱えないと、
@@ -111,6 +143,9 @@ export function ReplaySeekTrack({
           segments={segments}
         />
       )}
+      {durationSeconds && markers.length > 0 ? (
+        <ReplayMarkerTrack durationSeconds={durationSeconds} markers={markers} />
+      ) : null}
     </div>
   );
 }
