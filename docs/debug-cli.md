@@ -69,7 +69,7 @@ Cookie・トークン・パスワードなどのキー名を持つ値は `[redac
 
 デバッグ接続を有効にせずに起動していても、次のファイルは後から読めます。場所はWindowsでは `%LOCALAPPDATA%\com.chlens.app\logs` です。
 
-- `debug-events.jsonl`: 画面側（メインとコメントOverlay。`page` で見分けます）の警告・エラーと、`auto-refresh`（自動更新）・`comment-overlay`（コメント実況）の出来事。1行1件のJSONです。2MBを超えると `debug-events.old.jsonl` へ移し、1世代だけ残します
+- `debug-events.jsonl`: 画面側（メイン、コメントOverlay、過去実況の再生窓。`page` で見分けます）の警告・エラーと、`auto-refresh`（自動更新）・`comment-overlay`（コメント実況）の出来事。1行1件のJSONです。2MBを超えると `debug-events.old.jsonl` へ移し、1世代だけ残します
 - `chlens.log`: Rust側の警告・エラー。429を受けたホストと待ち時間もここに残ります
 
 ```powershell
