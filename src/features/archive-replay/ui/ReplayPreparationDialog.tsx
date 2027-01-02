@@ -3,14 +3,11 @@ import "./ReplayPreparationDialog.css";
 import { useEffect, useRef, useState } from "react";
 import { createLogger } from "src/app/logger";
 import {
-  fetchEdgeArchive,
-  fetchEdgeCurrentThreads,
-} from "src/features/archive-replay/browser/edge-archive-source";
+  findReplayThreads,
+  isLikelyReplayThread,
+} from "src/features/archive-replay/browser/find-replay-threads";
 import { parseArchiveReplayStartInput } from "src/features/archive-replay/domain/archive-replay";
-import {
-  collectThreadCandidates,
-  defaultCollectionQuery,
-} from "src/features/archive-replay/domain/thread-collection/candidate-matching";
+import { defaultCollectionQuery } from "src/features/archive-replay/domain/thread-collection/candidate-matching";
 import { collectionWindowFromSeed } from "src/features/archive-replay/domain/thread-collection/collection-window";
 import {
   DEFAULT_THREAD_COLLECTION_PARAMS,
@@ -80,58 +77,25 @@ export function ReplayPreparationDialog({
     const abortController = new AbortController();
     searchAbortRef.current = abortController;
     try {
-      const [archive, current] = await Promise.allSettled([
-        fetchEdgeArchive(query, startAt / 1000, endAt / 1000, {
-          signal: abortController.signal,
-          onPage: () => setReadPages((current) => current + 1),
-        }),
-        fetchEdgeCurrentThreads(),
-      ]);
-      if (abortController.signal.aborted) return;
-      const notices: string[] = [];
-      if (archive.status === "rejected") {
-        logger.error("過去ログ索引の取得に失敗しました", archive.reason);
-        notices.push("過去ログ索引を取得できませんでした。");
-      } else {
-        notices.push(...archive.value.failures);
-        if (archive.value.matchingTruncated)
-          notices.push(
-            "検索語に一致するスレが多いため一部のみ表示しています。日時を絞ってください。",
-          );
-        if (archive.value.broadTruncated)
-          notices.push(
-            "続きの可能性があるスレは一部のみ調べました。日時を絞ると他にも見つかる場合があります。",
-          );
-      }
-      if (current.status === "rejected") {
-        logger.error("現行スレ一覧の取得に失敗しました", current.reason);
-        notices.push("現行スレ一覧を取得できませんでした。");
-      }
-      const listings = [
-        ...(archive.status === "fulfilled" ? archive.value.threads : []),
-        ...(current.status === "fulfilled" ? current.value : []),
-      ];
-      const result = collectThreadCandidates(
-        listings,
+      const { candidates: found, notices } = await findReplayThreads(
         query,
         // 入力は分単位なので、終了分の59秒までを検索対象に含める。
         { startSeconds: startAt / 1000, endSeconds: endAt / 1000 + 59 },
-        DEFAULT_THREAD_COLLECTION_PARAMS,
-        seed,
+        {
+          seed,
+          signal: abortController.signal,
+          onPage: () => setReadPages((current) => current + 1),
+        },
       );
-      setCandidates(result);
+      setCandidates(found);
       setSelected(
-        new Set(
-          result
-            .filter(
-              (item) => item.score >= DEFAULT_THREAD_COLLECTION_PARAMS.defaultCheckedThreshold,
-            )
-            .map((item) => item.listing.threadUrl),
-        ),
+        new Set(found.filter(isLikelyReplayThread).map((item) => item.listing.threadUrl)),
       );
       setMessages(notices);
       setSearched(true);
     } catch (error) {
+      // 画面を閉じて中止した検索は、失敗として扱わない。
+      if (abortController.signal.aborted) return;
       logger.error("候補の判定に失敗しました", error);
       setMessages(["候補を判定できませんでした。条件を確認してやり直してください。"]);
     } finally {
