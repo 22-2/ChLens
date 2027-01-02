@@ -10,7 +10,10 @@ import { isRateLimited, resetRateLimitsForTest } from "src/app/platform/rate-lim
 import { fetchTauriBinary, TauriHttpClient } from "./HttpClient";
 
 describe("Tauri共有HTTPトランスポート", () => {
-  beforeEach(() => invokeMock.mockReset());
+  beforeEach(() => {
+    // 値として返すと後片付けの関数とみなされ、失敗を返すモックがテストの後に呼ばれる。
+    invokeMock.mockReset();
+  });
 
   it("別ウィンドウからも共有Rustコマンドへ要求を渡す", async () => {
     invokeMock.mockResolvedValue({
@@ -44,6 +47,14 @@ describe("Tauri共有HTTPトランスポート", () => {
       }),
     );
     expect(results[0]?.body).toBe("応答");
+  });
+
+  it("Rust側から文字列で届いた失敗を、理由の読めるErrorにする", async () => {
+    invokeMock.mockRejectedValue("HTTP通信に失敗しました: 架空の理由");
+    const url = "https://example.com/";
+    // toThrowは文字列のままの失敗を通さないので、Errorになったことも確かめられる。
+    await expect(TauriHttpClient.fetch(url)).rejects.toThrow("架空の理由");
+    await expect(fetchTauriBinary(url)).rejects.toThrow("架空の理由");
   });
 
   it("バイナリ応答をArrayBufferへ戻す", async () => {

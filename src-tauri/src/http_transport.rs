@@ -17,6 +17,19 @@ const FAILURE_BACKOFF_MAX: Duration = Duration::from_secs(30);
 const MAX_RETRY_AFTER: Duration = Duration::from_millis(2_147_000_000);
 const HTTP_USER_AGENT: &str = "http/2.8.0";
 
+/// reqwestのエラーは「要求を送れなかった」としか表示しないため、名前解決の失敗や
+/// 時間切れなどの原因をたどって続ける。
+fn describe_error(error: &dyn std::error::Error) -> String {
+  let mut message = error.to_string();
+  let mut source = error.source();
+  while let Some(cause) = source {
+    message.push_str(": ");
+    message.push_str(&cause.to_string());
+    source = cause.source();
+  }
+  message
+}
+
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct HttpRequest {
@@ -229,7 +242,7 @@ impl HttpTransportState {
     builder
       .send()
       .await
-      .map_err(|error| format!("HTTP通信に失敗しました: {error}"))
+      .map_err(|error| format!("HTTP通信に失敗しました: {}", describe_error(&error)))
   }
 
   fn record_response(&self, host: &str, response: &HttpResponse) {
@@ -404,7 +417,7 @@ async fn response_to_http_response(response: Response) -> Result<HttpResponse, S
   let body = response
     .bytes()
     .await
-    .map_err(|error| format!("HTTP応答を読み込めませんでした: {error}"))?
+    .map_err(|error| format!("HTTP応答を読み込めませんでした: {}", describe_error(&error)))?
     .to_vec();
   Ok(HttpResponse {
     status,

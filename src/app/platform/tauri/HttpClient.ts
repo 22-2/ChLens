@@ -33,22 +33,30 @@ function decodeText(bytes: Uint8Array, mimeType: string | undefined): string {
   }
 }
 
+/**
+ * Rust側の失敗は文字列で届く。呼び出し側は `instanceof Error` で理由を読むため、Errorへそろえる。
+ * そろえないと、画面には理由のない定型文だけが出る。
+ */
+async function invokeRequest(request: Record<string, unknown>): Promise<SharedHttpResponse> {
+  try {
+    return await invoke<SharedHttpResponse>("shared_http_request", { request });
+  } catch (error) {
+    throw error instanceof Error ? error : new Error(String(error), { cause: error });
+  }
+}
+
 async function request(url: string, options: HttpRequestOptions = {}): Promise<SharedHttpResponse> {
-  const response = await invoke<SharedHttpResponse>("shared_http_request", {
-    request: {
-      url,
-      method: options.method,
-      headers: options.headers,
-      body: typeof options.body === "string" ? options.body : undefined,
-      bodyBase64:
-        options.body instanceof ArrayBuffer
-          ? encodeBase64(new Uint8Array(options.body))
-          : undefined,
-      timeout: options.timeout,
-      mimeType: options.mimeType,
-      // Rust側からは設定を読めないため、このウィンドウで選んだ方針を要求に添える。
-      httpsMode: options.httpsMode ?? getHttpsMode(),
-    },
+  const response = await invokeRequest({
+    url,
+    method: options.method,
+    headers: options.headers,
+    body: typeof options.body === "string" ? options.body : undefined,
+    bodyBase64:
+      options.body instanceof ArrayBuffer ? encodeBase64(new Uint8Array(options.body)) : undefined,
+    timeout: options.timeout,
+    mimeType: options.mimeType,
+    // Rust側からは設定を読めないため、このウィンドウで選んだ方針を要求に添える。
+    httpsMode: options.httpsMode ?? getHttpsMode(),
   });
   recordRateLimit(url, response);
   return response;

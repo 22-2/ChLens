@@ -670,3 +670,30 @@ fn 自動では_httpのurlを_httpsへ切り替えずに取得する() {
   assert!(request.starts_with("GET /resource HTTP/1.1"));
   assert_eq!(response.status, 200);
 }
+
+#[test]
+fn 通信の失敗は原因をたどって伝える() {
+  #[derive(Debug)]
+  struct Failure(&'static str, Option<Box<Failure>>);
+  impl std::fmt::Display for Failure {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+      formatter.write_str(self.0)
+    }
+  }
+  impl std::error::Error for Failure {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+      self.1.as_deref().map(|cause| cause as _)
+    }
+  }
+  let error = Failure(
+    "送信に失敗",
+    Some(Box::new(Failure(
+      "接続に失敗",
+      Some(Box::new(Failure("名前を解決できない", None))),
+    ))),
+  );
+  assert_eq!(
+    describe_error(&error),
+    "送信に失敗: 接続に失敗: 名前を解決できない"
+  );
+}
