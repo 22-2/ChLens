@@ -82,6 +82,7 @@ export async function prepareReplay(
   }
 
   onStage?.("threads");
+  const notices = new Set<string>();
   for (const slot of slots.slice(0, MAX_SLOTS)) {
     const found = await findSlotThreads(slot, name, work, signal);
     if (found.threads.length > 0) {
@@ -98,12 +99,17 @@ export async function prepareReplay(
         },
       };
     }
+    for (const notice of found.notices) notices.add(notice);
     // 索引を読めないまま次の放送を探すと、断られた相手へ要求を重ねることになる。
     if (found.archiveFailed) return { status: "not-found", message: found.notices.join("") };
   }
   return {
     status: "not-found",
-    message: `「${work.title}」第${episode}話の実況スレが見つかりません。スレ名に使われる略称で試すか、「過去スレを検索」で探してください。`,
+    message: [
+      `「${work.title}」第${episode}話の実況スレが見つかりません。スレ名に使われる略称で試すか、「過去スレを検索」で探してください。`,
+      // 一部を調べられなかっただけのときに、スレがないと受け取られないようにする。
+      ...notices,
+    ].join(""),
   };
 }
 

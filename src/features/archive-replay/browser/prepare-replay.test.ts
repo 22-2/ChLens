@@ -142,6 +142,16 @@ describe("作品名と話数からの準備", () => {
     expect(sources.archive).toHaveBeenCalledTimes(1);
   });
 
+  it("現行スレ一覧だけ読めずに見つからなければ、そのことも伝える", async () => {
+    sources.current.mockRejectedValue(new Error("架空の通信失敗"));
+    await expect(prepareReplay({ name: "架空アニメ", episode: 4 })).resolves.toMatchObject({
+      status: "not-found",
+      message: expect.stringMatching(
+        /実況スレが見つかりません。.*現行スレ一覧を取得できませんでした。$/,
+      ),
+    });
+  });
+
   it("中止したら、その理由で失敗する", async () => {
     const controller = new AbortController();
     sources.archive.mockImplementation(async () => {
