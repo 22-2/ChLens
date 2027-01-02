@@ -182,6 +182,25 @@ describe("PopupResCard", () => {
     fireEvent.click(container.querySelector(".res__body")!);
     expect(onOpenRootReplyTree).toHaveBeenCalledWith(10, expect.anything());
   });
+  it("ポップアップでも1番と同日・同じIDのレスにスレ主バッジを表示する", () => {
+    const first = { ...BASE_RES, num: 1, id: "starter" };
+    const reply = { ...BASE_RES, id: "starter" };
+    const { container } = render(
+      <PopupResCard
+        res={reply}
+        resMap={new Map([[1, first]])}
+        messageProtocol="https:"
+        anchorPreviewDepth={0}
+        onUrlClick={() => {}}
+        onUrlContextMenu={() => {}}
+        onIdLinkClick={() => {}}
+        onAnchorClick={() => {}}
+        onAnchorHover={() => {}}
+        onAnchorLeave={() => {}}
+      />,
+    );
+    expect(container.querySelector(".res__badge--starter")).toHaveTextContent("スレ主");
+  });
   it("ポップアップ内でも自分レスと自分への返信バッヂを表示する", () => {
     const { container } = render(
       <PopupResCard

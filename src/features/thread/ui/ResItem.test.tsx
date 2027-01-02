@@ -131,6 +131,20 @@ describe("ResItem", () => {
     fireEvent.click(container.querySelector(".res__body")!);
     expect(onOpenRootReplyTree).not.toHaveBeenCalled();
   });
+  it("1番と同日・同じIDのレスにスレ主バッジを表示する", () => {
+    const first = { ...BASE_RES, id: "starter" };
+    const reply = { ...first, num: 2, date: "2026/04/22 18:00:00" };
+    const { container } = renderNgRes(reply, { resMap: new Map([[1, first]]) });
+    expect(container.querySelector(".res__badge--starter")).toHaveTextContent("スレ主");
+  });
+  it("コンパクト表示では、ほかに印のない1番でも本文の右上にスレ主バッジを表示する", () => {
+    // IDも返信もない1番は、スレ主バッジだけで右上の欄を出す必要がある。
+    const { container } = renderNgRes({ ...BASE_RES, id: undefined }, { compact: true });
+    expect(container.querySelector(".res__main-meta .res__badge--starter")).toHaveTextContent(
+      "スレ主",
+    );
+    expect(container.querySelector(".res__header .res__badge--starter")).toBeNull();
+  });
   it("取得済みレスで1回のIDだけ卵を表示する", () => {
     const single = renderNgRes({ ...BASE_RES, id: "example-id" }, { idCount: 1 });
     expect(screen.getByRole("img", { name: "単発ID" })).toHaveAttribute(

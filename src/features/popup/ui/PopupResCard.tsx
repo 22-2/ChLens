@@ -20,6 +20,7 @@ import { resolveNgDisplayMode } from "src/view/browser/utils/ng-display-mode";
 import { getReplyHeatLevel } from "src/view/browser/utils/reply-heat";
 import { shouldOpenReplyTreeOnTap } from "src/view/browser/utils/reply-tap";
 import { decodeResponseHtml } from "src/view/browser/utils/response-format";
+import { isThreadStarter } from "src/view/browser/utils/thread-starter";
 
 export const PopupResCard: React.FC<StaticResCardProps> = React.memo(
   ({
@@ -174,6 +175,9 @@ export const PopupResCard: React.FC<StaticResCardProps> = React.memo(
           <span className={resNumClassName}>{res.num}</span>
           <span className="res__name" dangerouslySetInnerHTML={nameMarkup} />
           {/* 変更理由: ポップアップにも同じスレッドの返信関係を渡し、本文表示との認識を揃える。 */}
+          {isThreadStarter(res, resMap?.get(1)) ? (
+            <span className="res__badge res__badge--starter">スレ主</span>
+          ) : null}
           {isOwn ? <span className="res__badge res__badge--own">自分</span> : null}
           {isReplyToOwn ? <span className="res__badge res__badge--reply-to-own">返信</span> : null}
           {isNgMatched ? <NgBadge result={res.ng} /> : null}

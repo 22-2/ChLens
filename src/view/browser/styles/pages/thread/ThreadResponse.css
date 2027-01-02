@@ -114,6 +114,13 @@
   letter-spacing: 0.02em;
 }
 
+/* 自分レスや返信と同時に付いても区別できるよう、スレ主は枠線で示す。 */
+.res__badge--starter {
+  border: var(--sys-border-width-thin) solid var(--sys-color-accent);
+  background: var(--sys-color-surface);
+  color: var(--sys-color-accent);
+}
+
 .res__badge--own {
   /* A solid blue badge keeps the owner marker legible without a row background. */
   border: 1px solid transparent;

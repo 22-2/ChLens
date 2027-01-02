@@ -36,6 +36,7 @@ import {
   type SearchOptions,
 } from "src/view/browser/utils/search-normalize";
 import type { ThreadHighlightMatchers } from "src/view/browser/utils/thread-query";
+import { isThreadStarter } from "src/view/browser/utils/thread-starter";
 
 const SEARCH_MATCH_CLASS = "res__search-match";
 const FIND_MATCH_CLASS = "res__find-match";
@@ -275,8 +276,10 @@ export const ResItem: React.FC<ResItemProps> = React.memo(
       </span>
     );
 
+    const isStarter = isThreadStarter(res, resMap?.get(1));
     const badges = (
       <>
+        {isStarter ? <span className="res__badge res__badge--starter">スレ主</span> : null}
         {isOwn ? <span className="res__badge res__badge--own">自分</span> : null}
         {isReplyToOwn ? <span className="res__badge res__badge--reply-to-own">返信</span> : null}
         {isNgMatched ? <NgBadge result={res.ng} /> : null}
@@ -376,7 +379,13 @@ export const ResItem: React.FC<ResItemProps> = React.memo(
         <ResMain
           compact={compact}
           meta={
-            compact && (isOwn || isReplyToOwn || isNgMatched || idElement || replyCountElement) ? (
+            compact &&
+            (isStarter ||
+              isOwn ||
+              isReplyToOwn ||
+              isNgMatched ||
+              idElement ||
+              replyCountElement) ? (
               <div className="res__main-meta">
                 {badges}
                 {/* 右端に置くと、返信がないレスでも場所を空けないとIDがそろわず本文が狭くなるため、IDの左に置く。 */}

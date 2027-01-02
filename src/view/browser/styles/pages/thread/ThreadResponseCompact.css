@@ -73,6 +73,12 @@
   padding-block: 0;
 }
 
+/* 上で上下の枠線を消すと、枠線だけで示すスレ主は左右の線しか残らない。高さを変えない内側の影で囲む。 */
+.res__main-meta .res__badge--starter {
+  border-color: transparent;
+  box-shadow: inset 0 0 0 var(--sys-border-width-thin) var(--sys-color-accent);
+}
+
 .res__main-meta .res__ng-hide {
   margin: 0;
 }
