@@ -22,6 +22,8 @@ export interface FoundReplayThreads {
   candidates: ThreadCollectionCandidate[];
   /** 一部を調べられなかったときの、利用者向けの説明。 */
   notices: string[];
+  /** 過去ログ索引を読めなかったか。候補がないことと、調べられなかったことを区別する。 */
+  archiveFailed: boolean;
 }
 
 /** 題名と時間の範囲から実況スレの候補を探す。中止されたらsignalのreasonで失敗する。 */
@@ -65,6 +67,7 @@ export async function findReplayThreads(
       seed,
     ),
     notices,
+    archiveFailed: archive.status === "rejected" || archive.value.failures.length > 0,
   };
 }
 
