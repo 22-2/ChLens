@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createLogger } from "src/app/logger";
 import { isTauriRuntime } from "src/app/platform/runtime";
 import { loadReplayThreads } from "src/features/archive-replay/browser/load-replay-threads";
+import type { PreparedReplay } from "src/features/archive-replay/browser/prepare-replay";
 import type { RequestPacer } from "src/features/archive-replay/browser/request-pacer";
 import { publishOverlaySeek } from "src/features/archive-replay/browser/seek-overlay";
 import { useCmDictionary } from "src/features/archive-replay/browser/use-cm-dictionary";
@@ -12,6 +13,7 @@ import { useCmSegments } from "src/features/archive-replay/browser/use-cm-segmen
 import { useMainThreadPublisher } from "src/features/archive-replay/browser/use-main-thread-publisher";
 import { useProgramMarkers } from "src/features/archive-replay/browser/use-program-markers";
 import { useReplayMoveHistory } from "src/features/archive-replay/browser/use-replay-move-history";
+import { useReplayPreparation } from "src/features/archive-replay/browser/use-replay-preparation";
 import { useReplaySyncAnchors } from "src/features/archive-replay/browser/use-replay-sync-anchors";
 import { useSyncConstraints } from "src/features/archive-replay/browser/use-sync-constraints";
 import { DEFAULT_CM_ESTIMATION_PARAMS } from "src/features/archive-replay/domain/cm-estimation/types";
@@ -23,10 +25,13 @@ import {
   detectThreadGaps,
   type ThreadTimeRange,
 } from "src/features/archive-replay/domain/thread-collection/gap-detection";
+import type { ThreadCollectionCandidate } from "src/features/archive-replay/domain/thread-collection/types";
 import {
   createReplaySessionId,
   describeLoadProblems,
+  findEarliestPostTime,
   formatReplayClock,
+  getThreadTimeRanges,
   projectThreadComments,
   resolveArchiveReplayThreadSelection,
 } from "src/features/archive-replay/ui/archive-replay-window-helpers";
@@ -42,7 +47,6 @@ import {
   createArchiveReplayTimeline,
   getArchiveReplaySeekPosition,
   parseArchiveReplayStartInput,
-  parseArchiveReplayTimestamp,
 } from "../domain";
 import {
   type ArchiveReplayMainThreadRequest,
@@ -62,6 +66,7 @@ import { MainThreadControls } from "./MainThreadControls";
 import { ProgramMarkerControls } from "./ProgramMarkerControls";
 import { ReplayLoadStatus, ReplayLoadSummary } from "./ReplayLoadSummary";
 import { formatCollectionInput, ReplayPreparationDialog } from "./ReplayPreparationDialog";
+import { ReplayQuickPreparation } from "./ReplayQuickPreparation";
 import { ReplayTransportControls } from "./ReplayTransportControls";
 
 const logger = createLogger("archive-replay");
@@ -80,6 +85,16 @@ interface LoadedArchiveReplayData {
   threadTitles: Readonly<Record<string, string>>;
   titles: readonly string[];
   gaps: readonly ThreadTimeRange[];
+  /** 作品名と話数から準備したときに分かっている、ニコニコ実況の局。 */
+  channelId?: string;
+}
+
+/** 読み込みの条件。入力欄と同じ書式で受け取る。 */
+interface ReplayLoadInput {
+  urls: string;
+  startInput: string;
+  durationMinutes: string;
+  channelId?: string;
 }
 
 const DEFAULT_DURATION_MINUTES = "30";
@@ -149,7 +164,11 @@ export function ArchiveReplayWindow({
     knowledge: cmDictionary.dictionary.knowledge,
   });
   const { segments: cmSegments, activityCounts } = cm;
-  const programMarkers = useProgramMarkers(loadedReplay?.timeline, loadedReplay?.titles);
+  const programMarkers = useProgramMarkers(
+    loadedReplay?.timeline,
+    loadedReplay?.titles,
+    loadedReplay?.channelId,
+  );
   const [playing, setPlaying] = useState(false);
   const playingRef = useRef(false);
   const [loading, setLoading] = useState(false);
@@ -285,117 +304,134 @@ export function ArchiveReplayWindow({
     return ready;
   }, [archiveReplayEventBus, loadedReplay, overlayPlatform]);
 
-  const load = useCallback(async () => {
-    const requestedStartAt = startInput ? parseArchiveReplayStartInput(startInput) : null;
-    const parsedDurationMinutes = Number(durationMinutes);
-    const inputUrls = [
-      ...new Set(
-        urls
-          .split(/\r?\n/)
-          .map((url) => url.trim())
-          .filter(Boolean),
-      ),
-    ];
+  const load = useCallback(
+    async ({ urls, startInput, durationMinutes, channelId }: ReplayLoadInput) => {
+      const requestedStartAt = startInput ? parseArchiveReplayStartInput(startInput) : null;
+      const parsedDurationMinutes = Number(durationMinutes);
+      const inputUrls = [
+        ...new Set(
+          urls
+            .split(/\r?\n/)
+            .map((url) => url.trim())
+            .filter(Boolean),
+        ),
+      ];
 
-    if (startInput && requestedStartAt === null) {
-      setError("開始日時を確認してください（日本時間）");
-      return;
-    }
-    if (!Number.isFinite(parsedDurationMinutes) || parsedDurationMinutes <= 0) {
-      setError("再生時間は1分以上で入力してください");
-      return;
-    }
-    if (inputUrls.length === 0) {
-      setError("実況スレッドURLを1件以上入力してください");
-      return;
-    }
+      if (startInput && requestedStartAt === null) {
+        setError("開始日時を確認してください（日本時間）");
+        return;
+      }
+      if (!Number.isFinite(parsedDurationMinutes) || parsedDurationMinutes <= 0) {
+        setError("再生時間は1分以上で入力してください");
+        return;
+      }
+      if (inputUrls.length === 0) {
+        setError("実況スレッドURLを1件以上入力してください");
+        return;
+      }
 
-    setLoading(true);
-    setError(null);
-    resetPlayback();
-    setLoadProgress({ processed: 0, total: inputUrls.length });
-    const abortController = new AbortController();
-    loadAbortRef.current = abortController;
+      setLoading(true);
+      setError(null);
+      resetPlayback();
+      setLoadProgress({ processed: 0, total: inputUrls.length });
+      const abortController = new AbortController();
+      loadAbortRef.current = abortController;
 
-    try {
-      const result = await loadReplayThreads(inputUrls, {
-        signal: abortController.signal,
-        expectedResCounts: expectedResCountsRef.current,
-        onProgress: (processed) => setLoadProgress({ processed, total: inputUrls.length }),
-        pacer: threadPacer,
-      });
-      // 窓を閉じた後に結果を反映すると、見えない窓からOverlayが再表示される。
-      if (abortController.signal.reason === WINDOW_CLOSED) return;
-      setLoadProblems(describeLoadProblems(result));
-      for (const { threadUrl, thread, staleReason } of result.threads) {
-        if (thread.expired && staleReason === undefined) {
-          expectedResCountsRef.current.set(threadUrl, thread.res.length);
+      try {
+        const result = await loadReplayThreads(inputUrls, {
+          signal: abortController.signal,
+          expectedResCounts: expectedResCountsRef.current,
+          onProgress: (processed) => setLoadProgress({ processed, total: inputUrls.length }),
+          pacer: threadPacer,
+        });
+        // 窓を閉じた後に結果を反映すると、見えない窓からOverlayが再表示される。
+        if (abortController.signal.reason === WINDOW_CLOSED) return;
+        setLoadProblems(describeLoadProblems(result));
+        for (const { threadUrl, thread, staleReason } of result.threads) {
+          if (thread.expired && staleReason === undefined) {
+            expectedResCountsRef.current.set(threadUrl, thread.res.length);
+          }
         }
-      }
-      const loadedThreads = result.threads.map(({ threadUrl, thread }) => ({
-        source: { threadUrl, comments: projectThreadComments(thread) },
-        title: thread.title?.trim() || threadUrl,
-      }));
-      if (loadedThreads.length === 0) {
-        throw new Error("取得できたスレッドがありません");
-      }
+        const loadedThreads = result.threads.map(({ threadUrl, thread }) => ({
+          source: { threadUrl, comments: projectThreadComments(thread) },
+          title: thread.title?.trim() || threadUrl,
+        }));
+        if (loadedThreads.length === 0) {
+          throw new Error("取得できたスレッドがありません");
+        }
 
-      // 毎回の日付入力を省けるよう、未指定なら取得結果の最初の投稿を開始候補にする。
-      // 自動判定ではなくログの最古時刻なので、必要なら後から日時欄で明示的に調整できる。
-      const startAt =
-        requestedStartAt ??
-        loadedThreads.reduce<number | null>(
-          (earliest, item) =>
-            item.source.comments.reduce<number | null>((candidate, comment) => {
-              const timestamp = parseArchiveReplayTimestamp(comment.date ?? "");
-              return timestamp === null
-                ? candidate
-                : candidate === null
-                  ? timestamp
-                  : Math.min(candidate, timestamp);
-            }, earliest),
-          null,
-        );
-      if (startAt === null) {
-        throw new Error(
-          "投稿日時を読み取れるレスがありません。開始日時と取得したログを確認してください",
-        );
-      }
+        // 毎回の日付入力を省けるよう、未指定なら取得結果の最初の投稿を開始候補にする。
+        // 自動判定ではなくログの最古時刻なので、必要なら後から日時欄で明示的に調整できる。
+        const sources = loadedThreads.map(({ source }) => source);
+        const startAt = requestedStartAt ?? findEarliestPostTime(sources);
+        if (startAt === null) {
+          throw new Error(
+            "投稿日時を読み取れるレスがありません。開始日時と取得したログを確認してください",
+          );
+        }
 
-      const timeline = createArchiveReplayTimeline(
-        loadedThreads.map(({ source }) => source),
-        {
+        const timeline = createArchiveReplayTimeline(sources, {
           startAt,
           durationSeconds: parsedDurationMinutes * 60,
-        },
-      );
-      const ranges = loadedThreads.flatMap(({ source }) => {
-        let first = Infinity;
-        let last = -Infinity;
-        for (const comment of source.comments) {
-          const timestamp = parseArchiveReplayTimestamp(comment.date ?? "");
-          if (timestamp === null) continue;
-          first = Math.min(first, timestamp / 1000);
-          last = Math.max(last, timestamp / 1000);
-        }
-        return Number.isFinite(first) ? [{ startSeconds: first, endSeconds: last }] : [];
-      });
-      setLoadedReplay({
-        timeline,
-        gaps: detectThreadGaps(ranges, 120),
-        threadTitles: Object.fromEntries(
-          loadedThreads.map(({ source, title }) => [source.threadUrl, title]),
-        ),
-        titles: loadedThreads.map(({ title }) => title),
-      });
-    } catch (loadError: unknown) {
-      logger.error("過去ログの読み込みに失敗しました", loadError);
-      setError(loadError instanceof Error ? loadError.message : "スレッドの取得に失敗しました");
-    } finally {
-      loadAbortRef.current = null;
-      setLoading(false);
+        });
+        setLoadedReplay({
+          timeline,
+          gaps: detectThreadGaps(getThreadTimeRanges(sources), 120),
+          threadTitles: Object.fromEntries(
+            loadedThreads.map(({ source, title }) => [source.threadUrl, title]),
+          ),
+          titles: loadedThreads.map(({ title }) => title),
+          channelId,
+        });
+      } catch (loadError: unknown) {
+        logger.error("過去ログの読み込みに失敗しました", loadError);
+        setError(loadError instanceof Error ? loadError.message : "スレッドの取得に失敗しました");
+      } finally {
+        loadAbortRef.current = null;
+        setLoading(false);
+      }
+    },
+    [resetPlayback, threadPacer],
+  );
+
+  /** 索引に載っている件数を控える。実際に読めた件数の方が確かなので、記録済みの値は上書きしない。 */
+  const rememberResponseCounts = useCallback((items: readonly ThreadCollectionCandidate[]) => {
+    for (const { listing } of items) {
+      if (
+        listing.responseCount !== undefined &&
+        !expectedResCountsRef.current.has(listing.threadUrl)
+      ) {
+        expectedResCountsRef.current.set(listing.threadUrl, listing.responseCount);
+      }
     }
-  }, [durationMinutes, resetPlayback, startInput, threadPacer, urls]);
+  }, []);
+
+  /** 準備した内容を入力欄にも入れ、利用者がスレや時刻を直して読み込み直せるようにする。 */
+  const loadPrepared = useCallback(
+    ({ work, channelId, startAt, durationSeconds, threads }: PreparedReplay) => {
+      const input = {
+        urls: threads.map(({ listing }) => listing.threadUrl).join("\n"),
+        startInput: formatCollectionInput(startAt / 1_000),
+        durationMinutes: String(durationSeconds / 60),
+        channelId,
+      };
+      rememberResponseCounts(threads);
+      setUrls(input.urls);
+      setStartInput(input.startInput);
+      setDurationMinutes(input.durationMinutes);
+      setPreparationQuery(work.title);
+      void load(input);
+    },
+    [load, rememberResponseCounts],
+  );
+  const preparation = useReplayPreparation(loadPrepared);
+  const { cancel: cancelPreparation } = preparation;
+  const preparedReplay = preparation.state.status === "ready" ? preparation.state.replay : null;
+  // 準備した放送のままスレだけを選び直したときは、局を選び直さずに目印も出す。
+  const inputChannelId =
+    preparedReplay && formatCollectionInput(preparedReplay.startAt / 1_000) === startInput
+      ? preparedReplay.channelId
+      : undefined;
 
   useEffect(() => () => loadAbortRef.current?.abort(WINDOW_CLOSED), []);
 
@@ -681,6 +717,7 @@ export function ArchiveReplayWindow({
 
   const closeWindow = useCallback(() => {
     loadAbortRef.current?.abort(WINDOW_CLOSED);
+    cancelPreparation();
     setPlaying(false);
     stopOverlay();
     void overlayPlatform.hide().catch((hideError: unknown) => {
@@ -689,7 +726,7 @@ export function ArchiveReplayWindow({
     void hideArchiveReplayWindow().catch((hideError: unknown) => {
       logger.error("再生窓の非表示に失敗しました", hideError);
     });
-  }, [overlayPlatform, stopOverlay]);
+  }, [cancelPreparation, overlayPlatform, stopOverlay]);
 
   useEffect(() => {
     closeWindowRef.current = closeWindow;
@@ -747,11 +784,13 @@ export function ArchiveReplayWindow({
         </Button>
       </header>
 
+      <ReplayQuickPreparation controller={preparation} disabled={loading} />
+
       <form
         className="archive-replay-window__form"
         onSubmit={(event) => {
           event.preventDefault();
-          void load();
+          void load({ urls, startInput, durationMinutes, channelId: inputChannelId });
         }}
       >
         <Button
@@ -808,7 +847,11 @@ export function ArchiveReplayWindow({
               onChange={(event) => setReplayRateInput(event.currentTarget.value)}
             />
           </label>
-          <Button type="submit" loading={loading} disabled={!urls.trim()}>
+          <Button
+            type="submit"
+            loading={loading}
+            disabled={!urls.trim() || preparation.state.status === "running"}
+          >
             スレ一覧を読み込む
           </Button>
           {loading ? (
@@ -846,15 +889,7 @@ export function ArchiveReplayWindow({
           onClose={() => setPreparing(false)}
           onApply={(items, query) => {
             const selectedUrls = items.map((item) => item.listing.threadUrl);
-            for (const { listing } of items) {
-              // 実際に読めた件数の方が確かなので、記録済みの値は索引の件数で上書きしない。
-              if (
-                listing.responseCount !== undefined &&
-                !expectedResCountsRef.current.has(listing.threadUrl)
-              ) {
-                expectedResCountsRef.current.set(listing.threadUrl, listing.responseCount);
-              }
-            }
+            rememberResponseCounts(items);
             setUrls(
               preparationRange
                 ? [...new Set([...urls.split(/\r?\n/).filter(Boolean), ...selectedUrls])].join("\n")

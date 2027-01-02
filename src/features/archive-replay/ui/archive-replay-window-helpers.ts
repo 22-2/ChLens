@@ -5,7 +5,12 @@ import type { CommentCandidate } from "src/features/comment-overlay/domain";
 import { projectCommentResponse } from "src/features/comment-overlay/domain";
 import type { IThreadDetail } from "src/service-container/interfaces";
 
-import { type ArchiveReplayTimeline } from "../domain";
+import {
+  type ArchiveReplaySource,
+  type ArchiveReplayTimeline,
+  parseArchiveReplayTimestamp,
+} from "../domain";
+import type { ThreadTimeRange } from "../domain/thread-collection/gap-detection";
 
 export interface ArchiveReplayThreadSelection {
   threadUrl: string;
@@ -88,6 +93,30 @@ export function resolveArchiveReplayThreadSelection(
     title: threadTitles[selected.sourceThreadUrl] ?? selected.sourceThreadUrl,
   };
 }
+function readPostTimes(source: ArchiveReplaySource): number[] {
+  return source.comments.flatMap(({ date }) => parseArchiveReplayTimestamp(date ?? "") ?? []);
+}
+
+/** 読み込んだログの最初の投稿時刻（epochミリ秒）。読み取れる日時がなければnull。 */
+export function findEarliestPostTime(sources: readonly ArchiveReplaySource[]): number | null {
+  const earliest = sources.flatMap(readPostTimes).reduce((a, b) => Math.min(a, b), Infinity);
+  return Number.isFinite(earliest) ? earliest : null;
+}
+
+/** 各スレの最初と最後の投稿時刻。日時を読み取れないスレは除く。 */
+export function getThreadTimeRanges(sources: readonly ArchiveReplaySource[]): ThreadTimeRange[] {
+  return sources.flatMap((source) => {
+    const seconds = readPostTimes(source).map((time) => time / 1_000);
+    if (seconds.length === 0) return [];
+    return [
+      {
+        startSeconds: seconds.reduce((a, b) => Math.min(a, b)),
+        endSeconds: seconds.reduce((a, b) => Math.max(a, b)),
+      },
+    ];
+  });
+}
+
 /** 読み込めなかったスレを、理由と次にできることが分かる文にする。 */
 export function describeLoadProblems({
   threads,

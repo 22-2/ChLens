@@ -11,6 +11,13 @@ import { ArchiveReplayWindow } from "./ArchiveReplayWindow";
 const getThreadMock = vi.hoisted(() => vi.fn());
 const mainThreadSyncPublisher = vi.hoisted(() => vi.fn<() => Promise<void>>());
 const loadCmEpisodesMock = vi.hoisted(() => vi.fn());
+const preparationSources = vi.hoisted(() => ({
+  works: vi.fn(),
+  broadcasts: vi.fn(),
+  archive: vi.fn(),
+  current: vi.fn(),
+  markers: vi.fn(),
+}));
 const openReplayWindowMock = vi.hoisted(() => vi.fn<() => Promise<void>>());
 
 // 窓の表示はTauriの窓に依存するため、表示の要求だけを確認する。
@@ -20,8 +27,15 @@ vi.mock("../platform", async (importOriginal) => ({
 }));
 
 vi.mock("src/features/archive-replay/browser/edge-archive-source", () => ({
-  fetchEdgeArchive: vi.fn(),
-  fetchEdgeCurrentThreads: vi.fn(),
+  fetchEdgeArchive: preparationSources.archive,
+  fetchEdgeCurrentThreads: preparationSources.current,
+}));
+vi.mock("src/features/archive-replay/browser/syoboi-source", () => ({
+  searchSyoboiWorks: preparationSources.works,
+  fetchSyoboiBroadcasts: preparationSources.broadcasts,
+}));
+vi.mock("src/features/archive-replay/browser/jikkyo-marker-source", () => ({
+  loadJikkyoMarkerLog: preparationSources.markers,
 }));
 
 // jsdomにはIndexedDBがないため、確認済みの回の保存先だけを差し替える。
@@ -86,6 +100,101 @@ describe("過去実況再生ウィンドウ", () => {
         },
       ],
     });
+  });
+
+  it("番組名と話数から、作品を選び、スレの読み込みと目印まで続けて準備する", async () => {
+    const startAt = Date.parse("2026-09-16T23:30:00+09:00");
+    const work = (id: string, title: string) => ({ id, title, shortTitle: "", isSeries: true });
+    const threadOf = (seconds: number, title: string) => ({
+      threadUrl: `https://example.com/test/read.cgi/example/${startAt / 1_000 + seconds}/`,
+      title,
+      createdAtSeconds: startAt / 1_000 + seconds,
+    });
+    preparationSources.works.mockResolvedValue([
+      work("1", "架空の実況"),
+      work("2", "架空の実況(第2期)"),
+    ]);
+    preparationSources.broadcasts.mockResolvedValue([
+      { channelId: 3, startAt, endAt: startAt + 1_800_000, isRerun: false },
+    ]);
+    preparationSources.archive.mockResolvedValue({
+      threads: [threadOf(-120, "架空の実況★1"), threadOf(600, "架空の実況★2")],
+      matchingTruncated: false,
+      broadTruncated: false,
+      failures: [],
+    });
+    preparationSources.current.mockResolvedValue([]);
+    preparationSources.markers.mockResolvedValue({
+      commentCount: 10,
+      posts: [0, 1].map((person) => ({ symbol: "B", at: startAt + 770_000 + person, person })),
+    });
+    render(
+      <ArchiveReplayWindow
+        threadPacer={createRequestPacer(0)}
+        archiveReplayEventBus={new MemoryArchiveReplayOverlayEventBus()}
+        mainThreadSyncPublisher={mainThreadSyncPublisher}
+        overlayPlatform={
+          {
+            show: vi.fn(async () => {}),
+            hide: vi.fn(async () => {}),
+          } as unknown as CommentOverlayWindowPlatform
+        }
+        seekRequestSubscriber={async () => () => {}}
+      />,
+    );
+    const prepare = screen.getByRole("button", { name: "準備する" });
+    expect(prepare).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("番組名（スレ名に使う略称でも可）"), {
+      target: { value: "架空" },
+    });
+    fireEvent.change(screen.getByLabelText("話数"), { target: { value: "5" } });
+    fireEvent.click(prepare);
+    fireEvent.click(await screen.findByRole("button", { name: "架空の実況" }));
+
+    expect(await screen.findByRole("button", { name: "Bパートへ 12:50" })).toBeInTheDocument();
+    expect(
+      screen.getByText(/「架空の実況」第5話（フジテレビ 2026\/09\/16 23:30）の実況スレを2件/),
+    ).toBeInTheDocument();
+    expect(preparationSources.markers).toHaveBeenCalledWith("jk8", startAt, startAt + 1_800_000);
+    expect(screen.getByLabelText("放送開始日時")).toHaveValue("2026-09-16T23:30");
+
+    // 関係のないスレを消して読み込み直しても、局を選び直さずに目印が出る。
+    const urls = screen.getByLabelText<HTMLTextAreaElement>("実況スレッドURL");
+    fireEvent.change(urls, { target: { value: urls.value.split("\n")[0] } });
+    fireEvent.click(screen.getByRole("button", { name: "スレ一覧を読み込む" }));
+    await waitFor(() => expect(preparationSources.markers).toHaveBeenCalledTimes(2));
+    expect(await screen.findByRole("button", { name: "Bパートへ 12:50" })).toBeInTheDocument();
+    expect(screen.queryByText(/^スレ2:/)).not.toBeInTheDocument();
+  });
+
+  it("準備できない理由を示し、途中でやめられる", async () => {
+    render(
+      <ArchiveReplayWindow
+        threadPacer={createRequestPacer(0)}
+        archiveReplayEventBus={new MemoryArchiveReplayOverlayEventBus()}
+        overlayPlatform={
+          {
+            show: vi.fn(async () => {}),
+            hide: vi.fn(async () => {}),
+          } as unknown as CommentOverlayWindowPlatform
+        }
+        seekRequestSubscriber={async () => () => {}}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText("番組名（スレ名に使う略称でも可）"), {
+      target: { value: "架空" },
+    });
+    fireEvent.change(screen.getByLabelText("話数"), { target: { value: "5" } });
+    preparationSources.works.mockRejectedValueOnce(new Error("架空の通信失敗"));
+    fireEvent.click(screen.getByRole("button", { name: "準備する" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("架空の通信失敗");
+
+    preparationSources.works.mockReturnValueOnce(new Promise(() => {}));
+    fireEvent.click(screen.getByRole("button", { name: "準備する" }));
+    expect(await screen.findByText("放送日時と局を調べています")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "準備をやめる" }));
+    expect(screen.queryByText("放送日時と局を調べています")).not.toBeInTheDocument();
+    expect(getThreadMock).not.toHaveBeenCalled();
   });
 
   it("スレ間の空白から範囲を指定して準備画面を開く", async () => {

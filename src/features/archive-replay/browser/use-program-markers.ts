@@ -27,6 +27,8 @@ interface MarkerSearch {
 export function useProgramMarkers(
   timeline: ArchiveReplayTimeline | undefined,
   threadTitles: readonly string[] = NO_TITLES,
+  /** 準備の段階で分かっている局。渡すと、ログを読み込んだときに続けて目印を探す。 */
+  preparedChannelId?: string,
 ) {
   const [selectedChannel, setSelectedChannel] = useState<{
     timeline: ArchiveReplayTimeline;
@@ -39,7 +41,7 @@ export function useProgramMarkers(
   const channelId =
     selectedChannel && selectedChannel.timeline === timeline
       ? selectedChannel.id
-      : (guessedChannel ?? "");
+      : (preparedChannelId ?? guessedChannel ?? "");
 
   const selectChannel = useCallback(
     (id: string) => {
@@ -52,8 +54,7 @@ export function useProgramMarkers(
     [timeline],
   );
 
-  const findMarkers = useCallback(async () => {
-    if (!timeline || !channelId) return;
+  const searchMarkers = useCallback(async (timeline: ArchiveReplayTimeline, channelId: string) => {
     const generation = ++generationRef.current;
     const finish = (result: Omit<MarkerSearch, "timeline">) => {
       if (generation === generationRef.current) setSearch({ timeline, ...result });
@@ -72,7 +73,15 @@ export function useProgramMarkers(
           error instanceof Error ? error.message : "ニコニコ実況の過去ログを取得できませんでした",
       });
     }
-  }, [channelId, timeline]);
+  }, []);
+
+  const findMarkers = useCallback(async () => {
+    if (timeline && channelId) await searchMarkers(timeline, channelId);
+  }, [channelId, searchMarkers, timeline]);
+
+  useEffect(() => {
+    if (timeline && preparedChannelId) void searchMarkers(timeline, preparedChannelId);
+  }, [preparedChannelId, searchMarkers, timeline]);
 
   useEffect(
     () => () => {
