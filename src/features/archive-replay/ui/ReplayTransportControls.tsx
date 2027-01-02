@@ -1,4 +1,4 @@
-import { Pause, Play, RotateCcw, SkipBack, SkipForward, Undo2 } from "lucide-react";
+import { Pause, Play, RotateCcw, Undo2 } from "lucide-react";
 import { Button } from "src/view/browser/ui/Button";
 
 import type { CmSegment } from "../domain/cm-estimation/types";
@@ -24,6 +24,17 @@ interface ReplayTransportControlsProps {
   canUndoMove: boolean;
   onUndoMove: () => void;
 }
+
+/**
+ * 1秒は動画とのずれを直す操作で、押し終わった位置を合った点として扱う。
+ * 5秒は見返しにも使うため、ただの移動にする。
+ */
+const STEPS = [
+  { seconds: -5, title: "5秒戻す", kind: "move" },
+  { seconds: -1, title: "1秒戻して、動画とのずれを直す", kind: "nudge" },
+  { seconds: 1, title: "1秒進めて、動画とのずれを直す", kind: "nudge" },
+  { seconds: 5, title: "5秒進める", kind: "move" },
+] as const;
 
 /** 再生・停止と、再生位置を動かす操作。 */
 export function ReplayTransportControls({
@@ -56,22 +67,24 @@ export function ReplayTransportControls({
           <RotateCcw size={15} />
           最初から
         </Button>
-        <Button
-          className="archive-replay-window__secondary-button"
-          onClick={() => onMove(position - 5)}
-          disabled={disabled}
+        <div
+          className="archive-replay-window__steps"
+          role="group"
+          aria-label="再生位置を少し動かす"
         >
-          <SkipBack size={15} />
-          5秒戻す
-        </Button>
-        <Button
-          className="archive-replay-window__secondary-button"
-          onClick={() => onMove(position + 5)}
-          disabled={disabled}
-        >
-          <SkipForward size={15} />
-          5秒進める
-        </Button>
+          {STEPS.map(({ seconds, title, kind }) => (
+            <Button
+              key={seconds}
+              className="archive-replay-window__step-button"
+              title={title}
+              onClick={() => (kind === "nudge" ? onNudge(seconds) : onMove(position + seconds))}
+              disabled={disabled}
+            >
+              {seconds > 0 ? "+" : "-"}
+              {Math.abs(seconds)}秒
+            </Button>
+          ))}
+        </div>
         <Button
           className="archive-replay-window__secondary-button"
           title="最後の移動を取り消し、動画とのずれを移動前へ戻す"
@@ -96,24 +109,6 @@ export function ReplayTransportControls({
           markers={markers}
           onSeek={onMove}
         />
-        <Button
-          className="archive-replay-window__sync-button"
-          variant="subtle"
-          title="1秒巻き戻す"
-          onClick={() => onNudge(-1)}
-          disabled={disabled}
-        >
-          -1秒
-        </Button>
-        <Button
-          className="archive-replay-window__sync-button"
-          variant="subtle"
-          title="1秒早送り"
-          onClick={() => onNudge(1)}
-          disabled={disabled}
-        >
-          +1秒
-        </Button>
       </div>
     </>
   );

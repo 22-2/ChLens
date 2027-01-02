@@ -367,7 +367,7 @@ describe("過去実況再生ウィンドウ", () => {
     await screen.findByText("スレ1: 架空の実況");
     fireEvent.click(screen.getByRole("button", { name: "ここからCMを記録" }));
     expect(screen.getByRole("button", { name: "ここまでCMを記録" })).toBeDisabled();
-    fireEvent.click(screen.getByRole("button", { name: "5秒進める" }));
+    fireEvent.click(screen.getByRole("button", { name: "+5秒" }));
     fireEvent.click(screen.getByRole("button", { name: "ここまでCMを記録" }));
     expect(screen.getByText(/CM候補（全1件：提案\d件・参考\d件）/)).toBeInTheDocument();
   });
@@ -454,9 +454,9 @@ describe("過去実況再生ウィンドウ", () => {
       ).toBe(true);
     });
 
-    fireEvent.click(screen.getByRole("button", { name: "5秒進める" }));
+    fireEvent.click(screen.getByRole("button", { name: "+5秒" }));
     expect(screen.getByRole("slider", { name: "過去実況の再生位置" })).toHaveValue("5");
-    fireEvent.click(screen.getByRole("button", { name: "5秒戻す" }));
+    fireEvent.click(screen.getByRole("button", { name: "-5秒" }));
     expect(screen.getByRole("slider", { name: "過去実況の再生位置" })).toHaveValue("0");
 
     fireEvent.click(screen.getByRole("button", { name: "再生中のスレをアプリ本体で開く" }));
@@ -479,9 +479,9 @@ describe("過去実況再生ウィンドウ", () => {
     );
     mainThreadSyncPublisher.mockClear();
 
-    fireEvent.click(screen.getByRole("button", { name: "5秒進める" }));
+    fireEvent.click(screen.getByRole("button", { name: "+5秒" }));
     expect(screen.getByRole("slider", { name: "過去実況の再生位置" })).toHaveValue("5");
-    fireEvent.click(screen.getByRole("button", { name: "5秒進める" }));
+    fireEvent.click(screen.getByRole("button", { name: "+5秒" }));
     expect(mainThreadSyncPublisher).toHaveBeenCalledTimes(2);
     fireEvent.click(screen.getByRole("button", { name: "ここで合っている" }));
     expect(screen.getByText(/同期点 2件 \/ 有効なCM合計 1件/)).toBeInTheDocument();
@@ -505,7 +505,7 @@ describe("過去実況再生ウィンドウ", () => {
       expect.objectContaining({ followMode: "off" }),
     );
     mainThreadSyncPublisher.mockClear();
-    fireEvent.click(screen.getByRole("button", { name: "5秒戻す" }));
+    fireEvent.click(screen.getByRole("button", { name: "-5秒" }));
     expect(mainThreadSyncPublisher).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole("button", { name: "最初から" }));
@@ -612,8 +612,8 @@ describe("過去実況再生ウィンドウ", () => {
       ),
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "5秒進める" }));
-    fireEvent.click(screen.getByRole("button", { name: "5秒進める" }));
+    fireEvent.click(screen.getByRole("button", { name: "+5秒" }));
+    fireEvent.click(screen.getByRole("button", { name: "+5秒" }));
     expect(mainThreadSyncPublisher).toHaveBeenLastCalledWith(
       expect.objectContaining({
         threadUrl: "https://example.com/thread-b/",
@@ -664,8 +664,8 @@ describe("過去実況再生ウィンドウ", () => {
 
       const slider = screen.getByRole("slider", { name: "過去実況の再生位置" });
       const moves = [
-        () => fireEvent.click(screen.getByRole("button", { name: "5秒進める" })),
-        () => fireEvent.click(screen.getByRole("button", { name: "5秒戻す" })),
+        () => fireEvent.click(screen.getByRole("button", { name: "+5秒" })),
+        () => fireEvent.click(screen.getByRole("button", { name: "-5秒" })),
         () => fireEvent.change(slider, { target: { value: "300" } }),
         () => fireEvent.click(screen.getByRole("button", { name: "最初から" })),
       ];
@@ -679,7 +679,7 @@ describe("過去実況再生ウィンドウ", () => {
       }
 
       // 移動した後に微調整した位置は、これまでどおり記録する。
-      fireEvent.click(screen.getByRole("button", { name: "5秒進める" }));
+      fireEvent.click(screen.getByRole("button", { name: "+5秒" }));
       fireEvent.click(screen.getByRole("button", { name: "+1秒" }));
       act(() => {
         vi.advanceTimersByTime(5_000);
@@ -698,7 +698,7 @@ describe("過去実況再生ウィンドウ", () => {
     const slider = screen.getByRole<HTMLInputElement>("slider", { name: "過去実況の再生位置" });
     expect(undo).toBeDisabled();
     // 動かない操作は控えを作らない。
-    fireEvent.click(screen.getByRole("button", { name: "5秒戻す" }));
+    fireEvent.click(screen.getByRole("button", { name: "-5秒" }));
     expect(undo).toBeDisabled();
 
     vi.useFakeTimers();
@@ -734,7 +734,7 @@ describe("過去実況再生ウィンドウ", () => {
       vi.useRealTimers();
     }
 
-    fireEvent.click(screen.getByRole("button", { name: "5秒進める" }));
+    fireEvent.click(screen.getByRole("button", { name: "+5秒" }));
     expect(undo).toBeEnabled();
     fireEvent.click(screen.getByRole("button", { name: "スレ一覧を読み込む" }));
     await screen.findByText("スレ1: 架空の実況");
@@ -759,7 +759,7 @@ describe("過去実況再生ウィンドウ", () => {
       expect.objectContaining({ autoScroll: false, followMode: "live" }),
     );
     // スクロールを止めても、再生位置の通知は続ける。
-    fireEvent.click(screen.getByRole("button", { name: "5秒進める" }));
+    fireEvent.click(screen.getByRole("button", { name: "+5秒" }));
     expect(mainThreadSyncPublisher).toHaveBeenLastCalledWith(
       expect.objectContaining({
         autoScroll: false,

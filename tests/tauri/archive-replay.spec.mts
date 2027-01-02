@@ -60,7 +60,7 @@ test("ライブ再現は末尾の線より下にいる間だけ新しいレス�
     element.dispatchEvent(new Event("scroll"));
   });
   await expect(threshold).toHaveClass(/--armed/u);
-  await replay.getByRole("button", { name: "5秒進める" }).click({ clickCount: 2, delay: 100 });
+  await replay.getByRole("button", { name: "+5秒" }).click({ clickCount: 2, delay: 100 });
   await expect(page.getByText("10秒後のレス", { exact: true })).toBeVisible();
   await expect(threshold).toHaveClass(/--armed/u);
   await panel.evaluate((element) => {
@@ -68,7 +68,7 @@ test("ライブ再現は末尾の線より下にいる間だけ新しいレス�
     element.dispatchEvent(new Event("scroll"));
   });
   await expect(threshold).not.toHaveClass(/--armed/u);
-  await replay.getByRole("button", { name: "5秒進める" }).click({ clickCount: 2, delay: 100 });
+  await replay.getByRole("button", { name: "+5秒" }).click({ clickCount: 2, delay: 100 });
   await expect.poll(() => panel.evaluate((element) => element.scrollTop)).toBe(0);
   await expect(threshold).not.toHaveClass(/--armed/u);
 });
@@ -96,9 +96,9 @@ test("ライブ再現はシークに応じて未来のレスを隠し、表示�
   );
   await expect(page.getByText("最初のレス", { exact: true })).toBeVisible();
   await expect(page.getByText("後のレス", { exact: true })).toHaveCount(0);
-  await replay.getByRole("button", { name: "5秒進める" }).click({ clickCount: 2, delay: 100 });
+  await replay.getByRole("button", { name: "+5秒" }).click({ clickCount: 2, delay: 100 });
   await expect(page.getByText("後のレス", { exact: true })).toBeVisible();
-  await replay.getByRole("button", { name: "5秒戻す" }).click();
+  await replay.getByRole("button", { name: "-5秒" }).click();
   await expect(page.getByText("後のレス", { exact: true })).toHaveCount(0);
   await replay
     .getByRole("combobox", { name: "アプリ本体のスレ画面の追従" })

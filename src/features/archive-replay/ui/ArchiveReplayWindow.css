@@ -121,13 +121,24 @@
   background: var(--sys-color-list-hover-bg);
 }
 
-.archive-replay-window .archive-replay-window__sync-button {
-  border: 1px solid var(--sys-color-border);
-  background: var(--sys-color-surface-muted);
-  color: var(--sys-color-text);
+.archive-replay-window__steps {
+  display: inline-flex;
+  flex: 0 0 auto;
+  gap: var(--sys-space-1);
 }
 
-.archive-replay-window .archive-replay-window__sync-button:hover:not(:disabled) {
+/* 続けて押すことが多いため、4つを1か所に収まる大きさにする。 */
+.archive-replay-window .archive-replay-window__step-button {
+  min-height: var(--sys-space-6);
+  padding: var(--sys-space-1) var(--sys-space-2);
+  border-color: var(--sys-color-border);
+  background: var(--sys-color-surface-muted);
+  color: var(--sys-color-text);
+  font-size: var(--sys-font-size-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.archive-replay-window .archive-replay-window__step-button:hover:not(:disabled) {
   border-color: var(--sys-color-input-border);
   background: var(--sys-color-list-hover-bg);
 }

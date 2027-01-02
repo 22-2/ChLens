@@ -85,7 +85,7 @@ test("再生位置への自動スクロールは手でスクロールすると�
   await wheelThread(page, 4_000);
   await expect(back).toBeVisible();
   await expect(line).not.toBeInViewport();
-  await replay.getByRole("button", { name: "5秒進める" }).click();
+  await replay.getByRole("button", { name: "+5秒" }).click();
   await page.waitForTimeout(2_500);
   await expect(line).not.toBeInViewport();
 
