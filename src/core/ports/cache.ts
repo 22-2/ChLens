@@ -15,6 +15,8 @@ export interface ICacheItem {
   datSize?: number;
   // 確認済みのdat落ちをsubject再取得なしで復元するためのスレッド状態。
   expired?: boolean | null;
+  // dat落ちの確認後に本文を取得できたか。以後レスは増えないため、再表示時の通信を省ける。
+  fetchedAfterExpired?: boolean | null;
   // 閲覧ログ用メタ情報
   title?: string | null;
   threadUrl?: string | null;

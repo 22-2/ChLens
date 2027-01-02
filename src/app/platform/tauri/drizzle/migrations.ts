@@ -38,6 +38,7 @@ export async function runMigrations(raw: SqlPluginDatabase): Promise<void> {
       dat_size INTEGER,
       readcgi_ver INTEGER,
       expired INTEGER,
+      fetched_after_expired INTEGER,
       title TEXT,
       thread_url TEXT,
       board_url TEXT,
@@ -54,6 +55,8 @@ export async function runMigrations(raw: SqlPluginDatabase): Promise<void> {
   await addColumnIfMissing(raw, "cache", "kind", "TEXT");
   // 変更理由: 既存Tauri利用者にも確定済みのdat落ち状態を追加移行で保持する。
   await addColumnIfMissing(raw, "cache", "expired", "INTEGER");
+  // 既存の行は未確認(NULL)のままにし、次に本文を取得できたときに印を付ける。
+  await addColumnIfMissing(raw, "cache", "fetched_after_expired", "INTEGER");
   await raw.execute("CREATE INDEX IF NOT EXISTS idx_cache_last_updated ON cache(last_updated)");
   await raw.execute("CREATE INDEX IF NOT EXISTS idx_cache_last_modified ON cache(last_modified)");
   await raw.execute("CREATE INDEX IF NOT EXISTS idx_cache_kind ON cache(kind)");

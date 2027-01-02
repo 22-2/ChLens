@@ -63,6 +63,8 @@ interface UpdateCacheParams {
   noChangeFlg: boolean;
   hasCache: boolean;
   expired: boolean;
+  /** dat落ち後の内容だと分かっている本文か。 */
+  isBodyAfterExpiration: boolean;
 }
 
 const isLegacySubjectPadding = (res: ThreadRes): boolean =>
@@ -177,6 +179,7 @@ export default class Thread {
     const previousResCount = hasCache ? (cacheParsed?.res.length ?? cache.resLength ?? 0) : 0;
     // Bookmark.expiredも既存データとして残っているため、古いキャッシュからも復元する。
     this.expired = this.expired || this.deps.bookmark.get(this.url.url.href)?.expired === true;
+    const wasExpiredBeforeFetch = this.expired;
 
     try {
       // --- フェッチ ---
@@ -269,6 +272,10 @@ export default class Thread {
         noChangeFlg,
         hasCache,
         expired: this.expired,
+        // 変更理由: 取得後のsubject照合で初めてdat落ちと分かった場合は、取得からdat落ちまでの
+        // 書き込みを取りこぼしている可能性があるため、次に開いたときの取得まで印を付けない。
+        isBodyAfterExpiration:
+          wasExpiredBeforeFetch || thread.expired === true || executed.usedFallback === true,
       });
       const logCacheUpdateFailure = (error: unknown) => {
         logger.error("スレッドキャッシュの更新に失敗しました:", error);
@@ -371,7 +378,8 @@ export default class Thread {
    * キャッシュを読み込み、必要に応じてプログレスコールバックで中間表示する。
    *
    * - キャッシュが存在し有効期限内 → needFetch = false（通信スキップ）
-   * - dat落ち確認済みで、期待する件数がそろっている → needFetch = false（以後増えないため）
+   * - dat落ち確認後に本文を取得済み → needFetch = false（以後増えないため）
+   * - dat落ち確認済みで、期待する件数がそろっている → needFetch = false（同上）
    * - キャッシュが存在するが期限切れ → まず現キャッシュを表示してから needFetch = true
    * - キャッシュなし → hasCache = false, needFetch = true
    */
@@ -396,12 +404,14 @@ export default class Thread {
       }
       const isFresh = !forceUpdate && Date.now() - (cache.lastUpdated ?? 0) <= 1000 * 3;
       // 変更理由: 本文の取得に失敗した回でもsubject不在ならexpiredが付くため、expiredだけでは
-      // 途中までのログを完全なものと誤認する。件数を知る呼び出し元が指定したときだけ通信を省く。
+      // 途中までのログを完全なものと誤認する。dat落ちの確認後に本文を取得できた印があるか、
+      // 件数を知る呼び出し元の指定を満たすときだけ通信を省く。
+      const hasExpectedResCount =
+        expectedResCount != null && (cache.resLength ?? 0) >= expectedResCount;
       const isCompleteLog =
         !forceUpdate &&
         cache.expired === true &&
-        expectedResCount != null &&
-        (cache.resLength ?? 0) >= expectedResCount;
+        (cache.fetchedAfterExpired === true || hasExpectedResCount);
       if (isFresh || isCompleteLog) {
         return { hasCache: true, needFetch: false };
       }
@@ -510,7 +520,14 @@ export default class Thread {
     noChangeFlg,
     hasCache,
     expired,
+    isBodyAfterExpiration,
   }: UpdateCacheParams): Promise<void> {
+    // read.cgiの500は「新着なし」とサーバー障害を区別できないため、取得完了の根拠にしない。
+    const isBodyConfirmed = response?.status === 200 || response?.status === 304;
+    if (expired && isBodyAfterExpiration && isBodyConfirmed) {
+      cache.fetchedAfterExpired = true;
+    }
+
     if (response?.status === 200 || (readcgiVer >= 6 && response?.status === 500)) {
       cache.lastUpdated = Date.now();
       cache.expired = expired;

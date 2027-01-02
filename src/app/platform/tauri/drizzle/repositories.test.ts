@@ -328,6 +328,15 @@ describe("Tauri SQLite のキャッシュリポジトリ", () => {
     expect((await tauriCacheRepository.get(THREAD_URL))?.expired).toBeNull();
   });
 
+  it("dat落ち後に本文を取得した印は、真偽値として保存し、未確認は null のまま返す", async () => {
+    const { tauriCacheRepository } = repositories;
+    await tauriCacheRepository.put(createCacheRecord());
+    expect((await tauriCacheRepository.get(THREAD_URL))?.fetchedAfterExpired).toBeNull();
+
+    await tauriCacheRepository.put(createCacheRecord({ fetchedAfterExpired: true }));
+    expect((await tauriCacheRepository.get(THREAD_URL))?.fetchedAfterExpired).toBe(true);
+  });
+
   it("同じURLを保存し直すと、内容を上書きし、件数は増やさない", async () => {
     const { tauriCacheRepository } = repositories;
     await tauriCacheRepository.put(createCacheRecord({ data: "古い本文" }));

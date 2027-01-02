@@ -71,6 +71,7 @@ export interface LogArchiveRecord {
   datSize: number | null;
   readcgiVer: number | null;
   expired: boolean | null;
+  fetchedAfterExpired: boolean | null;
   title: string | null;
   threadUrl: string | null;
   boardUrl: string | null;
@@ -228,6 +229,9 @@ export default class Cache {
   readcgiVer: number | null = null;
   // 変更理由: 確定したdat落ちを保存し、再表示時にsubject.txtへ再照会しない。
   expired: boolean | null = null;
+  // 変更理由: expiredは本文の取得に失敗した回にも付くため、それだけでは途中までのログと区別できない。
+  // dat落ちの確認後に本文を取得できたログだけに付け、再表示時の通信を省く根拠にする。
+  fetchedAfterExpired: boolean | null = null;
   // 変更理由: 閲覧ログ機能のため、スレのメタ情報をキャッシュに同居させる。
   // kind でスレ(thread)を板/bbsmenu/短縮URL等の他キャッシュと区別し、ログ一覧の対象を絞る。
   title: string | null = null;
@@ -427,6 +431,7 @@ export default class Cache {
         datSize: cache.datSize,
         readcgiVer: cache.readcgiVer,
         expired: cache.expired,
+        fetchedAfterExpired: cache.fetchedAfterExpired,
         title: cache.title,
         threadUrl: cache.threadUrl,
         boardUrl: cache.boardUrl,
@@ -456,6 +461,7 @@ export default class Cache {
       cache.datSize = record.datSize;
       cache.readcgiVer = record.readcgiVer;
       cache.expired = record.expired;
+      cache.fetchedAfterExpired = record.fetchedAfterExpired;
       cache.title = record.title;
       cache.threadUrl = record.threadUrl;
       cache.boardUrl = record.boardUrl;
@@ -736,6 +742,7 @@ export default class Cache {
         this.datSize = result.datSize;
         this.readcgiVer = result.readcgiVer;
         this.expired = result.expired;
+        this.fetchedAfterExpired = result.fetchedAfterExpired ?? null;
         this.title = result.title ?? null;
         this.threadUrl = result.threadUrl ?? null;
         this.boardUrl = result.boardUrl ?? null;
@@ -804,6 +811,7 @@ export default class Cache {
           datSize: this.datSize || null,
           readcgiVer: this.readcgiVer || null,
           expired: this.expired,
+          fetchedAfterExpired: this.fetchedAfterExpired,
           title: this.title || null,
           threadUrl: this.threadUrl || null,
           boardUrl: this.boardUrl || null,
@@ -824,6 +832,7 @@ export default class Cache {
         dat_size: this.datSize || null,
         readcgi_ver: this.readcgiVer || null,
         expired: this.expired,
+        fetched_after_expired: this.fetchedAfterExpired,
         title: this.title || null,
         thread_url: this.threadUrl || null,
         board_url: this.boardUrl || null,
@@ -865,6 +874,7 @@ export default class Cache {
       res_length: "resLength",
       dat_size: "datSize",
       readcgi_ver: "readcgiVer",
+      fetched_after_expired: "fetchedAfterExpired",
       thread_url: "threadUrl",
       board_url: "boardUrl",
       board_title: "boardTitle",
@@ -912,6 +922,9 @@ export default class Cache {
       return false;
     }
     if (this.expired != null && typeof this.expired !== "boolean") {
+      return false;
+    }
+    if (this.fetchedAfterExpired != null && typeof this.fetchedAfterExpired !== "boolean") {
       return false;
     }
 

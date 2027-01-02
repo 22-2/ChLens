@@ -302,6 +302,129 @@ describe("Thread", () => {
     expect(result).toEqual({ hasCache: true, needFetch: fetch });
   });
 
+  describe("dat落ち後に取得した本文の再表示", () => {
+    const THREAD_URL = "https://example.com/test/read.cgi/board/1000000000/";
+    const BODY = "名無し<>sage<>2026/09/30<>本文<>テストスレ\n";
+
+    /** 3秒以内の短期キャッシュに頼らず通信の要否を確かめるため、古い取得時刻のキャッシュにする。 */
+    const setupCache = (overrides: Record<string, unknown> = {}) => {
+      const cache = {
+        data: BODY as string | null,
+        parsed: null,
+        lastUpdated: 0,
+        lastModified: null,
+        etag: null,
+        resLength: 1,
+        readcgiVer: null,
+        expired: true,
+        fetchedAfterExpired: null as boolean | null,
+        get: vi.fn().mockResolvedValue(undefined),
+        put: vi.fn().mockResolvedValue(undefined),
+        ...overrides,
+      };
+      mocks.getCache.mockReturnValue(cache);
+      return cache;
+    };
+    const respond = (status: number, body = "") =>
+      mocks.fetch.mockResolvedValue({ status, body, headers: {}, url: THREAD_URL });
+
+    it.each([200, 304])(
+      "dat落ち確認済みのスレを%iで取得できたら、次からは通信せずに開く",
+      async (status) => {
+        const cache = setupCache();
+        respond(status, status === 200 ? BODY : "");
+
+        await new Thread(THREAD_URL, deps).get();
+        expect(cache.fetchedAfterExpired).toBe(true);
+        expect(cache.put).toHaveBeenCalledOnce();
+
+        cache.lastUpdated = 0;
+        const reopened = new Thread(THREAD_URL, deps);
+        await reopened.get();
+
+        expect(mocks.fetch).toHaveBeenCalledOnce();
+        expect(reopened.fromCache).toBe(true);
+        expect(reopened.expired).toBe(true);
+        expect(reopened.title).toBe("テストスレ");
+        expect(reopened.res).toHaveLength(1);
+      },
+    );
+
+    it("印があっても手動更新では取得する", async () => {
+      setupCache({ fetchedAfterExpired: true });
+      respond(304);
+
+      await new Thread(THREAD_URL, deps).get(true);
+
+      expect(mocks.fetch).toHaveBeenCalledOnce();
+    });
+
+    it("取得後のsubject照合で初めてdat落ちと分かった回は印を付けない", async () => {
+      const cache = setupCache({ expired: false });
+      respond(200, BODY);
+      const thread = new Thread(THREAD_URL, deps);
+      vi.spyOn(thread as unknown as ThreadInternals, "_fetchCachedResCount").mockResolvedValue({
+        status: "not_found",
+      });
+
+      await thread.get();
+
+      expect(cache.expired).toBe(true);
+      expect(cache.fetchedAfterExpired).toBeNull();
+    });
+
+    it("dat落ち後の取得に失敗したら印を付けず、次も取得する", async () => {
+      const cache = setupCache();
+      respond(404);
+
+      for (let count = 0; count < 2; count += 1) {
+        const thread = new Thread(THREAD_URL, deps);
+        vi.spyOn(
+          thread as unknown as ThreadInternals,
+          "_buildDomainErrorMessage",
+        ).mockResolvedValue("取得に失敗しました");
+        await expect(thread.get()).rejects.toBeUndefined();
+      }
+
+      expect(cache.fetchedAfterExpired).toBeNull();
+      expect(mocks.fetch).toHaveBeenCalledTimes(2);
+    });
+
+    it("生存中のスレは取得できても印を付けない", async () => {
+      const cache = setupCache({ expired: false });
+      respond(200, BODY);
+      const thread = new Thread(THREAD_URL, deps);
+      vi.spyOn(thread as unknown as ThreadInternals, "_fetchCachedResCount").mockResolvedValue({
+        status: "success",
+      });
+
+      await thread.get();
+
+      expect(cache.fetchedAfterExpired).toBeNull();
+    });
+
+    it("read.cgiの500は新着なしと障害を区別できないため印を付けない", async () => {
+      // 差分取得のHTML形式を通すため、予約済みドメイン上でサイト種別だけを差し替える。
+      const thread = new Thread(THREAD_URL, deps);
+      thread.tsld = "bbspink.com";
+      vi.spyOn(thread.url, "getTsld").mockReturnValue("bbspink.com");
+      const cache = setupCache({
+        data: null,
+        parsed: {
+          title: "テストスレ",
+          res: [{ name: "名無し", mail: "", message: "本文", other: "2026/09/30" }],
+        },
+        readcgiVer: 6,
+      });
+      respond(500);
+
+      await thread.get();
+
+      expect(cache.put).toHaveBeenCalledOnce();
+      expect(cache.fetchedAfterExpired).toBeNull();
+    });
+  });
+
   it("本文が429で拒否されたら、subjectの確認で追加の通信をしない", async () => {
     mocks.getCache.mockReturnValue({ data: null, put: vi.fn() });
     mocks.fetch.mockResolvedValue({ status: 429, body: "", headers: {}, url: "" });

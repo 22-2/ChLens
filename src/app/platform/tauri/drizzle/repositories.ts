@@ -28,6 +28,7 @@ interface CacheRecordInput {
   datSize: number | null;
   readcgiVer: number | null;
   expired: boolean | null;
+  fetchedAfterExpired?: boolean | null;
   title?: string | null;
   threadUrl?: string | null;
   boardUrl?: string | null;
@@ -67,6 +68,12 @@ interface WriteHistoryRecord {
   input_mail: string;
   message: string;
   date: number;
+}
+
+/** 真偽値をSQLiteの整数へ変換する。未確認はNULLのまま保存する。 */
+function toNullableFlag(value: boolean | null | undefined): number | null {
+  if (value == null) return null;
+  return value ? 1 : 0;
 }
 
 interface UrlFilterResult {
@@ -136,6 +143,7 @@ export const tauriCacheRepository = {
       datSize: row.datSize,
       readcgiVer: row.readcgiVer,
       expired: row.expired == null ? null : row.expired !== 0,
+      fetchedAfterExpired: row.fetchedAfterExpired == null ? null : row.fetchedAfterExpired !== 0,
       title: row.title,
       threadUrl: row.threadUrl,
       boardUrl: row.boardUrl,
@@ -159,7 +167,8 @@ export const tauriCacheRepository = {
         resLength: record.resLength,
         datSize: record.datSize,
         readcgiVer: record.readcgiVer,
-        expired: record.expired == null ? null : record.expired ? 1 : 0,
+        expired: toNullableFlag(record.expired),
+        fetchedAfterExpired: toNullableFlag(record.fetchedAfterExpired),
         title: record.title ?? null,
         threadUrl: record.threadUrl ?? null,
         boardUrl: record.boardUrl ?? null,
@@ -177,7 +186,8 @@ export const tauriCacheRepository = {
           resLength: record.resLength,
           datSize: record.datSize,
           readcgiVer: record.readcgiVer,
-          expired: record.expired == null ? null : record.expired ? 1 : 0,
+          expired: toNullableFlag(record.expired),
+          fetchedAfterExpired: toNullableFlag(record.fetchedAfterExpired),
           title: record.title ?? null,
           threadUrl: record.threadUrl ?? null,
           boardUrl: record.boardUrl ?? null,

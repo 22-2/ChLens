@@ -435,6 +435,22 @@ describe("Cache browser log branch", () => {
     expect(await store.get("https://ex.com/b/subject.txt")).not.toBeNull();
   });
 
+  it("dat落ち後に本文を取得した印を保存し、読み直しとバックアップの復元でも保つ", async () => {
+    const { default: Cache } = await import("src/core/storage/Cache");
+    const key = "https://ex.com/b/dat/1.dat";
+    const cache = new Cache(key);
+    cache.kind = "thread";
+    cache.expired = true;
+    cache.fetchedAfterExpired = true;
+    await cache.put("本文データ");
+
+    await Cache.replaceLogArchiveRecords(await Cache.getLogArchiveRecords());
+
+    const restored = new Cache(key);
+    await restored.get();
+    expect(restored.fetchedAfterExpired).toBe(true);
+  });
+
   it("searchLogs matches dat body and parsed content", async () => {
     const { default: Cache } = await import("src/core/storage/Cache");
 
